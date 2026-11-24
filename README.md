@@ -1,0 +1,86 @@
+# freqcap-stack · 自适配动态限频 全栈工程
+
+Android 端动态频率调度器的完整工程：C++ 调度核心 + 管理 APP + Magisk/KernelSU 模块打包 + 规格文档 + 参考实现。
+
+- 归档时间：2026-11-24
+- 规模：463 文件 / 53 MB
+- 目标平台：Snapdragon 8 系列（kgsl / cpufreq / WALT），Android 14+
+
+## 目录
+
+### `dore/` — 调度核心（C++）
+
+模块内常驻的调度守护进程 `powerd`，11,996 行 / 56 个 .cpp/.hpp。
+
+```
+src/        调度主循环、频率决策、负载采样、游戏态识别
+include/    公共头
+profiles/   机型/场景配置
+tests/      单元测试 + e2e
+tools/      辅助工具
+powerd.conf 默认配置
+```
+
+构建：`./build-static.sh`（glibc 静态兜底，无需 NDK）/ `./build-android.sh`（NDK）
+
+设计要点在 `ref_pack/` 的规格文档里。
+
+### `freqcap/` — 管理 APP（Kotlin）
+
+11,160 行 / 67 个 .kt，Android 前端，通过 root shell 通道读写 `powerd` 状态与配置。
+
+```
+app/src/main/java/    UI + su 通道 + 状态解析
+docs/                 界面说明
+build.sh / deliver.sh 打包与投递脚本
+```
+
+> `ktwo.jks` 是发布签名密钥，为保证模块可覆盖升级而随仓库保留，**不要外传**。
+
+### `modules/` — 模块打包（三个历史版本）
+
+每个版本都是可直接刷入的完整 KSU/Magisk 模块工程，含 `customize.sh` / `service.sh` / `post-fs-data.sh` / `module.prop` / `webroot` / `bin/powerd` / `app/freqcap.apk`。
+
+| 目录 | 版本 | 说明 |
+|---|---|---|
+| `v1.2.7fix/` | 1.2.7 | 早期稳定版 |
+| `v1.3.2/` | 1.3.2 | 引入深睡策略 |
+| `v1.3.4/` | 1.3.4 | 当前主线基线（含 GPU 频率表修复、帧率检测修复） |
+
+### `ref_pack/` — 规格与改造路线（15 篇 md）
+
+不是代码，是这套系统为什么这么设计的完整推导：校准勘误、对标分析、动态跟随算法规格、阶梯与冷启动、状态与命令协议、稳定性清单、帧率测量、线程亲和。
+
+**改 `dore/` 之前先读这里。**
+
+### `soc_ref/` — 参考实现
+
+其他实现方案的取样（`fc/`、`x/`），用于对标频率档位划分与阈值策略。含完整模块结构与 APK 样本。
+
+### `fgd/` — 帧率守护
+
+独立的帧率采集进程：`fgd.c` 守护 + `fgshim.c` 注入层 + `libfgshim.so` + 模块外壳。
+
+## 相关仓库
+
+- `Hiokh/reverse-archive` — 逆向分析产物（若晴官调 / elite-freq / CpuTurboScheduler 等）
+- `Hiokh/minis-lab` — MCP 连通性验证仓
+
+## 构建与刷入
+
+```bash
+# 核心（无 NDK，静态链接）
+cd dore && ./build-static.sh
+
+# APP
+cd freqcap && ./gradlew :app:assembleDebug
+
+# 模块（把新产物塞进模块工程后打包）
+cd modules/v1.3.4 && zip -r ../freqcap-module.zip . -x '.git/*'
+```
+
+## 说明
+
+- 所有构建产物（`build/`）、本地环境（`local.properties`）已在 `.gitignore` 排除。
+- 模块内的 `app/freqcap.apk` 是已签名分发件，保留用于追溯每个版本实际发布的内容。
+- 历史记录从本次归档开始，早于此的修改没有版本信息。

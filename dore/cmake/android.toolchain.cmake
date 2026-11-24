@@ -1,0 +1,33 @@
+# Android NDK cross-compile toolchain for powerd-core.
+# Usage:
+#   cmake -S . -B build-android -DCMAKE_TOOLCHAIN_FILE=cmake/android.toolchain.cmake \
+#         -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release
+set(CMAKE_SYSTEM_NAME Android)
+set(CMAKE_SYSTEM_VERSION 26)
+if(NOT DEFINED ANDROID_ABI)
+  set(ANDROID_ABI arm64-v8a)
+endif()
+if(NOT DEFINED ANDROID_PLATFORM)
+  set(ANDROID_PLATFORM android-26)
+endif()
+if(DEFINED ANDROID_NDK)
+  set(_ndk "${ANDROID_NDK}")
+elseif(DEFINED ANDROID_NDK_ROOT)
+  set(_ndk "${ANDROID_NDK_ROOT}")
+elseif(DEFINED ENV{ANDROID_NDK_HOME})
+  set(_ndk "$ENV{ANDROID_NDK_HOME}")
+elseif(DEFINED ENV{ANDROID_NDK})
+  set(_ndk "$ENV{ANDROID_NDK}")
+else()
+  set(_ndk "$ENV{HOME}/Android/Sdk/ndk/27.0.12077973")
+endif()
+if(NOT EXISTS "${_ndk}/build/cmake/android.toolchain.cmake")
+  message(FATAL_ERROR "ANDROID_NDK not found: ${_ndk}. Set -DANDROID_NDK=/path/to/ndk")
+endif()
+# 传给 try_compile 子工程，避免子工程找不到 NDK
+set(ANDROID_NDK "${_ndk}" CACHE PATH "" FORCE)
+include("${_ndk}/build/cmake/android.toolchain.cmake")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)

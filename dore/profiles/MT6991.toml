@@ -1,0 +1,15 @@
+# 天玑 9400（MT6991）基线
+# 注意：MTK 的 governor 是 sugov_ext，target_loads/hispeed_freq 这类节点不一定存在，
+# 不存在会自动跳过（只有 soft_limit 一定生效）。
+[soc]
+soc = "dimensity9400"
+aliases = ["MT6991", "mt6991", "dimensity9400", "d9400"]
+
+[policy.policy0]
+soft_limit = 2100000
+
+[policy.policy4]
+soft_limit = 2600000
+
+[policy.policy7]
+soft_limit = 2900000

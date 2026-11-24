@@ -1,0 +1,7 @@
+id=powerd_freqcap
+name=自适配动态限频
+versionCode=1350
+version=v1.3.5
+author=Ktwo
+description=自适配多SoC频率管理 v1.3.5：修复 GPU 频率表被覆盖导致 GPU 限频失效、FAS 帧戳不更新/时钟源不同源、亮熄屏判定反向、AUX 零负载平滑失效、退出恢复被 min 挡住、App 回写 run/app_fg 不被复用；内置 APP 1.0.9（versionCode 112）修复 root 探测阻塞、前台检测轮询与息屏状态解析。
+updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap

@@ -1,0 +1,2713 @@
+// powerd-core: 自适配动态限频 v1.2.5 C++ 初版核心
+// 功能：配置白名单解析 / /proc/stat 按 policy 负载采样 /
+//       AUX 3:1 平滑 + 阈值 + 最小驻留 / CPU policy 频率表读取 /
+//       统一 scaling_max_freq 写入（支持 dry-run）/ SIGTERM 优雅退出 / 日志
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <climits>
+#include <csignal>
+#include <cstdlib>
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <thread>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <dirent.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <string>
+#include <sstream>
+#include <iomanip>
+#include <set>
+#include <cctype>
+#include <vector>
+
+#include "aux_controller.hpp"
+#include "daemon.hpp"
+#include "fas_fps.hpp"
+#include "adaptive_band.hpp"
+#include "baseline_init.hpp"
+#include "foreground_watcher.hpp"
+#include "scene_limiter.hpp"
+#include "scene_like_controller.hpp"
+#include "thread_util.hpp"
+#include "config.hpp"
+#include "game_state.hpp"
+#include "gpu_control.hpp"
+#include "logger.hpp"
+#include "platform_adapters.hpp"
+#include "planner.hpp"
+#include "sampler.hpp"
+#include "soc_profile.hpp"
+#include "takeover.hpp"
+
+namespace {
+
+std::atomic<bool> g_stop{false};
+bool g_screen_off = false;
+std::atomic<bool> g_reload{false};
+
+void on_sigterm(int) { g_stop.store(true); }
+void on_sighup(int) { g_reload.store(true); }
+
+long now_ms() {
+  using namespace std::chrono;
+  return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+class ConfigLikeAdapter final : public powerd::ConfigLike {
+ public:
+  explicit ConfigLikeAdapter(const powerd::ConfigLoader& c) : c_(c) {}
+  bool has(const std::string& k) const override { return c_.has(k); }
+  long get_long(const std::string& k, long d) const override { return c_.get_long(k, d); }
+  double get_double(const std::string& k, double d) const override { return c_.get_double(k, d); }
+  bool get_bool(const std::string& k, bool d) const override { return c_.get_bool(k, d); }
+  std::string get_str(const std::string& k, const std::string& d) const override {
+    return c_.get_str(k, d);
+  }
+ private:
+  const powerd::ConfigLoader& c_;
+};
+
+
+namespace {
+
+// 后台化：双 fork + setsid + 重定向标准流。
+// KSU/APatch 的 exec 会话结束时会给子进程发 HUP/TERM，
+// 不脱离会话的话守护刚起来就被带走（APP/WebUI 点重启表现为失败）。
+bool daemonize(const std::string& module_dir, const std::string& log_path) {
+  pid_t pid = fork();
+  if (pid < 0) return false;
+  if (pid > 0) {
+    std::cout << "started=" << pid << std::endl;
+    std::cout.flush();
+    _exit(0);
+  }
+  if (setsid() < 0) { /* 已经是会话首进程时忽略 */ }
+  signal(SIGHUP, SIG_IGN);
+  pid_t pid2 = fork();
+  if (pid2 < 0) return false;
+  if (pid2 > 0) _exit(0);
+
+  if (!module_dir.empty()) { if (chdir(module_dir.c_str()) != 0) { /* 保持原目录 */ } }
+  int devnull = open("/dev/null", O_RDONLY);
+  if (devnull >= 0) { dup2(devnull, STDIN_FILENO); close(devnull); }
+  const std::string lp = log_path.empty() ? (module_dir + "/powerd.log") : log_path;
+  int logfd = open(lp.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+  if (logfd >= 0) {
+    dup2(logfd, STDOUT_FILENO);
+    dup2(logfd, STDERR_FILENO);
+    if (logfd > STDERR_FILENO) close(logfd);
+  }
+  return true;
+}
+
+}  // namespace
+
+void print_usage() {
+  std::cout <<
+      "powerd - 自适配动态限频核心 (v1.2.6 C++)\n"
+      "用法: powerd [--daemon|--stop|--restart|--status|--probe] [--config PATH] [--dry-run] [--set KEY=VALUE]... [--once]\n"
+      "  start|--daemon   服务模式（前台运行，单实例并发布状态）\n"
+      "  stop|--stop      停止已运行的服务\n"
+      "  restart|--restart 停止后以服务模式启动\n"
+      "  status|--status  输出已发布状态\n"
+      "  probe|--probe    检查服务是否运行（退出码 0/1）\n"
+      "  --config PATH    配置文件（KEY=VALUE 白名单格式）\n"
+      "  --games LIST     游戏包列表（逗号分隔，覆盖配置 GAMES/GAMES_FILE）\n"
+      "  --dry-run        只计算不写 sysfs\n"
+      "  --set KEY=VALUE  覆盖配置项（可多次）\n"
+      "  --once           只执行一次采样与规划后退出\n"
+      "  --log-level L    debug|info|warn|error\n"
+      "  -h, --help       显示帮助\n";
+}
+
+}  // namespace
+
+
+// 写 sysfs 文本节点：先直接写；失败（EROFS/EACCES/0444）则 chmod 0644 后重试，写完还原权限。
+// MTK（sugov_ext）等机型把 scaling_governor 设成 0444 或 SELinux 只读，直接 ofstream 一定失败。
+static bool write_sysfs_node(const std::string& node, const std::string& val, int* err_out) {
+  auto try_write = [&](int* e) -> bool {
+    errno = 0;
+    std::ofstream f(node);
+    if (!f) { if (e) *e = errno; return false; }
+    f << val << '\n';
+    f.flush();
+    if (!f.good()) { if (e) *e = errno ? errno : EIO; return false; }
+    return true;
+  };
+  int e = 0;
+  if (try_write(&e)) return true;
+  struct stat st {};
+  if (stat(node.c_str(), &st) == 0) {
+    const mode_t old_mode = st.st_mode & 07777;
+    if (chmod(node.c_str(), 0644) == 0) {
+      int e2 = 0;
+      const bool ok = try_write(&e2);
+      chmod(node.c_str(), old_mode);   // 还原原权限，避免留下可写口子
+      if (ok) return true;
+      e = e2;
+    } else {
+      e = errno;
+    }
+  }
+  if (err_out) *err_out = e;
+  return false;
+}
+
+
+// ── 亮屏 / 充电 / 深度睡眠监管 ────────────────────────────────────────────
+// 背光节点为 0 直接判熄屏；AOD 机型熄屏后背光不为 0，退回 dumpsys power
+// （最多每 20 秒问一次，避免每轮都 fork system_server）。
+static long g_screen_dump_ts = 0;
+static bool g_screen_dump_off = false;
+
+bool screen_is_off_now(long now_ms) {
+  static int off_streak = 0;
+  bool has_bl = false, bl_zero = false;
+  // 背光节点名不会变：解析一次就缓存，避免每轮一次 shell_popen("ls ...")
+  static std::string cached_name;
+  static long name_ts = 0;
+  if (cached_name.empty() || now_ms - name_ts > 60000) {
+    name_ts = now_ms;
+    FILE* d = powerd::shell_popen("ls /sys/class/backlight 2>/dev/null");
+    if (d) {
+      char buf[128];
+      while (fgets(buf, sizeof(buf), d)) {
+        std::string t(buf);
+        while (!t.empty() && (t.back() == '\n' || t.back() == '\r')) t.pop_back();
+        if (!t.empty()) { cached_name = t; break; }
+      }
+      powerd::shell_pclose(d);
+    }
+  }
+  const std::string& name = cached_name;
+  if (!name.empty()) {
+    const std::string bp = "/sys/class/backlight/" + name + "/brightness";
+    const std::string v = powerd::read_text_file(bp, "");
+    if (!v.empty()) {
+      has_bl = true;
+      bl_zero = (std::atoi(v.c_str()) == 0);
+    }
+  }
+  // 背光 0 = 一定熄屏（最可靠，也是唯一不需要 fork 的判据）
+  if (has_bl && bl_zero) { off_streak = 0; return true; }
+
+  // 背光可读且非 0：可能是亮屏，也可能是 AOD（熄屏后背光仍非 0）。
+  // 只有在「背光节点不存在」或「AOD 可疑」时才去问 dumpsys，
+  // 而且限流 20 秒（原实现 5 秒一次 + 亮屏也要问，每轮都在 fork system_server）。
+  if (now_ms - g_screen_dump_ts < 20000) {
+    if (has_bl && !g_screen_dump_off) return false;
+    return g_screen_dump_off;
+  }
+  g_screen_dump_ts = now_ms;
+  bool off = false;
+  FILE* p = powerd::shell_popen("dumpsys power 2>/dev/null | grep -m1 mWakefulness=");
+  if (p) {
+    char buf[256];
+    while (fgets(buf, sizeof(buf), p)) {
+      std::string l(buf);
+      if (l.find("Asleep") != std::string::npos || l.find("Dozing") != std::string::npos) off = true;
+    }
+    powerd::shell_pclose(p);
+  }
+  if (off) {
+    // 熄屏要连续两次确认（20s 间隔，防止 Doze 切换瞬间抖动误判）；
+    // 亮屏必须立即生效 —— 原来的方向写反了：亮屏要连续 3 次才算亮，
+    // 结果亮屏后 10~15 秒内前台探测被跳过、SCENE_STATIC_PCT 还在生效。
+    g_screen_dump_off = true;
+    if (++off_streak >= 2) return true;
+    return has_bl ? false : true;   // 没有背光可读时按熄屏处理（宁可不探测）
+  }
+  off_streak = 0;
+  g_screen_dump_off = false;
+  return false;
+}
+
+bool is_charging_now() {
+  const std::string dirs[] = {"/sys/class/power_supply"};
+  DIR* d = opendir(dirs[0].c_str());
+  if (!d) return false;
+  bool charging = false;
+  struct dirent* e;
+  while ((e = readdir(d)) != nullptr) {
+    if (e->d_name[0] == '.') continue;
+    const std::string base = std::string("/sys/class/power_supply/") + e->d_name;
+    const std::string st = powerd::read_text_file(base + "/status", "");
+    if (st.find("Charging") != std::string::npos || st.find("Full") != std::string::npos) {
+      charging = true;
+      break;
+    }
+    const std::string online = powerd::read_text_file(base + "/online", "");
+    if (!online.empty() && std::atoi(online.c_str()) == 1) { charging = true; break; }
+  }
+  closedir(d);
+  return charging;
+}
+
+
+// ── 前后台应用探测 ───────────────────────────────────────────────────────
+// 之前只有 POWERD_FOREGROUND_PACKAGE 这个测试用的环境变量入口，真机上永远拿不到
+// 前台包名 → 游戏态从不触发。这里补上真实探测：优先 dumpsys window displays，
+// 拿不到再退回 dumpsys activity activities。每次调用都套 timeout，卡住最多丢一轮。
+// 风驰（FAS / hmbird / scx）是否在接管：先看调速器名，再看进程
+static bool fengchi_active_now(const std::vector<powerd::CpuPolicy>& policies) {
+  for (const auto& p : policies) {
+    const std::string g = powerd::read_text_file(p.base_path + "/scaling_governor", "");
+    if (g == "hmbird" || g == "scx") return true;
+  }
+  FILE* f = powerd::shell_popen(
+      "/system/bin/ps -A -o NAME 2>/dev/null | /system/bin/grep -m1 -E '^(fas-rs|fengchi)'");
+  bool found = false;
+  if (f) {
+    char buf[128];
+    found = fgets(buf, sizeof(buf), f) != nullptr;
+    powerd::shell_pclose(f);
+  }
+  return found;
+}
+
+// 前台包名统一来源：<模块>/run/app_fg。格式：epoch pkg sleeping。
+// App/脚本引擎读同一份文件；本进程是唯一写入方（原 fgd 守护已合并进来）。
+static void write_app_fg(const std::string& dir, const std::string& pkg, bool sleeping) {
+  if (dir.empty() || pkg.empty()) return;
+  const std::string path = dir + "/run/app_fg";
+  const std::string tmp = path + ".tmp";
+  {
+    std::ofstream f(tmp, std::ios::trunc);
+    if (!f) return;
+    f << static_cast<long>(::time(nullptr)) << ' ' << pkg << ' ' << (sleeping ? 1 : 0) << '\n';
+  }
+  ::rename(tmp.c_str(), path.c_str());
+}
+
+// 读 App（freqcap）回写的 run/app_fg：格式 "epoch pkg sleeping"，只认 4 秒内的记录。
+// Detect.kt 的设计是「一次 su 调用内完成 dump→解析→回写，模块下一轮直接复用」，
+// 但 C++ 侧此前只写不读，双方各 dump 一次 —— 这条链路等于没有生效。
+static bool read_app_fg(const std::string& dir, std::string* pkg) {
+  if (dir.empty() || pkg == nullptr) return false;
+  std::ifstream f(dir + "/run/app_fg");
+  if (!f) return false;
+  long ts = 0;
+  std::string p;
+  int sleeping = 0;
+  if (!(f >> ts >> p)) return false;
+  f >> sleeping;
+  if (p.empty() || p == "-" || sleeping != 0) return false;
+  const long now = static_cast<long>(::time(nullptr));
+  if (now < ts || now - ts > 4) return false;   // 过期数据比没有更危险
+  *pkg = p;
+  return true;
+}
+
+// ── 统一前台检测（Scene N1 的 daemon 层窗口监测，不依赖无障碍）──────────
+// 解析/决策在 foreground_watcher.cpp（纯函数，可离线单测），这里只负责：
+//   1. 每轮刷新一次窗口栈（限流由调用点控制）；
+//   2. 把结果写 run/app_fg，App / 脚本引擎 / 本进程读同一份；
+//   3. freeform（小窗/PiP）可见时，游戏态判定要让路（Scene 直接停 FAS）。
+static powerd::ForegroundWatcher g_fg_watcher;
+
+static void configure_foreground_watcher(const powerd::ConfigLoader& cfg) {
+  std::set<std::string> ignore = powerd::parse_pkg_set(cfg.get_str("FG_IGNORE_PKGS", ""));
+  ignore.insert("android");
+  ignore.insert("com.android.systemui");
+  g_fg_watcher.set_ignore(ignore);
+
+  std::set<std::string> ime = powerd::default_ime_packages();
+  for (const auto& p : powerd::parse_pkg_set(cfg.get_str("FG_IME_PKGS", ""))) ime.insert(p);
+  g_fg_watcher.set_ime(ime);
+  g_fg_watcher.set_area_pct(static_cast<int>(cfg.get_long("FG_MIN_AREA_PCT", 35)));
+  g_fg_watcher.set_landscape_pct(static_cast<int>(cfg.get_long("FG_LANDSCAPE_MIN_PCT", 50)));
+}
+
+// 返回前台包名；拿不到（dumpsys 失败/没有候选）时返回空，由调用方沿用上次结果
+static std::string detect_foreground_full() {
+  if (!g_fg_watcher.refresh()) return "";
+  return g_fg_watcher.result().package;
+}
+
+// ── CPU 温度（AUX_TEMP_C 用）─────────────────────────────────────────────
+// 取所有 CPU/GPU 相关热区里的最高值：单点温度在大小核之间差异很大，
+// 取最高才不会「大核已经烫了但读到小核凉」而漏降档。单位统一换算成 ℃。
+static int read_cpu_temp_c() {
+  DIR* d = opendir("/sys/class/thermal");
+  if (!d) return 0;
+  int max_c = 0;
+  struct dirent* e;
+  while ((e = readdir(d)) != nullptr) {
+    const std::string name = e->d_name;
+    if (name.rfind("thermal_zone", 0) != 0) continue;
+    const std::string base = std::string("/sys/class/thermal/") + name;
+    const std::string type = powerd::read_text_file(base + "/type", "");
+    // trip 点是**阈值配置**不是温度：OnePlus/OPPO 的 cpu-hw-trip-0/1 固定报 95000（95℃），
+    // 当成实测温度会让「CPU 95℃」永远成立 —— 甜点自学习会一路把上限压到最低。
+    if (type.find("trip") != std::string::npos ||
+        type.find("limit") != std::string::npos ||
+        type.find("cooling") != std::string::npos ||
+        type.find("target") != std::string::npos ||
+        type.find("stage") != std::string::npos) {
+      continue;
+    }
+    // 只认 CPU/GPU/SoC 这几类；其他（电池、充电、外壳）不参与降档判断
+    const bool relevant = type.find("cpu") != std::string::npos ||
+                          type.find("cpullc") != std::string::npos ||
+                          type.find("gpuss") != std::string::npos ||
+                          type.find("gpu") != std::string::npos ||
+                          type.find("soc") != std::string::npos ||
+                          type.find("apcc") != std::string::npos;
+    if (!relevant) continue;
+    const long raw = powerd::read_long_file(base + "/temp", 0);
+    if (raw <= 0) continue;
+    // 大部分平台是 0.001℃，个别是整数℃
+    const int c = raw > 1000 ? static_cast<int>(raw / 1000) : static_cast<int>(raw);
+    if (c > max_c) max_c = c;
+  }
+  closedir(d);
+  return max_c;
+}
+
+// ── 电池温度（智能监控展示用，不参与降档决策）─────────────────────────
+// 内核上报单位是 0.1℃（如 330 = 33.0℃），个别平台直接给整数℃。
+static int read_batt_temp_c() {
+  for (const char* p : {"/sys/class/power_supply/battery/temp",
+                        "/sys/class/power_supply/bms/temp",
+                        "/sys/class/power_supply/battery/batt_temp"}) {
+    const long raw = powerd::read_long_file(p, 0);
+    if (raw == 0) continue;
+    const int c = (raw > 100 && raw < 1000) ? static_cast<int>(raw / 10) : static_cast<int>(raw);
+    if (c > 0) return c;
+  }
+  return 0;
+}
+
+// ── 巡检：读 scaling_max_freq 的真实值 ────────────────────────────────────
+// 之前 planner 用的是 p.current_max（只在「自己写成功后」更新），厂商 perfd/fpsgo
+// 把节点抬回去后我们永远发现不了，限频被静默架空。这里每轮重读一次真实值，
+// 让 write_max_freq 的 `cur == v` 跳过只在「确实是我们要的值」时才生效。
+static long p_current_max_live(const std::vector<powerd::CpuPolicy>& policies,
+                               const std::string& name, const std::string& root) {
+  const std::string path = root + "/" + name + "/scaling_max_freq";
+  const long cur = powerd::read_long_file(path, 0);
+  if (cur > 0) return cur;
+  for (const auto& p : policies) {
+    if (p.name == name) return p.current_max;   // 节点不可读（权限/容器）时退回缓存
+  }
+  return 0;
+}
+
+// ── 游戏态兜底判定（小窗 / 分屏 / 画中画 / 后台存活）─────────────────────
+// detect_foreground_pkg() 只能拿到「焦点窗口」一个包名：开一个别的应用的小窗，
+// mCurrentFocus 立刻变成那个小窗，游戏明明还在屏幕上却被判成「已离开游戏」，
+// 宽限期（GAME_EXIT_GRACE_SEC）一到就恢复限频 —— 这就是「开小窗就掉帧」的根因。
+// 下面补两个更稳的判据：
+//   1) 可见窗口里有游戏包（游戏被小窗盖住、分屏、画中画时窗口仍然 isVisible=true）
+//   2) 游戏进程还在（后台跑），但排除已 cached 的残留进程，避免退出后一直不解锁
+static std::string detect_visible_game_pkg(const std::set<std::string>& games) {
+  if (games.empty()) return "";
+  FILE* p = powerd::shell_popen("/system/bin/timeout 4 /system/bin/dumpsys window windows 2>/dev/null");
+  if (!p) return "";
+  std::string cur, hit;
+  char buf[512];
+  while (fgets(buf, sizeof(buf), p)) {
+    std::string l(buf);
+    // 每个窗口块以 "Window #" 开头；块内 package= 给出包名，isVisible=true 表示真正可见
+    if (l.find("Window #") != std::string::npos) { cur.clear(); continue; }
+    const size_t pos = l.find("package=");
+    if (pos != std::string::npos) {
+      size_t b = pos + 8, e = b;
+      while (e < l.size() && !std::isspace(static_cast<unsigned char>(l[e]))) ++e;
+      cur = l.substr(b, e - b);
+      continue;
+    }
+    if (!cur.empty() && l.find("isVisible=true") != std::string::npos) {
+      if (games.count(cur)) { hit = cur; break; }   // 命中即返回，不必读完
+      cur.clear();
+    }
+  }
+  powerd::shell_pclose(p);
+  return hit;
+}
+
+// 读 /proc 找还活着的游戏进程；oom_score_adj >= 900 视为已 cached（退到后台的残留）
+static std::string detect_bg_game_pkg(const std::set<std::string>& games,
+                                      const std::set<std::string>& ignore, int oom_max) {
+  if (games.empty()) return "";
+  DIR* d = opendir("/proc");
+  if (!d) return "";
+  std::string hit;
+  struct dirent* e;
+  while (hit.empty() && (e = readdir(d)) != nullptr) {
+    const char* n = e->d_name;
+    if (n[0] < '1' || n[0] > '9') continue;
+    const std::string base = std::string("/proc/") + n;
+    // cmdline 首段就是进程名（Android 上 app 进程名 = 包名，可能带 :子进程后缀）
+    std::ifstream cf(base + "/cmdline", std::ios::binary);
+    if (!cf) continue;
+    std::string cmd;
+    std::getline(cf, cmd, '\0');
+    if (cmd.empty()) continue;
+    const size_t slash = cmd.find_last_of('/');
+    std::string name = slash == std::string::npos ? cmd : cmd.substr(slash + 1);
+    const size_t colon = name.find(':');
+    if (colon != std::string::npos) name = name.substr(0, colon);
+    if (name.empty() || !games.count(name) || ignore.count(name)) continue;
+    std::ifstream af(base + "/oom_score_adj");
+    int adj = 0;
+    if (!(af >> adj)) continue;
+    // 默认 900：Android 的 cached 档从 900 起（进程已被冻结、可随时回收），
+    // 到达即视为「游戏已退出」。想更严格可设 800/700；设 1000 则连 cached 也算。
+    if (adj >= oom_max) continue;
+    // 子进程（com.xxx:unity / :remote 之类）单独宽松判定会出大问题：
+    // 游戏退到后台后主进程被回收、子进程却常常残留，adj 还可能是 0~100，
+    // 于是「游戏态永远退不出去」，CPU/GPU 一直停在解锁后的最高频。
+    // 所以子进程只认「可感知及以上」（adj <= 100）这一档。
+    if (colon != std::string::npos && adj > 100) continue;
+    hit = name;
+  }
+  closedir(d);
+  return hit;
+}
+
+// ── 游戏态节点权限放权（参考 v1.2.5）──────────────────────────────────────
+// 进游戏把 CPU/GPU/调速器节点的写权限交给厂商调度（perfd / fpsgo / ged 等 uid 各 ROM 不同，
+// 所以放 0666），退出或停止时按 journal 逐条还原。老模块实测收紧到 0660 会让系统改不了频率。
+struct PermOp {
+  std::string path;
+  mode_t mode;
+  uid_t uid;
+  gid_t gid;
+};
+
+static bool loosen_node_perm(const std::string& node, std::vector<PermOp>* out) {
+  struct stat st {};
+  if (::stat(node.c_str(), &st) != 0) return false;
+  for (const auto& o : *out) {
+    if (o.path == node) return false;   // 已在账本里，不重复记录
+  }
+  out->push_back(PermOp{node, static_cast<mode_t>(st.st_mode & 07777), st.st_uid, st.st_gid});
+  ::chmod(node.c_str(), 0666);
+  return true;
+}
+
+static void save_perm_journal(const std::string& file, const std::vector<PermOp>& ops) {
+  std::ofstream f(file, std::ios::trunc);
+  if (!f) return;
+  for (const auto& o : ops) {
+    f << o.path << " " << std::oct << o.mode << std::dec << " " << o.uid << ":" << o.gid << "\n";
+  }
+}
+
+static void restore_perm_journal(const std::string& file) {
+  std::ifstream f(file);
+  if (!f) return;
+  int ok = 0;
+  std::string line;
+  while (std::getline(f, line)) {
+    std::istringstream iss(line);
+    std::string path, mode_s, ug;
+    if (!(iss >> path >> mode_s >> ug)) continue;
+    const mode_t mode = static_cast<mode_t>(std::strtol(mode_s.c_str(), nullptr, 8));
+    const auto colon = ug.find(':');
+    if (colon != std::string::npos) {
+      const uid_t u = static_cast<uid_t>(std::atoi(ug.substr(0, colon).c_str()));
+      const gid_t g = static_cast<gid_t>(std::atoi(ug.substr(colon + 1).c_str()));
+      if (::chown(path.c_str(), u, g) != 0) {
+        powerd::Logger::instance().debug("恢复节点属主失败 " + path);
+      }
+    }
+    if (::chmod(path.c_str(), mode) == 0) ++ok;
+  }
+  f.close();
+  ::unlink(file.c_str());
+  if (ok > 0) powerd::Logger::instance().info("游戏放权已收回（恢复 " + std::to_string(ok) + " 个节点权限）");
+}
+
+
+// 平台默认调速器：骁龙 = walt，天玑 = sug / sugov；用该 policy 的可用列表校验后再写
+static std::string platform_default_gov(const std::string& base_path) {
+  static int is_mtk = -1;
+  if (is_mtk < 0) {
+    auto prop = [](const char* k) {
+      std::string out;
+      std::string cmd = std::string("/system/bin/getprop ") + k;
+      FILE* f = powerd::shell_popen(cmd.c_str());
+      if (f) {
+        char buf[128];
+        if (fgets(buf, sizeof(buf), f)) out = buf;
+        powerd::shell_pclose(f);
+      }
+      while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ')) out.pop_back();
+      return out;
+    };
+    std::string plat = prop("ro.board.platform") + " " + prop("ro.soc.model") + " " + prop("ro.hardware");
+    std::string low;
+    for (char c : plat) low += static_cast<char>(std::tolower(c));
+    is_mtk = (low.find("mt") != std::string::npos || low.find("mediatek") != std::string::npos ||
+              low.find("dimensity") != std::string::npos) ? 1 : 0;
+  }
+  const std::string avail = powerd::read_text_file(base_path + "/scaling_available_governors", "");
+  auto has = [&](const char* g) {
+    return avail.empty() || avail.find(std::string(" ") + g + " ") != std::string::npos ||
+           avail.find(std::string(" ") + g) == 0 || avail.find(std::string(g) + " ") == 0 ||
+           avail == std::string(g);
+  };
+  const char* m_cands[] = {"sugov", "sugov_ext", "schedutil"};
+  const char* q_cands[] = {"walt", "schedutil", "conservative"};
+  if (is_mtk == 1) {
+    for (const char* g : m_cands) if (has(g)) return g;
+  } else {
+    for (const char* g : q_cands) if (has(g)) return g;
+  }
+  return "";
+}
+
+// 日用封顶计划 -> policy 表（启动与 SIGHUP 共用，避免两处各算一遍）
+static void fill_daily_map(const std::vector<powerd::PolicyPlan>& daily,
+                           std::map<std::string, long>* out, std::string* desc) {
+  if (!out) return;
+  out->clear();
+  if (desc) desc->clear();
+  for (const auto& d : daily) {
+    if (d.daily_cap <= 0) continue;
+    (*out)[d.policy] = d.daily_cap;
+    if (!desc) continue;
+    if (!desc->empty()) *desc += ", ";
+    *desc += d.policy + "=" + std::to_string(d.daily_cap / 1000) + "MHz(" +
+             std::to_string(d.hardware_max > 0 ? d.daily_cap * 100 / d.hardware_max : 0) + "%)";
+  }
+}
+
+// SoC 基线的 soft_limit 是"红线"：和百分比封顶取更小者；游戏态不受它约束
+// 把 profile 应用到日用封顶（daily_map，kHz；0 = 未设置）。
+// 两种写法都认：
+//   1) [policy.policyX] soft_limit = 绝对频率（老的按名写法）
+//   2) [cluster.N] / [cluster.little|mid|prime] soft_limit_pct = 该簇 hw max 的百分比
+// 第 2 种与机型无关：簇排名按 hardware_max 升序，换 SoC 不用改数字。
+static void apply_soc_soft_limit(const powerd::SocProfile& prof,
+                                 const std::vector<powerd::CpuPolicy>& policies,
+                                 std::map<std::string, long>* out) {
+  if (!out || !prof.loaded) return;
+  std::vector<const powerd::CpuPolicy*> order;
+  for (const auto& p : policies) {
+    if (p.hardware_max > 0) order.push_back(&p);
+  }
+  std::sort(order.begin(), order.end(),
+            [](const powerd::CpuPolicy* a, const powerd::CpuPolicy* b) {
+              return a->hardware_max < b->hardware_max;
+            });
+  const int total = static_cast<int>(order.size());
+  for (int i = 0; i < total; ++i) {
+    const powerd::CpuPolicy& p = *order[i];
+    long lim = 0;
+    const auto di = out->find(p.name);
+    if (di != out->end()) lim = di->second;   // 已有日用封顶
+    // 1) 绝对 soft_limit
+    if (const powerd::PolicyProfile* pp = prof.policy(p.name); pp && pp->soft_limit > 0) {
+      if (lim == 0 || pp->soft_limit < lim) lim = pp->soft_limit;
+    }
+    // 2) 按簇角色的百分比
+    if (const powerd::ClusterBand* band = powerd::band_for(prof, i, total);
+        band != nullptr && band->soft_limit_pct > 0) {
+      const int pct = std::max(1, std::min(100, band->soft_limit_pct));
+      const long v = p.hardware_max * pct / 100;
+      if (v > 0 && (lim == 0 || v < lim)) lim = v;
+    }
+    if (lim <= 0) continue;
+    const long before = (di != out->end()) ? di->second : 0;
+    if (before != lim) {
+      powerd::Logger::instance().info("SoC 基线压制 " + p.name + "：" +
+                                      std::to_string((before > 0 ? before : p.hardware_max) / 1000) +
+                                      "MHz -> " + std::to_string(lim / 1000) + "MHz");
+    }
+    (*out)[p.name] = lim;
+  }
+}
+
+int main(int argc, char** argv) {
+  using namespace powerd;
+
+  std::string config_path;
+  std::string games_arg;
+  std::vector<std::string> overrides;
+  bool dry_run_flag = false;
+  bool once = false;
+  bool daemon_mode = false, stop_cmd = false, restart_cmd = false, status_cmd = false, probe_cmd = false;
+  std::string log_level_override;
+
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--config" && i + 1 < argc) {
+      config_path = argv[++i];
+    } else if (a == "--games" && i + 1 < argc) {
+      games_arg = argv[++i];
+    } else if (a == "start") {
+      daemon_mode = true;
+    } else if (a == "stop") {
+      stop_cmd = true;
+    } else if (a == "restart") {
+      restart_cmd = true; daemon_mode = true;
+    } else if (a == "status") {
+      status_cmd = true;
+    } else if (a == "probe") {
+      probe_cmd = true;
+    } else if (a == "--daemon") {
+      daemon_mode = true;
+    } else if (a == "--stop") {
+      stop_cmd = true;
+    } else if (a == "--restart") {
+      restart_cmd = true; daemon_mode = true;
+    } else if (a == "--status") {
+      status_cmd = true;
+    } else if (a == "--probe") {
+      probe_cmd = true;
+    } else if (a == "--dry-run") {
+      dry_run_flag = true;
+    } else if (a == "--set" && i + 1 < argc) {
+      overrides.push_back(argv[++i]);
+    } else if (a == "--once") {
+      once = true;
+    } else if (a == "--log-level" && i + 1 < argc) {
+      log_level_override = argv[++i];
+    } else if (a == "-h" || a == "--help") {
+      print_usage();
+      return 0;
+    } else {
+      // 支持 KEY=VALUE 形式的直接覆盖
+      if (a.find('=') != std::string::npos) {
+        overrides.push_back(a);
+      } else {
+        std::cerr << "未知参数: " << a << "\n";
+        print_usage();
+        return 2;
+      }
+    }
+  }
+
+  // 生命周期命令只需要路径，不应初始化控制器或扫描 sysfs。
+  std::string module_dir;
+  if (!config_path.empty()) {
+    const size_t slash = config_path.find_last_of("/");
+    if (slash != std::string::npos) module_dir = config_path.substr(0, slash);
+  }
+  // 没给 --config 时按可执行文件位置推断模块目录（<module>/bin/powerd），
+  // 否则 cwd 是 / 时锁目录建不出来，启动会报 "lock unavailable"。
+  if (module_dir.empty()) {
+    char exe[PATH_MAX];
+    ssize_t n = ::readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (n > 0) {
+      exe[n] = '\0';
+      std::string p(exe);
+      const size_t b1 = p.find_last_of('/');            // .../bin/powerd
+      if (b1 != std::string::npos) {
+        const size_t b2 = p.find_last_of('/', b1 - 1);  // .../bin
+        if (b2 != std::string::npos) {
+          const size_t b3 = p.find_last_of('/', b2 - 1);// .../<module>
+          if (b3 != std::string::npos) module_dir = p.substr(0, b3);
+          else module_dir = p.substr(0, b2);
+        }
+      }
+    }
+  }
+  if (module_dir.empty()) module_dir = ".";
+  if (config_path.empty()) config_path = module_dir + "/powerd.conf";
+  DaemonManager daemon(module_dir, config_path);
+  if (stop_cmd || restart_cmd) {
+    const int n = daemon.stop_running();
+    std::cout << "stopped=" << n << "\n";
+    if (stop_cmd) return 0;
+  }
+  if (status_cmd || probe_cmd) {
+    const bool alive = daemon.locked_alive();
+    if (status_cmd) {
+      const DaemonState st = daemon.read_published();
+      std::cout << "alive=" << (alive ? 1 : 0) << "\n"
+                << "state=" << st.state << "\n"
+                << "game_proc=" << st.game_proc << "\n"
+                << "game_pkg=" << st.game_pkg << "\n"
+                << "game_pid=" << st.game_pid << "\n"
+                << "last_seen=" << st.last_seen << "\n"
+                << "gpu_result=" << st.gpu_result << "\n"
+                << "screen=" << st.screen << "\n"
+                << "scene=" << st.scene << "\n"
+                << "soc=" << st.soc << "\n";
+    }
+    return alive ? 0 : (probe_cmd ? 1 : 0);
+  }
+  if (daemon_mode) {
+    // 除非显式要求前台运行，否则先脱离调用方的会话
+    const char* nofork = getenv("POWERD_NO_FORK");
+    if (!(nofork && std::string(nofork) == "1")) {
+      std::string log_path;
+      {
+        // 尽量复用配置里的 LOG_FILE，读不到就用模块目录下的 powerd.log
+        std::ifstream probe(config_path.empty() ? (module_dir + "/powerd.conf").c_str() : config_path.c_str());
+        std::string line;
+        while (std::getline(probe, line)) {
+          const size_t eq = line.find('=');
+          if (eq == std::string::npos) continue;
+          std::string k = line.substr(0, eq);
+          while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
+          if (k != "LOG_FILE") continue;
+          std::string v = line.substr(eq + 1);
+          while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.erase(v.begin());
+          while (!v.empty() && (v.back() == ' ' || v.back() == '\t')) v.pop_back();
+          if (v.size() >= 2 && v.front() == '"' && v.back() == '"') v = v.substr(1, v.size() - 2);
+          if (!v.empty() && v[0] == '/') log_path = v;
+          break;
+        }
+      }
+      if (!daemonize(module_dir, log_path)) {
+        std::cerr << "powerd: daemonize failed\n";
+        return 1;
+      }
+    }
+    if (daemon.already_running() || !daemon.acquire_lock()) {
+      const long owner = daemon.read_locked_pid();
+      std::cerr << "powerd: daemon already running or lock unavailable";
+      if (owner > 0) {
+        // 把占用者的命令行打出来：一眼区分是"老 shell 守护"还是"另一个 powerd"
+        std::string cmd;
+        std::ifstream cf("/proc/" + std::to_string(owner) + "/cmdline");
+        std::string part;
+        while (std::getline(cf, part, '\0')) {
+          if (!cmd.empty()) cmd += ' ';
+          cmd += part;
+        }
+        if (cmd.empty()) cmd = "(cmdline 读取失败)";
+        std::cerr << "  [pid " << owner << " " << cmd << "]";
+        std::cerr << "\n提示：若是 powerd.sh 老版本在跑，执行 powerd.sh stop 或重刷本模块";
+      }
+      std::cerr << "\n";
+      return 1;
+    }
+  }
+
+  // ---- 配置加载 ----
+  ConfigLoader cfg;
+  cfg.load_defaults();
+  if (!config_path.empty()) {
+    std::string err;
+    if (!cfg.load_file(config_path, &err)) {
+      Logger::instance().warn(err);
+    }
+  }
+  for (const auto& kv : overrides) {
+    std::string err;
+    if (!cfg.apply_override(kv, &err)) {
+      Logger::instance().warn("忽略无效覆盖: " + (err.empty() ? kv : err));
+    }
+  }
+
+  std::string lv = log_level_override.empty() ? cfg.get_str("POWERD_LOG_LEVEL", "info") : log_level_override;
+  if (lv == "debug") Logger::instance().set_level(LogLevel::kDebug);
+  else if (lv == "warn") Logger::instance().set_level(LogLevel::kWarn);
+  else if (lv == "error") Logger::instance().set_level(LogLevel::kError);
+  else Logger::instance().set_level(LogLevel::kInfo);
+
+  bool dry_run = dry_run_flag || cfg.get_bool("POWERD_DRY_RUN", false);
+
+  // LIMIT_MODE=off：只监控不写设备。
+  // 旧版这个键在引擎里没有任何语义（只有 shell 层看它决定要不要拉起守护），
+  // 手改 conf 成 off 后重启守护仍会照常限频，用户看到的是"关不掉"。
+  if (cfg.get_str("LIMIT_MODE", "basic") == "off" && !dry_run) {
+    dry_run = true;
+    Logger::instance().warn("LIMIT_MODE=off：本次运行只监控，不写任何 sysfs");
+  }
+
+  // 模块目录（配置文件所在目录）：profiles/、run/、账本都在它下面
+  const std::string mod_dir = [&]() {
+    const auto pos = config_path.find_last_of('/');
+    return pos == std::string::npos ? std::string(".") : config_path.substr(0, pos);
+  }();
+
+  // run/ 目录：app_fg / status / *_min.saved / gov.saved 都写这里。
+  // 模块包自带这个目录，但手工跑或换目录时缺了会让这些文件静默写失败。
+  {
+    const std::string run_dir = mod_dir + "/run";
+    ::mkdir(run_dir.c_str(), 0755);
+  }
+
+  // 日志文件：用于体积控制（超过 1MB 自动裁剪到最近 256KB）
+  {
+    std::string lp = cfg.get_str("LOG_FILE", "");
+    if (lp.empty()) lp = module_dir.empty() ? "" : (module_dir + "/powerd.log");
+    if (!lp.empty()) {
+      Logger::instance().set_log_path(lp);
+      Logger::instance().trim_if_needed();
+    }
+  }
+
+  // ---- 游戏状态机参数 ----
+  configure_foreground_watcher(cfg);
+
+  // ---- 基线内核参数（[BASELINE_INIT]）：启动写一次，退出还原 ----
+  BaselineOptions baseline_opt;
+  baseline_opt.allow_sys = cfg.get_bool("BASELINE_INIT_ALLOW_SYS", false);
+  baseline_opt.dry_run = dry_run;
+  const bool baseline_enabled = cfg.get_bool("BASELINE_INIT_ENABLE", false);
+  const bool baseline_restore_on_exit = cfg.get_bool("BASELINE_INIT_RESTORE", true);
+  BaselineResult baseline_applied;
+  BaselineResult baseline_written;
+  if (baseline_enabled) {
+    std::string bfile = cfg.get_str("BASELINE_INIT_FILE", "profiles/baseline_init.conf");
+    if (!bfile.empty() && bfile.front() != '/') bfile = mod_dir + "/" + bfile;
+    const auto entries = load_baseline_file(bfile);
+    if (entries.empty()) {
+      Logger::instance().warn("BASELINE_INIT 已启用但没读到条目：" + bfile);
+    } else {
+      Logger::instance().info("BASELINE_INIT 载入 " + std::to_string(entries.size()) + " 项 from " + bfile);
+      baseline_written = apply_baseline(entries, baseline_opt);
+    }
+  }
+  GameTakeover takeover = parse_game_takeover(cfg.get_str("GAME_TAKEOVER", "auto"));
+  long exit_grace_ms = cfg.get_long("GAME_EXIT_GRACE_SEC", 3) * 1000;
+  long no_frame_timeout_ms = cfg.get_long("FAS_NO_FRAME_TIMEOUT_SEC", 10) * 1000;
+  if (exit_grace_ms < 0) exit_grace_ms = 0;
+  if (no_frame_timeout_ms < 0) no_frame_timeout_ms = 0;
+
+  // 游戏态兜底判定开关（见 detect_visible_game_pkg / detect_bg_game_pkg）
+  //  GAME_KEEP_VISIBLE: 屏幕上还有游戏的可见窗口就算游戏态（小窗/分屏/画中画）
+  //  GAME_KEEP_BG     : 游戏进程还在后台跑就继续算游戏态（不主动开启，只续命）
+  //  GAME_BG_OOM_MAX  : 后台进程 oom_score_adj 上限；>=900 是 Android 的 cached 档，
+  //                     即进程已被冻结/回收，按「游戏已退出」处理
+  //  GAME_BG_IGNORE   : 后台判定要忽略的包（逗号分隔，默认排除厂商游戏中心）
+  const bool game_keep_visible = cfg.get_bool("GAME_KEEP_VISIBLE", true);
+  const bool game_keep_bg = cfg.get_bool("GAME_KEEP_BG", true);
+  const int game_bg_oom_max = static_cast<int>(cfg.get_long("GAME_BG_OOM_MAX", 900));
+  std::set<std::string> game_bg_ignore;
+  {
+    const std::string ign = cfg.get_str("GAME_BG_IGNORE", "com.oplus.games");
+    std::string cur;
+    for (char ch : ign) {
+      if (ch == ',' || ch == ' ') {
+        if (!cur.empty()) game_bg_ignore.insert(cur);
+        cur.clear();
+      } else {
+        cur += ch;
+      }
+    }
+    if (!cur.empty()) game_bg_ignore.insert(cur);
+  }
+
+  // ---- 游戏包列表：--games > GAMES 配置 > GAMES_FILE 配置 ----
+  std::vector<std::string> games;
+  if (!games_arg.empty()) {
+    games = parse_games_csv(games_arg);
+  } else if (!cfg.get_str("GAMES", "").empty()) {
+    games = parse_games_csv(cfg.get_str("GAMES", ""));
+  } else {
+    std::string games_file = cfg.get_str("GAMES_FILE", "games.txt");
+    if (!games_file.empty()) games = read_games_file(games_file);
+  }
+  Logger::instance().info("游戏名单加载成功：" + std::to_string(games.size()) + " 项");
+
+  // 首次启动输出一次开关状态摘要，便于排查“WebUI/APP 显示与实际不一致”
+  {
+    const bool aux_on = cfg.get_bool("AUX_ENABLED", false);
+    const bool scene_on = cfg.get_bool("SCENE_ENABLED", false);
+    const bool gov_tune_on = cfg.get_bool("GOV_TUNE_ENABLED", false);
+    const bool fas_on = cfg.get_bool("FAS_CONTROL_ENABLED", true);
+    std::string limit_mode = cfg.get_str("LIMIT_MODE", "basic");
+    // scene / takeover 都是「频率接管」（每簇 min+max 都归引擎）；其它未知值回落 advanced
+    if (limit_mode == "takeover") limit_mode = "scene";
+    if (limit_mode != "basic" && limit_mode != "advanced" && limit_mode != "off" &&
+        limit_mode != "scene") {
+      limit_mode = "advanced";
+    }
+    Logger::instance().info(std::string("限频模式: ") + limit_mode +
+                            " · 辅助调速器: " + (aux_on ? "开" : "关") +
+                            " · 场景感知: " + (scene_on ? "开" : "关") +
+                            " · 内核参数: " + (gov_tune_on ? "开" : "关"));
+    Logger::instance().info(std::string("FAS: ") + (fas_on ? "已启用" : "已关闭") +
+                            " · 目标 " + cfg.get_str("FAS_TARGET_FPS", "0") + "fps" +
+                            " · 档位 " + cfg.get_str("FAS_TARGET_FPS_LEVELS", "") +
+                            " · 余量 " + cfg.get_str("FAS_MARGIN_FPS", "0") +
+                            "/基准 " + cfg.get_str("FAS_MARGIN_BASE", "0") + "fps" +
+                            " · 温控 " + cfg.get_str("FAS_TEMP_C", "0") + "℃" +
+                            " · kp " + cfg.get_str("FAS_KP", "0.0003") +
+                            " · util " + cfg.get_str("FAS_UTIL_LOW", "0.10") + "/" +
+                            cfg.get_str("FAS_UTIL_MID", "0.55") + "/" +
+                            cfg.get_str("FAS_UTIL_HIGH", "0.65"));
+    Logger::instance().info("游戏接管: " + cfg.get_str("GAME_TAKEOVER", "auto") +
+                            " · 日用调速器: " +
+                            (cfg.get_str("CPU_GOVERNOR", "").empty()
+                               ? std::string("不干预") : cfg.get_str("CPU_GOVERNOR", "")));
+  }
+
+  // ---- AUX 参数 ----
+  AuxParams ap;
+  ap.enabled = cfg.get_bool("AUX_ENABLED", true);
+  ap.up = static_cast<int>(cfg.get_long("AUX_UP", 70));
+  ap.down = static_cast<int>(cfg.get_long("AUX_DOWN", 40));
+  ap.floor_pct = static_cast<int>(cfg.get_long("AUX_FLOOR", 30));
+  ap.step_up = static_cast<int>(cfg.get_long("AUX_STEP_UP", 1));
+  ap.step_down = static_cast<int>(cfg.get_long("AUX_STEP_DOWN", 1));
+  ap.hyst = static_cast<int>(cfg.get_long("AUX_HYST", 10));
+  ap.sample_ms = static_cast<int>(cfg.get_long("AUX_SAMPLE_MS", cfg.get_long("AUX_SAMPLE_SEC", 2) * 1000));
+  ap.min_dwell_ms = static_cast<int>(cfg.get_long("AUX_MIN_DWELL_SEC", cfg.get_long("AUX_MIN_DWELL", 4))) * 1000;
+  // AUX_PRIME_BIAS 是 0..20 的整数（prime 簇升档阈值上浮量），不是布尔。
+  // 用 get_bool 解析时出厂值 "5" 会落到 def=false —— 功能静默关闭。
+  ap.prime_bias = static_cast<int>(cfg.get_long("AUX_PRIME_BIAS", 5));
+  ap.temp_c = static_cast<int>(cfg.get_long("AUX_TEMP_C", 0));
+  // P5：动态调频（min/max 联动 + 速率限制）
+  ap.dyn_min = cfg.get_bool("AUX_DYN_MIN", false);
+  ap.min_ratio = static_cast<int>(cfg.get_long("AUX_MIN_RATIO", 60));
+  ap.min_ratio_prime = static_cast<int>(cfg.get_long("AUX_MIN_RATIO_PRIME", 50));
+  ap.min_ratio_mid = static_cast<int>(cfg.get_long("AUX_MIN_RATIO_MID", 60));
+  ap.min_ratio_little = static_cast<int>(cfg.get_long("AUX_MIN_RATIO_LITTLE", 70));
+  ap.ramp_up_mhz = static_cast<int>(cfg.get_long("AUX_RAMP_UP_MHZ", 600));
+  ap.ramp_down_mhz = static_cast<int>(cfg.get_long("AUX_RAMP_DOWN_MHZ", 300));
+  // 对齐 Scene limiter：负载 -> 封顶百分比（连续映射），默认开
+  ap.scene_mode = cfg.get_str("AUX_MODE", "scene") != "step";
+  ap.load_low = static_cast<int>(cfg.get_long("AUX_LOAD_LOW", 35));
+  ap.load_mid = static_cast<int>(cfg.get_long("AUX_LOAD_MID", 60));
+  ap.load_high = static_cast<int>(cfg.get_long("AUX_LOAD_HIGH", 85));
+  ap.pct_low = static_cast<int>(cfg.get_long("AUX_PCT_LOW", 45));
+  ap.pct_mid = static_cast<int>(cfg.get_long("AUX_PCT_MID", 70));
+  ap.pct_high = static_cast<int>(cfg.get_long("AUX_PCT_HIGH", 100));
+  ap.min_floor_only = cfg.get_bool("AUX_MIN_FLOOR_ONLY", true);
+  ap.gov_guard = cfg.get_bool("AUX_GOV_GUARD", true);
+  if (ap.min_dwell_ms < 0) ap.min_dwell_ms = 0;
+  if (ap.sample_ms < 100) ap.sample_ms = 100;
+
+  // ---- 信号处理 ----
+  struct sigaction sa;
+  std::memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = on_sigterm;
+  sigaction(SIGTERM, &sa, nullptr);
+  sigaction(SIGINT, &sa, nullptr);
+  struct sigaction su;
+  std::memset(&su, 0, sizeof(su));
+  su.sa_handler = on_sighup;
+  sigaction(SIGHUP, &su, nullptr);
+  signal(SIGPIPE, SIG_IGN);
+
+  Logger::instance().info("powerd 启动 pid=" + std::to_string(getpid()) +
+                          (dry_run ? " (dry-run)" : ""));
+  Logger::instance().info("AUX: enabled=" + std::to_string(ap.enabled) +
+                          " up=" + std::to_string(ap.up) + " down=" + std::to_string(ap.down) +
+                          " floor=" + std::to_string(ap.floor_pct) +
+                          " hyst=" + std::to_string(ap.hyst) +
+                          " step=" + std::to_string(ap.step_up) + "/" + std::to_string(ap.step_down) +
+                          " prime_bias=" + std::to_string(ap.prime_bias) +
+                          " temp_c=" + std::to_string(ap.temp_c) +
+                          " sample_ms=" + std::to_string(ap.sample_ms) +
+                          " min_dwell_ms=" + std::to_string(ap.min_dwell_ms));
+
+  // ---- CPU policy 发现 ----
+  std::string cpufreq_root = cfg.get_str("POWERD_CPUBUS_ROOT", "/sys/devices/system/cpu/cpufreq");
+  std::string proc_stat_path = cfg.get_str("POWERD_PROC_STAT", "/proc/stat");
+
+  std::vector<CpuPolicy> policies = discover_cpu_policies(cpufreq_root);
+  if (policies.empty()) {
+    Logger::instance().warn("未发现任何 CPU policy（路径 " + cpufreq_root + "），"
+                            "进入仅监控模式");
+  } else {
+    std::string pol_desc;
+    for (const auto& p : policies) {
+      if (!pol_desc.empty()) pol_desc += ", ";
+      pol_desc += p.name + "(hw=" + std::to_string(p.hardware_max) +
+                  ",gov=" + p.governor + ")";
+    }
+    Logger::instance().info("CPU policy " + std::to_string(policies.size()) + " 个：" + pol_desc);
+  }
+
+  // 快照账本路径：正常退出删除，异常退出后下次启动据此还原
+  std::string ledger_path = cfg.get_str("ORIG_LEDGER", "");
+  if (ledger_path.empty() && !config_path.empty()) ledger_path = config_path + ".originals";
+
+  // 退出还原用的启动快照。抓取时机很关键：必须排在"捡旧账本并还原"之后
+  // （见下面 exec_ 构造之后的账本处理），否则抓到的是上次异常退出残留的低值。
+  std::vector<PolicyPlan> originals;
+  originals.reserve(policies.size());
+
+  // ---- 日用封顶（CPU_PCT_* 按簇）----
+  DailyCapParams dcp;
+  dcp.pct_big = static_cast<int>(cfg.get_long("CPU_PCT_BIG", 44));
+  dcp.pct_mid2 = static_cast<int>(cfg.get_long("CPU_PCT_MID2", 50));
+  dcp.pct_mid = static_cast<int>(cfg.get_long("CPU_PCT_MID", 48));
+  dcp.pct_little = static_cast<int>(cfg.get_long("CPU_PCT_LITTLE", 60));
+  std::vector<PolicyPlan> daily = compute_daily_caps(policies, dcp);
+  // ── SoC 基线档案（profiles/<SoC>.toml，借鉴 CSet 的分层思路）────────────
+  SocProfile soc_prof;
+  if (cfg.get_bool("PROFILE_AUTO", true)) {
+    std::string pdir = cfg.get_str("PROFILE_DIR", "");
+    if (pdir.empty()) pdir = mod_dir + "/profiles";
+    const std::string soc_key = detect_soc_key();
+    soc_prof = load_profile_for_soc(pdir, soc_key);
+    if (soc_prof.loaded) {
+      Logger::instance().info("已加载 SoC 基线：" + soc_prof.soc + "（" + soc_prof.source +
+                              "，policy 数 " + std::to_string(soc_prof.policies.size()) + "）");
+    } else {
+      Logger::instance().debug("未找到匹配的 SoC 基线（soc_key=" + soc_key + "，dir=" + pdir + "）");
+    }
+  }
+
+  std::map<std::string, long> daily_map;
+  std::string daily_desc;
+  fill_daily_map(daily, &daily_map, &daily_desc);
+  for (const auto& d : daily) {
+    Logger::instance().debug("日封顶 " + d.policy + " hw=" + std::to_string(d.hardware_max) +
+                             " cap=" + std::to_string(d.daily_cap));
+  }
+  if (!daily_desc.empty()) Logger::instance().info("日用封顶：" + daily_desc);
+
+  // ---- GPU 上限 ----
+  GpuDevice gpu = discover_gpu_device();
+  long gpu_pct = cfg.get_long("GPU_PCT", 38);
+  if (gpu_pct < 1) gpu_pct = 1;
+  if (gpu_pct > 100) gpu_pct = 100;
+  long gpu_cap = gpu.valid ? gpu_cap_for_pct(gpu, static_cast<int>(gpu_pct)) : 0;
+  long gpu_original = gpu.current_max;
+  // GPU 下限原值：既是日志，也是巡检压回的基准。
+  // 早期实现是「压到硬件最低频（下限不构成限制）」，但那会把厂商默认下限
+  // （例如 300MHz）一起压掉 —— 用户看到的是「GPU 最小频率」永远比原厂低一截，
+  // 表现像 bug。改为压回启动时读到的原值。
+  long gpu_original_min = 0;
+  if (gpu.valid && !gpu.min_path.empty()) {
+    const long raw_min = read_long_file(gpu.min_path, 0);
+    if (raw_min > 0) gpu_original_min = gpu.min_is_mhz ? raw_min * 1000000 : raw_min;
+  }
+  gpu.original_min = gpu_original_min;
+  GpuCapExecutor gpu_exec(dry_run, gpu);
+  // GPU 下限巡检：厂商 perfd/fpsgo 会把 min_clock 抬起来（GPU 一直跑高频），
+  // 常见于「明明封了上限但还是烫」。v1.2.5 有这个，C++ 版一直缺。
+  const bool gpu_boost_control = cfg.get_bool("GPU_BOOST_CONTROL", true);
+  GpuMinPatrol gpu_min_patrol(dry_run);
+  if (gpu.valid && !gpu.min_path.empty() && gpu_boost_control) {
+    Logger::instance().info("GPU 下限维护: " + gpu.min_path +
+                            " · 硬件最低 " + std::to_string(gpu.hardware_min / 1000000) + "MHz" +
+                            " · 压回目标 " + std::to_string(gpu_original_min / 1000000) + "MHz" +
+                            "（启动时读到的值）" +
+                            (gpu.min_is_mhz ? "（MHz 单位）" : "（Hz 单位）"));
+  } else if (gpu.valid) {
+    Logger::instance().info("GPU 下限维护: 已关闭" +
+                            std::string(gpu.min_path.empty() ? "（无下限节点）" : "（GPU_BOOST_CONTROL=0）"));
+  }
+  if (gpu.valid) {
+    Logger::instance().info("GPU " + gpu.model + " 上限 " + std::to_string(gpu_cap / 1000000) +
+                            "MHz (" + std::to_string(gpu_pct) + "% of " +
+                            std::to_string(gpu.hardware_max / 1000000) + "MHz)");
+  } else {
+    Logger::instance().warn("未发现 GPU 频率节点，跳过 GPU 限频");
+  }
+
+  AuxController aux;
+  aux.configure(ap);
+  // SoC 基线的 soft_limit 是"红线"：和百分比封顶取更小者；游戏态不受它约束
+  // ---- 甜点档自适应（可选）：学中间/性能簇的上限百分比 ----
+  BandCalibrator band_cal;
+  const bool band_cal_on = cfg.get_bool("PROFILE_SELF_CALIBRATE", false);
+  const std::string band_cal_file = mod_dir + "/run/band_learned.conf";
+  if (band_cal_on) {
+    band_cal.configure(static_cast<int>(cfg.get_long("PROFILE_CAL_INTERVAL_SEC", 300)),
+                       static_cast<int>(cfg.get_long("PROFILE_CAL_STEP", 2)),
+                       static_cast<int>(cfg.get_long("PROFILE_CAL_MIN_PCT", 50)),
+                       static_cast<int>(cfg.get_long("PROFILE_CAL_MAX_PCT", 90)),
+                       static_cast<int>(cfg.get_long("PROFILE_CAL_HOT_C", 75)),
+                       cfg.get_long("PROFILE_CAL_PINNED_RATIO", 60) / 100.0);
+    band_cal.load_from(band_cal_file);
+  }
+
+  apply_soc_soft_limit(soc_prof, policies, &daily_map);
+
+  aux.set_policy_tops(daily_map);
+  aux.init_policies(policies);
+
+  SceneLimiterParams scene_params;
+  scene_params.enabled = cfg.get_bool("SCENE_ENABLED", true);
+  scene_params.static_pct = static_cast<int>(cfg.get_long("SCENE_STATIC_PCT", 100));
+  scene_params.camera_pct = static_cast<int>(cfg.get_long("SCENE_CAMERA_PCT", 80));
+  // APP 旧键映射到 C++ Scene 键；保留两套命名以兼容 v1.2.6。
+  scene_params.navigation_pct = static_cast<int>(cfg.get_long("SCENE_NAV_PCT", cfg.get_long("SCENE_NAVIGATION_PCT", 65)));
+  scene_params.reading_pct = static_cast<int>(cfg.get_long("SCENE_READING_PCT", 45));
+  scene_params.social_pct = static_cast<int>(cfg.get_long("SCENE_SOCIAL_PCT", 55));
+  scene_params.music_pct = static_cast<int>(cfg.get_long("SCENE_MUSIC_PCT", 40));
+  scene_params.media_pct = static_cast<int>(cfg.get_long("SCENE_MEDIA_PCT", 60));
+  scene_params.interactive_pct = static_cast<int>(cfg.get_long("SCENE_INTERACTIVE_PCT", 75));
+  scene_params.min_dwell_sec = static_cast<int>(cfg.get_long("SCENE_MIN_DWELL_SEC", 4));
+  scene_params.big_offset = static_cast<int>(cfg.get_long("SCENE_BIG_OFFSET", 0));
+  // APP/WebUI 写的是老键 TOP_SHAVE / TOP_SHAVE_PROTECT_PRIME，引擎读 SCENE_ 前缀版；
+  // 两个都认，避免"界面能调、引擎不读"的死开关。
+  scene_params.top_shave = static_cast<int>(
+      cfg.get_long("SCENE_TOP_SHAVE", cfg.get_long("TOP_SHAVE", 0)));
+  scene_params.top_shave_protect_prime = cfg.get_bool(
+      "SCENE_TOP_SHAVE_PROTECT_PRIME", cfg.get_bool("TOP_SHAVE_PROTECT_PRIME", true));
+  // P1：按簇分档 / 作用域 / 负载动态收紧 / 统计方式
+  auto apply_scene_p1 = [&](SceneLimiterParams& sp) {
+    sp.prime_pct = static_cast<int>(cfg.get_long("SCENE_PRIME_PCT", sp.prime_pct));
+    sp.mid_pct = static_cast<int>(cfg.get_long("SCENE_MID_PCT", sp.mid_pct));
+    sp.little_pct = static_cast<int>(cfg.get_long("SCENE_LITTLE_PCT", sp.little_pct));
+    sp.in_apps = cfg.get_bool("SCENE_LIMIT_IN_APPS", sp.in_apps);
+    sp.in_games = cfg.get_bool("SCENE_LIMIT_IN_GAMES", sp.in_games);
+    sp.dyn = cfg.get_bool("SCENE_DYN", sp.dyn);
+    sp.dyn_high = static_cast<int>(cfg.get_long("SCENE_DYN_HIGH", sp.dyn_high));
+    sp.dyn_low = static_cast<int>(cfg.get_long("SCENE_DYN_LOW", sp.dyn_low));
+    sp.dyn_step = static_cast<int>(cfg.get_long("SCENE_DYN_STEP", sp.dyn_step));
+    sp.dyn_floor_pct = static_cast<int>(cfg.get_long("SCENE_DYN_FLOOR_PCT", sp.dyn_floor_pct));
+    sp.dyn_interval_ms = static_cast<int>(cfg.get_long("SCENE_DYN_INTERVAL_MS", sp.dyn_interval_ms));
+    sp.stat_method = static_cast<int>(cfg.get_long("SCENE_STAT_METHOD", sp.stat_method));
+  };
+  apply_scene_p1(scene_params);
+  SceneLimiter scene;
+  scene.configure(scene_params);
+  // 场景包名名单：WebUI/APP 里配的 SCENE_*_PKGS 才是权威来源，子串启发式只做兜底
+  auto load_scene_packages = [&cfg]() {
+    ScenePackages sp;
+    sp.camera = parse_pkg_list(cfg.get_str("SCENE_CAMERA_PKGS", ""));
+    sp.navigation = parse_pkg_list(cfg.get_str("SCENE_NAV_PKGS",
+                                    cfg.get_str("SCENE_NAVIGATION_PKGS", "")));
+    sp.reading = parse_pkg_list(cfg.get_str("SCENE_READING_PKGS", ""));
+    sp.social = parse_pkg_list(cfg.get_str("SCENE_SOCIAL_PKGS", ""));
+    sp.music = parse_pkg_list(cfg.get_str("SCENE_MUSIC_PKGS", ""));
+    sp.media = parse_pkg_list(cfg.get_str("SCENE_MEDIA_PKGS", ""));
+    return sp;
+  };
+  {
+    const ScenePackages sp = load_scene_packages();
+    scene.set_packages(sp);
+    Logger::instance().info(
+        std::string("场景名单: 视频 ") + std::to_string(sp.media.size()) +
+        " · 音乐 " + std::to_string(sp.music.size()) +
+        " · 社交 " + std::to_string(sp.social.size()) +
+        " · 阅读 " + std::to_string(sp.reading.size()) +
+        " · 导航 " + std::to_string(sp.navigation.size()) +
+        " · 相机 " + std::to_string(sp.camera.size()) +
+        (sp.empty() ? "（全空，退回包名子串启发式）" : ""));
+  }
+  scene.init_policies(policies);
+
+  FasProcessBackend fas_backend(cfg.get_str("FAS_BIN", "fas-rs"), cfg.get_str("FAS_RUN_DIR", "/run/powerd-fas"), dry_run || cfg.get_bool("FAS_DRY_RUN", true));
+  GameStateMachine gsm(takeover, exit_grace_ms, no_frame_timeout_ms, &fas_backend);
+  gsm.set_games(games);
+  Logger::instance().info(std::string("GAME_TAKEOVER=") +
+                          (takeover == GameTakeover::kAuto ? "auto"
+                           : takeover == GameTakeover::kSystem ? "system" : "fas") +
+                          " GAME_EXIT_GRACE_SEC=" + std::to_string(exit_grace_ms / 1000) +
+                          " FAS_NO_FRAME_TIMEOUT_SEC=" + std::to_string(no_frame_timeout_ms / 1000));
+
+  UnifiedPlanner planner;
+  SysfsExecutor exec_(dry_run, cpufreq_root);
+
+  // 账本处理必须按这个顺序（v1.3.3 修正）：
+  //   ① 存在上次异常退出（SIGKILL/断电）留下的账本 → 先按它还原频率；
+  //   ② 再抓本轮启动快照（此时 scaling_max_freq 已是干净值）；
+  //   ③ 最后把本轮快照落盘，正常退出时删除。
+  // 旧实现把 ③ 放在 ① 之前：刚写下的账本被当成"上次的残留"用一遍再删掉，
+  // 于是账本永不落地，异常退出恢复形同虚设（"越用越低"的根因仍在）。
+  std::map<std::string, long> restored_now;
+  if (!dry_run && !ledger_path.empty()) {
+    std::ifstream lf(ledger_path);
+    if (lf) {
+      std::string line;
+      int fixed = 0;
+      while (std::getline(lf, line)) {
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string pol = line.substr(0, eq);
+        long v = 0;
+        try { v = std::stol(line.substr(eq + 1)); } catch (...) { continue; }
+        if (v <= 0 || pol.empty()) continue;
+        if (exec_.write_max_freq(pol, v, 0)) {
+          restored_now[pol] = v;
+          fixed++;
+        }
+      }
+      lf.close();
+      if (fixed > 0) {
+        Logger::instance().warn("检测到上次未正常退出，已按账本还原 " + std::to_string(fixed) +
+                                " 个 policy 的上限");
+      }
+      ::unlink(ledger_path.c_str());
+    }
+  }
+
+  // ② 本轮快照：优先级 = 账本里记的"真原始值" > 刚按账本还原的值 > 当前节点值。
+  //    之前每轮重启都把「当前值」当原始值写进账本，而当前值可能已经被自己压过 ——
+  //    于是每重启一次上限就再也没抬回去（实测 stop 后 max 仍是 1996800 而不是 3628800）。
+  bool ledger_existed = false;
+  for (auto& p : policies) {
+    const auto it = restored_now.find(p.name);
+    if (it != restored_now.end()) p.current_max = it->second;
+    PolicyPlan pp;
+    pp.policy = p.name;
+    pp.hardware_max = p.hardware_max;
+    pp.hardware_min = p.hardware_min;
+    pp.aux_cap = p.current_max;
+    originals.push_back(pp);
+  }
+  if (!dry_run && !ledger_path.empty()) {
+    std::ifstream lf_in(ledger_path);
+    if (lf_in) {
+      ledger_existed = true;
+      std::string line;
+      while (std::getline(lf_in, line)) {
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string pol = line.substr(0, eq);
+        long v = 0;
+        try { v = std::stol(line.substr(eq + 1)); } catch (...) { continue; }
+        if (v <= 0) continue;
+        for (auto& o : originals) {
+          if (o.policy != pol) continue;
+          if (o.hardware_max > 0 && v > o.hardware_max) v = o.hardware_max;
+          o.aux_cap = v;
+        }
+      }
+      lf_in.close();
+    }
+  }
+
+  // ③ 账本只在不存在时写一次：它是"进模块之前的原始上限"，
+  //    反复用当前值覆盖会让上限一路走低（ratchet）。
+  if (!dry_run && !ledger_path.empty() && !ledger_existed) {
+    std::ofstream lf(ledger_path, std::ios::trunc);
+    if (lf) {
+      for (const auto& o : originals) {
+        if (o.aux_cap > 0) lf << o.policy << "=" << o.aux_cap << "\n";
+      }
+    }
+  }
+
+
+  PerfCpuSampler sampler;
+  sampler.initialize(policies);
+
+
+  // SCENE_STAT_METHOD：1=/proc/stat 2=/proc/schedstat 3=perf（上面这个 sampler，失败自动回落）
+  CpuUtilSampler scene_stat;
+  SchedStatCpuSampler scene_sched;
+  const std::string schedstat_path = cfg.get_str("POWERD_SCHEDSTAT", "/proc/schedstat");
+
+  // FAS 帧率观测 + FAS Scene 风格控制器（game_fas 态下接管限频决策）
+  FasFpsObserver fas_fps(cfg.get_str("FAS_RUN_DIR", "/run/powerd-fas"));
+  // FAS util 反馈：目标进程最重线程利用率（对齐 fas-rs cpu_common::process_monitor）。
+  // 整簇 /proc/stat 负载不能当 util 用：8 核平均会把主线程的 80% 摊成 10%，
+  // util 门限 min(cur×util/0.5) 会把频率一路压到底。
+  ThreadUtilSampler fas_util;
+  std::string fas_util_pkg;
+  SceneLikeController fas_ctrl;
+  // Scene/FAS 关键簇写入：主线程所在簇 min=max（fas-rs critical_policy 分支）。
+  // 只锁"关键簇"，其它簇的 min 保持系统原值（不学 fas-rs 把它们压到最低频，
+  // 否则音频/网络线程会被一起钉住）。
+  // min 锁定的崩溃恢复账本（与 gov.saved 同款思路，见下方启动还原）
+  const std::string fas_min_journal = mod_dir + "/run/fas_min.saved";
+  bool fas_lock_minmax = cfg.get_bool("FAS_LOCK_MIN_MAX", false);
+  // 接管模式：窗口下限按负载爬（TAKEOVER_LOAD_MIN，默认开）
+  bool takeover_load_min = cfg.get_bool("TAKEOVER_LOAD_MIN", true);
+  std::string min_locked_policy;
+  auto unlock_min_lock = [&]() {
+    if (!min_locked_policy.empty()) ::unlink(fas_min_journal.c_str());
+    if (min_locked_policy.empty()) return;
+    for (const auto& p : policies) {
+      if (p.name != min_locked_policy) continue;
+      long hw_min = p.hardware_min;
+      if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
+      if (hw_min > 0) exec_.restore_min_freq(p.name, hw_min);
+      Logger::instance().info("FAS 释放 min 锁定 " + p.name + " -> " +
+                              std::to_string(hw_min));
+      break;
+    }
+    min_locked_policy.clear();
+  };
+  // P5：AUX 动态下限（scaling_min_freq）写过哪些 policy（policy -> 写入值），
+  // 退出/进游戏时还原成硬件最低；同时落 aux_min.saved 兜被 -9 的情况。
+  const std::string aux_min_journal = mod_dir + "/run/aux_min.saved";
+  std::map<std::string, long> aux_min_policies;
+  auto aux_hw_min = [&](const std::string& name) -> long {
+    for (const auto& p : policies) {
+      if (p.name != name) continue;
+      long hw_min = p.hardware_min;
+      if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
+      return hw_min > 0 ? hw_min : 0;
+    }
+    return 0;
+  };
+  auto save_aux_min = [&]() {
+    if (dry_run) return;
+    if (aux_min_policies.empty()) {
+      ::unlink(aux_min_journal.c_str());
+      return;
+    }
+    std::ofstream jf(aux_min_journal, std::ios::trunc);
+    if (!jf) return;
+    for (const auto& kv : aux_min_policies) {
+      const long hw = aux_hw_min(kv.first);
+      if (hw > 0) jf << kv.first << " " << kv.second << " " << hw << "\n";
+    }
+  };
+  auto restore_aux_min = [&]() {
+    for (const auto& kv : aux_min_policies) {
+      // governor 安全门：powersave/userspace 下 min 就是实际频率，往下压 min
+      // 等于把频率钉到最低（8E5 模块 v1.2.0 事故），这里宁可不还原。
+      bool unsafe = false;
+      if (ap.gov_guard) {
+        for (const auto& p : policies) {
+          if (p.name != kv.first) continue;
+          const std::string g = powerd::read_text_file(p.base_path + "/scaling_governor", "");
+          unsafe = (g == "powersave" || g == "userspace");
+          break;
+        }
+      }
+      if (unsafe) continue;
+      const long hw_min = aux_hw_min(kv.first);
+      if (hw_min > 0) exec_.restore_min_freq(kv.first, hw_min);
+    }
+    aux_min_policies.clear();
+    if (!dry_run) ::unlink(aux_min_journal.c_str());
+  };
+  // ---- 频率接管（LIMIT_MODE=scene）：每簇 min/max 都归引擎 ----
+  // 术语：这才是「动态调频」；AUX（辅助调速器）只搬上限。
+  // 账本 run/takeover_min.saved 记 "policy 写入值 还原值"，退出/崩溃/切模式都能收回窗口。
+  const std::string takeover_min_journal = mod_dir + "/run/takeover_min.saved";
+  FreqTakeover freq_takeover;
+  {
+    TakeoverParams tp;
+    const std::string lm0 = cfg.get_str("LIMIT_MODE", "basic");
+    tp.enabled = (lm0 == "scene" || lm0 == "takeover");
+    tp.min_step_pct = cfg.get_long("TAKEOVER_MIN_STEP_PCT", 4);
+    tp.min_dwell_ms = cfg.get_long("TAKEOVER_MIN_DWELL_SEC", 3) * 1000;
+    tp.min_pct = cfg.get_long("TAKEOVER_MIN_PCT", 0);
+    tp.min_floor_only = cfg.get_bool("TAKEOVER_MIN_FLOOR_ONLY", false);
+    tp.write_min = cfg.get_bool("TAKEOVER_WRITE_MIN", false);
+    freq_takeover.configure(tp);
+    if (tp.enabled) {
+      Logger::instance().info(std::string("频率接管已开启（LIMIT_MODE=scene）：") +
+                              (tp.write_min ? "每簇 min/max 由引擎接管" : "只接管每簇上限，min 交回系统") + "，下限步进 " +
+                              std::to_string(tp.min_step_pct) + "% · dwell " +
+                              std::to_string(tp.min_dwell_ms / 1000) + "s · 全局下限 " +
+                              (tp.min_pct > 0 ? std::to_string(tp.min_pct) + "%" : std::string("(按 profile)")));
+    }
+  }
+  // policy -> {自己写入的 min, 接管前的原值}
+  std::map<std::string, std::pair<long, long>> takeover_min_saved;
+  auto save_takeover_min = [&]() {
+    if (dry_run) return;
+    if (takeover_min_saved.empty()) {
+      ::unlink(takeover_min_journal.c_str());
+      return;
+    }
+    std::ofstream jf(takeover_min_journal, std::ios::trunc);
+    if (!jf) return;
+    for (const auto& kv : takeover_min_saved) {
+      if (kv.second.first > 0 && kv.second.second > 0) {
+        jf << kv.first << " " << kv.second.first << " " << kv.second.second << "\n";
+      }
+    }
+  };
+  auto policy_gov_unsafe = [&](const std::string& name) -> bool {
+    if (!ap.gov_guard) return false;
+    for (const auto& p : policies) {
+      if (p.name != name) continue;
+      const std::string g = powerd::read_text_file(p.base_path + "/scaling_governor", "");
+      return g == "powersave" || g == "userspace";
+    }
+    return false;
+  };
+  auto restore_takeover_min = [&]() {
+    for (const auto& kv : takeover_min_saved) {
+      const long written = kv.second.first;
+      const long restore = kv.second.second;
+      if (written <= 0 || restore <= 0) continue;
+      if (policy_gov_unsafe(kv.first)) continue;   // powersave 下 min 就是实际频率，别动
+      const std::string node = cpufreq_root + "/" + kv.first + "/scaling_min_freq";
+      const long cur = read_long_file(node, 0);
+      // 只收回自己写的值：被厂商/FAS 改过就说明不该我们管了
+      if (cur > 0 && cur != written) continue;
+      int werr = 0;
+      if (write_sysfs_node(node, std::to_string(restore), &werr)) {
+        Logger::instance().info("频率接管窗口已还原 " + kv.first + " min -> " +
+                                std::to_string(restore));
+      }
+    }
+    takeover_min_saved.clear();
+    freq_takeover.reset();
+    if (!dry_run) ::unlink(takeover_min_journal.c_str());
+  };
+
+  ConfigLikeAdapter cfg_like(cfg);
+  fas_ctrl.configure(build_fas_params(cfg_like));
+  fas_ctrl.set_policy_tops(daily_map);   // CPU_PCT_* 是 FAS 的硬上限
+  fas_ctrl.init_policies(policies);
+
+  // ---- 日常调速器（CPU_GOVERNOR，留空表示不修改）----
+  std::string want_gov = cfg.get_str("CPU_GOVERNOR", "");
+  std::vector<std::pair<std::string, std::string>> gov_original;
+  // 上次异常退出留下的 governor 改动：只在当前值还是我们写进去的那个值时还原
+  {
+    const std::string gov_journal0 = mod_dir + "/run/gov.saved";
+    std::ifstream jf(gov_journal0);
+    if (jf) {
+      std::string line;
+      while (std::getline(jf, line)) {
+        std::istringstream iss(line);
+        std::string pol, oldg, newg;
+        if (!(iss >> pol >> oldg >> newg)) continue;
+        const std::string node = cpufreq_root + "/" + pol + "/scaling_governor";
+        const std::string cur = read_text_file(node, "");
+        if (cur.empty() || cur != newg) continue;
+        int werr = 0;
+        if (write_sysfs_node(node, oldg, &werr)) {
+          Logger::instance().info("检测到上次未正常退出，调速器已还原 " + pol + " -> " + oldg);
+        }
+      }
+      jf.close();
+      ::unlink(gov_journal0.c_str());
+    }
+  }
+
+  // 上次异常退出留下的 min 锁定：只在当前值还是我们写进去的那个值时还原
+  // （与 gov.saved 同款思路：不做无条件还原，避免覆盖用户的改动）
+  {
+    std::ifstream mj(fas_min_journal);
+    if (mj) {
+      std::string line;
+      while (std::getline(mj, line)) {
+        std::istringstream iss(line);
+        std::string pol;
+        long locked = 0, restore = 0;
+        if (!(iss >> pol >> locked >> restore)) continue;
+        if (locked <= 0 || restore <= 0) continue;
+        const std::string node = cpufreq_root + "/" + pol + "/scaling_min_freq";
+        const long cur = read_long_file(node, 0);
+        if (cur != locked) continue;   // 已经不是我们写的值，别动
+        int werr = 0;
+        if (write_sysfs_node(node, std::to_string(restore), &werr)) {
+          Logger::instance().info("检测到上次未正常退出，min 锁定已还原 " + pol + " -> " +
+                                  std::to_string(restore));
+        }
+      }
+      mj.close();
+      ::unlink(fas_min_journal.c_str());
+    }
+  }
+
+  // 上次异常退出留下的 AUX 动态下限：只在当前值还是我们写进去的那个值时还原
+  {
+    std::ifstream aj(aux_min_journal);
+    if (aj) {
+      std::string line;
+      while (std::getline(aj, line)) {
+        std::istringstream iss(line);
+        std::string pol;
+        long locked = 0, restore = 0;
+        if (!(iss >> pol >> locked >> restore)) continue;
+        if (locked <= 0 || restore <= 0) continue;
+        const std::string node = cpufreq_root + "/" + pol + "/scaling_min_freq";
+        if (read_long_file(node, 0) != locked) continue;   // 已被系统改过，别动
+        int werr = 0;
+        if (write_sysfs_node(node, std::to_string(restore), &werr)) {
+          Logger::instance().info("检测到上次未正常退出，AUX 下限已还原 " + pol + " -> " +
+                                  std::to_string(restore));
+        }
+      }
+      aj.close();
+      ::unlink(aux_min_journal.c_str());
+    }
+  }
+
+  // 上次异常退出留下的频率接管窗口：只在当前值还是我们写进去的那个值时还原
+  {
+    std::ifstream tj(takeover_min_journal);
+    if (tj) {
+      std::string line;
+      while (std::getline(tj, line)) {
+        std::istringstream iss(line);
+        std::string pol;
+        long written = 0, restore = 0;
+        if (!(iss >> pol >> written >> restore)) continue;
+        if (written <= 0 || restore <= 0) continue;
+        const std::string node = cpufreq_root + "/" + pol + "/scaling_min_freq";
+        if (read_long_file(node, 0) != written) continue;
+        int werr = 0;
+        if (write_sysfs_node(node, std::to_string(restore), &werr)) {
+          Logger::instance().info("检测到上次未正常退出，接管窗口已还原 " + pol + " -> " +
+                                  std::to_string(restore));
+        }
+      }
+      tj.close();
+      ::unlink(takeover_min_journal.c_str());
+    }
+  }
+
+  // min 一律不碰：连「把旧残留放回最低档」也不做。
+  // 系统调度（perfd / walt / 厂商策略）要靠 scaling_min_freq 表达自己的下限意图，
+  // 我们写任何值都是在替它做决定 —— 用户明确要求「只锁 max，mini 不管」。
+  // 需要收尾时只读不写：清理动作交给系统或用户手动。
+  if (false && !dry_run && !freq_takeover.params().write_min && !cfg.get_bool("AUX_DYN_MIN", false)) {
+    int cleaned = 0;
+    for (const auto& p : policies) {
+      long hw_min = p.hardware_min;
+      if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
+      if (hw_min <= 0) continue;
+      const std::string node = cpufreq_root + "/" + p.name + "/scaling_min_freq";
+      const long cur = read_long_file(node, 0);
+      if (cur <= 0 || cur <= hw_min) continue;
+      const std::string gov = read_text_file(p.base_path + "/scaling_governor", "");
+      if (gov == "powersave" || gov == "userspace") continue;   // 那两个调速器下 min 就是实际频率
+      int werr = 0;
+      if (write_sysfs_node(node, std::to_string(hw_min), &werr)) {
+        cleaned++;
+        Logger::instance().info("清理旧版 min 残留 " + p.name + " " + std::to_string(cur) +
+                                " -> " + std::to_string(hw_min) + "（min 交回系统）");
+      }
+    }
+    if (cleaned > 0) {
+      Logger::instance().info("min 不再由本模块管理，已把 " + std::to_string(cleaned) +
+                              " 个簇的下限放回硬件最低档");
+    }
+  }
+
+  // 系统默认调速器快照：进游戏发现"没有风驰接管"时用它恢复
+  std::vector<std::pair<std::string, std::string>> sys_gov_default;
+  for (const auto& p : policies) {
+    const std::string g = read_text_file(p.base_path + "/scaling_governor", "");
+    if (!g.empty()) sys_gov_default.emplace_back(p.name, g);
+  }
+  std::vector<std::string> changed_gov;
+  if (!want_gov.empty()) {
+    for (const auto& p : policies) {
+      const std::string node = p.base_path + "/scaling_governor";
+      const std::string avail = p.base_path + "/scaling_available_governors";
+      const std::string cur = read_text_file(node, "");
+      if (cur.empty()) continue;
+      const std::string list = read_text_file(avail, "");
+      if (!list.empty() && list.find(want_gov) == std::string::npos) {
+        Logger::instance().warn("调速器 " + want_gov + " 不在 " + p.name + " 可用列表，跳过");
+        continue;
+      }
+      gov_original.emplace_back(p.name, cur);
+      if (cur == want_gov) continue;
+      if (dry_run) {
+        changed_gov.push_back(p.name);
+        continue;
+      }
+      int werr = 0;
+      if (!write_sysfs_node(node, want_gov, &werr)) {
+        Logger::instance().warn("调速器写入失败 " + node + "（" + std::to_string(werr) + " " +
+                                std::strerror(werr) + "）");
+        if (werr == EACCES || werr == EPERM || werr == EROFS) {
+          Logger::instance().warn("该机型 scaling_governor 受 SELinux/驱动只读保护，"
+                                  "把日用调速器设为「不干预」即可");
+        }
+        gov_original.pop_back();   // 没写成功就不要登记为"已切换"，退出时也不必回写
+        continue;
+      }
+      changed_gov.push_back(p.name);
+    }
+  }
+
+  // 把本次 governor 改动落账：正常退出会删；被 SIGKILL 后下次启动据此还原
+  const std::string gov_journal = mod_dir + "/run/gov.saved";
+  if (!dry_run && !changed_gov.empty()) {
+    std::ofstream gf(gov_journal, std::ios::trunc);
+    if (gf) {
+      // 这里绝对不能 unlink：旧代码在写账循环里把正在写的文件删掉了，
+      // 结果是 run/gov.saved 永远不存在，启动时的"崩溃后还原 governor"是死代码。
+      for (const auto& n : changed_gov) {
+        for (const auto& g : gov_original) {
+          if (g.first == n) gf << n << " " << g.second << " " << want_gov << "\n";
+        }
+      }
+    }
+  }
+
+  if (!changed_gov.empty()) {
+    std::string names;
+    for (const auto& n : changed_gov) { if (!names.empty()) names += ", "; names += n; }
+    Logger::instance().info(std::string(dry_run ? "dry-run: " : "") +
+                            "调速器切换为 " + want_gov + "（" + names + "）");
+  }
+
+  // status.gpu_result 只发布 GPU 型号，APP 首页直接展示型号即可。
+  auto gpu_status_text = [&]() -> std::string {
+    if (!gpu.valid) return "unknown";
+    return gpu.model.empty() ? std::string("GPU") : gpu.model;
+  };
+
+  // ---- 内核调速器参数（GOV_P_<POLICY>_<PARAM>）----
+  // 总开关 GOV_TUNE_ENABLED 默认关闭；关闭时完全不碰内核节点。
+  std::vector<std::pair<std::string, std::string>> gov_param_backup;  // path -> old value
+  std::vector<std::pair<std::string, std::string>> gov_desired;       // path -> 期望值（用于漂移巡检）
+  bool gov_tune = cfg.get_bool("GOV_TUNE_ENABLED", false);
+  // CPU_GOVERNOR 留空（不干预）时也允许调参：用每个 policy 当前的 governor 名
+  // （本机是 walt）。否则 GOV_P_* 只在「强制切了调速器」时才生效，用户改了半天没反应。
+  if (gov_tune) {
+    // node2 = 别名节点：同一语义在不同调速器下名字不同。
+    // walt 没有 up_threshold/down_threshold/freq_step，它的「升频阈值」是 hispeed_load，
+    // 「跳变目标」是 hispeed_freq，「升频节奏」是 up_rate_limit_us —— 不认这几个，
+    // 在 walt 机器上 GOV_P_* 就是一堆空转的配置。
+    struct ParamMap { const char* key; const char* node; const char* node2; };
+    static const ParamMap kParams[] = {
+        {"UP_THRESHOLD", "up_threshold", "hispeed_load"},
+        {"DOWN_THRESHOLD", "down_threshold", nullptr},
+        {"FREQ_STEP", "freq_step", nullptr},
+        {"SAMPLING_RATE", "sampling_rate", nullptr},
+        {"IGNORE_NICE_LOAD", "ignore_nice_load", nullptr},
+        {"HISPEED_FREQ", "hispeed_freq", nullptr},
+        {"HISPEED_COND_FREQ", "hispeed_cond_freq", nullptr},
+        {"UP_RATE_LIMIT_US", "up_rate_limit_us", nullptr},
+        {"DOWN_RATE_LIMIT_US", "down_rate_limit_us", nullptr},
+        {"PREDICTION", "pl", nullptr},
+        {"ADAPTIVE_HIGH_FREQ", "adaptive_high_freq", nullptr},
+        {"ADAPTIVE_LOW_FREQ", "adaptive_low_freq", nullptr},
+    };
+    int applied = 0;
+    for (const auto& pol : policies) {
+      const std::string pol_gov = want_gov.empty()
+                                      ? read_text_file(pol.base_path + "/scaling_governor", "")
+                                      : want_gov;
+      if (pol_gov.empty()) continue;
+      // 键名两种写法都认：GOV_P_POLICY0_UP_THRESHOLD（大写，与 conf/文档一致）
+      // 和 GOV_P_policy0_UP_THRESHOLD（小写，早期代码生成的写法）。
+      std::string pol_upper = pol.name;
+      for (char& c : pol_upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+      for (const auto& pm : kParams) {
+        std::string key = std::string("GOV_P_") + pol_upper + "_" + pm.key;
+        if (!cfg.has(key)) {
+          key = std::string("GOV_P_") + pol.name + "_" + pm.key;
+          if (!cfg.has(key)) continue;
+        }
+        const std::string value = cfg.get_str(key, "");
+        if (value.empty()) continue;
+        // 节点可能在 <policy>/<governor>/ 下，也可能直接挂在 <policy>/
+        std::string path;
+        for (const char* node : {pm.node, pm.node2}) {
+          if (node == nullptr) continue;
+          std::string cand = pol.base_path + "/" + pol_gov + "/" + node;
+          if (!read_text_file(cand, "").empty()) { path = cand; break; }
+          cand = pol.base_path + "/" + node;
+          if (!read_text_file(cand, "").empty()) { path = cand; break; }
+        }
+        if (path.empty()) continue;
+        const std::string old = read_text_file(path, "");
+        if (old == value) continue;
+        if (dry_run) {
+          Logger::instance().debug("dry-run: 内核参数 " + path + " " + old + " -> " + value);
+          ++applied;
+          continue;
+        }
+        // 用带 chmod 兜底的写法：walt 的 hispeed_freq / adaptive_* 是 0444
+        int werr = 0;
+        if (!write_sysfs_node(path, value, &werr)) continue;
+        gov_param_backup.emplace_back(path, old);
+        gov_desired.emplace_back(path, value);
+        Logger::instance().info("内核参数 " + path + " " + old + " -> " + value);
+        ++applied;
+      }
+    }
+    if (applied > 0) {
+      Logger::instance().info(std::string(dry_run ? "dry-run: " : "") +
+                              "内核参数应用 " + std::to_string(applied) + " 项（" + want_gov + "）");
+    }
+  }
+
+  // ── SoC 基线里的调速器参数（日常档：target_loads / hispeed_freq / *rate_limit_us）──
+  if (soc_prof.loaded && cfg.get_bool("PROFILE_GOV_PARAMS", true) && !dry_run) {
+    int applied_p = 0;
+    for (const auto& p : policies) {
+      const PolicyProfile* pp = soc_prof.policy(p.name);
+      if (!pp) continue;
+      const std::string gov = read_text_file(p.base_path + "/scaling_governor", "");
+      if (gov.empty()) continue;
+      const std::string base = p.base_path + "/" + gov;
+      auto apply = [&](const char* node, const std::string& val) {
+        if (val.empty()) return;
+        // 参数可能在 <policy>/<gov>/ 下，也可能直接挂在 <policy>/（各 ROM 不同）
+        std::string path = base + "/" + node;
+        struct stat stt {};
+        if (::stat(path.c_str(), &stt) != 0) {
+          path = p.base_path + "/" + node;
+          if (::stat(path.c_str(), &stt) != 0) return;   // 这个 governor 没这个参数，跳过
+        }
+        const std::string old = read_text_file(path, "");
+        if (old.empty() || old == val) return;
+        int werr = 0;
+        if (write_sysfs_node(path, val, &werr)) {
+          gov_param_backup.emplace_back(path, old);
+          // 也登记为"期望值"：厂商 perfd 会把 hispeed_freq 改回自己的值，
+          // 不登记就只在启动那几秒生效（实测写进去几秒后被打回原厂值）。
+          gov_desired.emplace_back(path, val);
+          ++applied_p;
+        }
+      };
+      apply("target_loads", pp->target_loads);
+      if (pp->hispeed_freq >= 0) apply("hispeed_freq", std::to_string(pp->hispeed_freq));
+      if (pp->up_rate_limit_us >= 0) apply("up_rate_limit_us", std::to_string(pp->up_rate_limit_us));
+      if (pp->down_rate_limit_us >= 0) apply("down_rate_limit_us", std::to_string(pp->down_rate_limit_us));
+      // walt 的跃迁三件套：阈值 / 目标频 / 条件起点。少写任何一个，walt 就退回"98% 才升频、
+      // 一次只爬一档"的原厂行为（实测就是游戏里 30fps 卡着不动）。
+      if (pp->hispeed_load >= 0) apply("hispeed_load", std::to_string(pp->hispeed_load));
+      if (pp->hispeed_cond_freq >= 0) apply("hispeed_cond_freq", std::to_string(pp->hispeed_cond_freq));
+      if (pp->pl >= 0) apply("pl", std::to_string(pp->pl));
+      if (pp->rtg_boost_freq >= 0) apply("rtg_boost_freq", std::to_string(pp->rtg_boost_freq));
+      if (!pp->boost.empty()) apply("boost", pp->boost);
+    }
+    if (applied_p > 0) {
+      Logger::instance().info("SoC 基线已写入调速器参数 " + std::to_string(applied_p) + " 项");
+    }
+  }
+
+
+  // 启动即应用 GPU 上限（只在上限真正变化时写节点）
+  if (gpu.valid && gpu_cap > 0) {
+    gpu_exec.apply(gpu_cap, gpu_original);
+    Logger::instance().debug("GPU 上限写入 " + std::to_string(gpu_cap));
+  }
+
+  // ---- 主循环 ----
+  const std::string perm_journal = mod_dir + "/run/game_perms.saved";
+  restore_perm_journal(perm_journal);   // 上次异常退出留下的放权，先收回
+  std::vector<PermOp> game_perms;
+
+  // 智能监控需要的一轮指标：每轮算完随状态一起发布（WebUI 一次 fork 读完）
+  double round_util = 0.0;
+  double round_fps = 0.0;
+  int round_cpu_temp = 0;
+  int round_batt_temp = 0;
+  std::string foreground_snapshot;
+  auto publish_state = [&](GameState gs, const std::string& pkg, long seen) {
+    if (!daemon_mode) return;
+    DaemonState st;
+    st.state = gs == GameState::kNormal ? "normal" : "game";
+    st.game_proc = st.state == "game" ? "game" : "none";
+    st.game_pkg = pkg;
+    st.last_seen = std::to_string(seen);
+    st.gpu_result = gpu_status_text();
+    // 对外暴露真实场景名（social/media/...），App 与 WebUI 读同一个值；
+    // 旧版只给 active/interactive，App 无法显示当前场景，看起来“配置没生效”。
+    st.scene = scene.active() ? scene_kind_name(scene.scene()) : "interactive";
+    // 型号不会变：getprop 每次要 fork 2~3 个子进程，缓存一次即可
+    static const std::string soc_model_cached = detect_soc_model();
+    st.soc = soc_model_cached;
+    st.screen = g_screen_off ? "off" : "on";
+    // ── 扩展字段（智能监控）──
+    st.fg = foreground_snapshot;
+    st.limit_mode = freq_takeover.enabled() ? "scene" : (dry_run ? "off" : cfg.get_str("LIMIT_MODE", "basic"));
+    st.aux_mode = ap.scene_mode ? "scene" : "step";
+    st.band_pct = band_cal_on ? std::to_string(band_cal.soft_pct()) : std::string();
+    st.util = round_util > 0 ? std::to_string(round_util).substr(0, 5) : std::string();
+    st.fps = round_fps > 0 ? std::to_string(round_fps).substr(0, 5) : std::string();
+    st.cpu_temp = round_cpu_temp > 0 ? std::to_string(round_cpu_temp) : std::string();
+    st.batt_temp = round_batt_temp > 0 ? std::to_string(round_batt_temp) : std::string();
+    st.min_lock = min_locked_policy;
+    st.takeover = (freq_takeover.enabled() && gs == GameState::kNormal) ? "1" : "0";
+    daemon.publish(st);
+  };
+  publish_state(GameState::kNormal, "", now_ms());
+  bool was_fas_active = false;
+  while (!g_stop.load()) {
+    if (g_reload.exchange(false)) {
+      Logger::instance().info("收到 SIGHUP，重新加载配置");
+      if (!config_path.empty()) {
+        std::string err;
+        cfg.load_file(config_path, &err);
+      }
+      ap.enabled = cfg.get_bool("AUX_ENABLED", ap.enabled);
+      ap.up = static_cast<int>(cfg.get_long("AUX_UP", ap.up));
+      ap.down = static_cast<int>(cfg.get_long("AUX_DOWN", ap.down));
+      ap.floor_pct = static_cast<int>(cfg.get_long("AUX_FLOOR", ap.floor_pct));
+      ap.hyst = static_cast<int>(cfg.get_long("AUX_HYST", ap.hyst));
+      ap.min_dwell_ms = static_cast<int>(cfg.get_long("AUX_MIN_DWELL_SEC", ap.min_dwell_ms / 1000)) * 1000;
+      ap.sample_ms = static_cast<int>(cfg.get_long("AUX_SAMPLE_MS", ap.sample_ms));
+      if (ap.sample_ms < 100) ap.sample_ms = 100;
+      // 这几个早期漏了重载：改了必须重启守护才生效，表现像"设置不保存"
+      ap.step_up = static_cast<int>(cfg.get_long("AUX_STEP_UP", ap.step_up));
+      ap.step_down = static_cast<int>(cfg.get_long("AUX_STEP_DOWN", ap.step_down));
+      ap.prime_bias = static_cast<int>(cfg.get_long("AUX_PRIME_BIAS", ap.prime_bias));
+      ap.temp_c = static_cast<int>(cfg.get_long("AUX_TEMP_C", ap.temp_c));
+      ap.dyn_min = cfg.get_bool("AUX_DYN_MIN", ap.dyn_min);
+      ap.min_ratio = static_cast<int>(cfg.get_long("AUX_MIN_RATIO", ap.min_ratio));
+      ap.min_ratio_prime = static_cast<int>(cfg.get_long("AUX_MIN_RATIO_PRIME", ap.min_ratio_prime));
+      ap.min_ratio_mid = static_cast<int>(cfg.get_long("AUX_MIN_RATIO_MID", ap.min_ratio_mid));
+      ap.min_ratio_little = static_cast<int>(cfg.get_long("AUX_MIN_RATIO_LITTLE", ap.min_ratio_little));
+      ap.ramp_up_mhz = static_cast<int>(cfg.get_long("AUX_RAMP_UP_MHZ", ap.ramp_up_mhz));
+      ap.ramp_down_mhz = static_cast<int>(cfg.get_long("AUX_RAMP_DOWN_MHZ", ap.ramp_down_mhz));
+      ap.scene_mode = cfg.get_str("AUX_MODE", ap.scene_mode ? "scene" : "step") != "step";
+      ap.load_low = static_cast<int>(cfg.get_long("AUX_LOAD_LOW", ap.load_low));
+      ap.load_mid = static_cast<int>(cfg.get_long("AUX_LOAD_MID", ap.load_mid));
+      ap.load_high = static_cast<int>(cfg.get_long("AUX_LOAD_HIGH", ap.load_high));
+      ap.pct_low = static_cast<int>(cfg.get_long("AUX_PCT_LOW", ap.pct_low));
+      ap.pct_mid = static_cast<int>(cfg.get_long("AUX_PCT_MID", ap.pct_mid));
+      ap.pct_high = static_cast<int>(cfg.get_long("AUX_PCT_HIGH", ap.pct_high));
+      ap.min_floor_only = cfg.get_bool("AUX_MIN_FLOOR_ONLY", ap.min_floor_only);
+      ap.gov_guard = cfg.get_bool("AUX_GOV_GUARD", ap.gov_guard);
+
+      // 主旋钮 CPU_PCT_* / GPU_PCT 必须在这里重算：它们只在启动时算过一次，
+      // APP 改"日用封顶"后只发 SIGHUP，不重算就永远是旧值。
+      dcp.pct_big = static_cast<int>(cfg.get_long("CPU_PCT_BIG", dcp.pct_big));
+      dcp.pct_mid2 = static_cast<int>(cfg.get_long("CPU_PCT_MID2", dcp.pct_mid2));
+      dcp.pct_mid = static_cast<int>(cfg.get_long("CPU_PCT_MID", dcp.pct_mid));
+      dcp.pct_little = static_cast<int>(cfg.get_long("CPU_PCT_LITTLE", dcp.pct_little));
+      daily = compute_daily_caps(policies, dcp);
+      fill_daily_map(daily, &daily_map, &daily_desc);
+          apply_soc_soft_limit(soc_prof, policies, &daily_map);
+      aux.set_policy_tops(daily_map);
+      gpu_pct = cfg.get_long("GPU_PCT", gpu_pct);
+      if (gpu_pct < 1) gpu_pct = 1;
+      if (gpu_pct > 100) gpu_pct = 100;
+      gpu_cap = gpu.valid ? gpu_cap_for_pct(gpu, static_cast<int>(gpu_pct)) : 0;
+      Logger::instance().info("热重载：日用封顶 " + (daily_desc.empty() ? std::string("(空)") : daily_desc) +
+                              " · GPU " + std::to_string(gpu_cap / 1000000) + "MHz");
+      aux.configure(ap);
+      aux.init_policies(policies);
+
+      // SIGHUP 必须同步刷新所有控制器；否则 scene/FAS 会继续使用旧配置，
+      // 造成“配置已重载但策略未生效”的状态残留。
+      scene_params.enabled = cfg.get_bool("SCENE_ENABLED", scene_params.enabled);
+      scene_params.static_pct = static_cast<int>(cfg.get_long("SCENE_STATIC_PCT", scene_params.static_pct));
+      scene_params.camera_pct = static_cast<int>(cfg.get_long("SCENE_CAMERA_PCT", scene_params.camera_pct));
+      scene_params.navigation_pct = static_cast<int>(cfg.get_long("SCENE_NAV_PCT", cfg.get_long("SCENE_NAVIGATION_PCT", scene_params.navigation_pct)));
+      scene_params.reading_pct = static_cast<int>(cfg.get_long("SCENE_READING_PCT", scene_params.reading_pct));
+      scene_params.social_pct = static_cast<int>(cfg.get_long("SCENE_SOCIAL_PCT", scene_params.social_pct));
+      scene_params.music_pct = static_cast<int>(cfg.get_long("SCENE_MUSIC_PCT", scene_params.music_pct));
+      scene_params.media_pct = static_cast<int>(cfg.get_long("SCENE_MEDIA_PCT", scene_params.media_pct));
+      scene_params.interactive_pct = static_cast<int>(cfg.get_long("SCENE_INTERACTIVE_PCT", scene_params.interactive_pct));
+      scene_params.min_dwell_sec = static_cast<int>(cfg.get_long("SCENE_MIN_DWELL_SEC", scene_params.min_dwell_sec));
+      scene_params.big_offset = static_cast<int>(cfg.get_long("SCENE_BIG_OFFSET", scene_params.big_offset));
+      scene_params.top_shave = static_cast<int>(
+          cfg.get_long("SCENE_TOP_SHAVE", cfg.get_long("TOP_SHAVE", scene_params.top_shave)));
+      scene_params.top_shave_protect_prime = cfg.get_bool(
+          "SCENE_TOP_SHAVE_PROTECT_PRIME", cfg.get_bool("TOP_SHAVE_PROTECT_PRIME", scene_params.top_shave_protect_prime));
+      apply_scene_p1(scene_params);
+      configure_foreground_watcher(cfg);
+      scene.configure(scene_params);
+      scene.set_packages(load_scene_packages());   // 名单随 SIGHUP 一起生效
+      scene.init_policies(policies);
+      fas_ctrl.configure(build_fas_params(cfg_like));
+      fas_ctrl.set_policy_tops(daily_map);
+      fas_ctrl.init_policies(policies);
+
+      // 频率接管参数随 SIGHUP 生效；关掉时立刻把窗口收回系统
+      {
+        TakeoverParams tp = freq_takeover.params();
+        const std::string lm = cfg.get_str("LIMIT_MODE", "basic");
+        const bool was = tp.enabled;
+        tp.enabled = (lm == "scene" || lm == "takeover");
+        tp.min_step_pct = cfg.get_long("TAKEOVER_MIN_STEP_PCT", tp.min_step_pct);
+        tp.min_dwell_ms = cfg.get_long("TAKEOVER_MIN_DWELL_SEC", tp.min_dwell_ms / 1000) * 1000;
+        tp.min_pct = cfg.get_long("TAKEOVER_MIN_PCT", tp.min_pct);
+        tp.min_floor_only = cfg.get_bool("TAKEOVER_MIN_FLOOR_ONLY", tp.min_floor_only);
+        tp.write_min = cfg.get_bool("TAKEOVER_WRITE_MIN", tp.write_min);
+        takeover_load_min = cfg.get_bool("TAKEOVER_LOAD_MIN", takeover_load_min);
+        freq_takeover.configure(tp);
+        // 从「接管 min」切到「只接管 max」：只清账本，不动节点（min 交回系统自行管理）
+        if (was && !tp.enabled) {
+          restore_takeover_min();
+          Logger::instance().info("频率接管已关闭：每簇 min 窗口已还原系统原值");
+        } else if (!was && tp.enabled) {
+          freq_takeover.reset();
+          Logger::instance().info("频率接管已开启：每簇 min/max 由引擎接管");
+        }
+      }
+    }
+
+    long t0 = now_ms();
+    round_util = 0.0;   // 非 FAS 态没有 util 观测，不要发布上一轮的陈旧值
+    // 熄屏/充电要放在前台探测之前：原来的顺序是「先探测（用上一轮的 g_screen_off），
+    // 再更新熄屏状态」，亮屏后第一轮永远在用旧值（熄屏）跳过探测。
+    const bool charging = is_charging_now();
+    g_screen_off = screen_is_off_now(t0);
+    // Phase-2 integration point: foreground package may be supplied by the
+    // launcher/test harness through POWERD_FOREGROUND_PACKAGE.
+    const char* fg_env = std::getenv("POWERD_FOREGROUND_PACKAGE");
+    const char* fengchi_env = std::getenv("POWERD_FENGCHI_ACTIVE");
+    // 统一来源：本进程直接检测一次 dumpsys window（原 fgd 已合并进来），
+    // 写 run/app_fg 给 App / 脚本引擎读；不再有第二个前台守护进程。
+    std::string foreground;
+    if (fg_env) {
+      foreground = fg_env;
+    } else if (!g_screen_off) {
+      static std::string last_fg;
+      static long last_fg_ts = 0;
+      static long last_probe_ts = 0;
+      // dumpsys window 一次几百 ms ~ 2s：每轮都跑会把主循环拖成忙循环，
+      // 还把 system_server 压住。前台包名 1 秒粒度足够（场景驻留本来就是秒级）。
+      std::string fg;
+      if (t0 - last_probe_ts >= 1000) {
+        last_probe_ts = t0;
+        // App 在前台时自己 dump 并回写 run/app_fg：4 秒内直接复用，
+        // 双方不再同时 fork dumpsys window。
+        if (!read_app_fg(mod_dir, &fg)) fg = detect_foreground_full();
+      }
+      if (!fg.empty()) {
+        last_fg = fg;
+        last_fg_ts = t0;
+        foreground = fg;
+        write_app_fg(mod_dir, fg, false);
+      } else if (t0 - last_fg_ts <= 6000) {
+        foreground = last_fg;   // 瞬时 dumpsys 空结果，保留 6 秒防闪断
+      } else {
+        last_fg.clear();
+      }
+    }
+    {
+      static std::string logged_fg;
+      if (foreground != logged_fg) {
+        logged_fg = foreground;
+        Logger::instance().info("前台应用: " + (foreground.empty() ? std::string("(空)") : foreground));
+      }
+    }
+    // 焦点包名不是游戏时，再用两个兜底判据确认「游戏是不是还在」：
+    //   a) 屏幕上还有游戏的可见窗口 —— 小窗/分屏/画中画把焦点抢走，但游戏窗口
+    //      依然 isVisible=true（这类掉帧投诉的根因）
+    //   b) 游戏进程还在后台跑（未被系统 cached），用来避免频繁切换时反复进出游戏态
+    // 后台进程只用来「续命」不主动「开启」：否则 com.oplus.games 这类常驻的
+    // 游戏中心会让状态永远卡在游戏态。
+    // 焦点包名不是游戏时，再用两个兜底判据确认「游戏是不是还在」：
+    //   a) 游戏进程还活着且没被 cached —— 小窗/分屏下游戏进程 oom_score_adj 仍是
+    //      「可见」级别（~100~200），退到后台才会掉到 cached（900）。
+    //      这条是主力：读 /proc 很便宜，每天都跑也不心疼。
+    //   b) 屏幕上确实有游戏的可见窗口 —— 只在 (a) 没命中但当前仍在游戏态时兜底，
+    //      避免个别 ROM 的 oom 策略差异把游戏态误判成退出。
+    // 只把兜底结果喂给状态机；scene 仍看真实前台，避免场景判定被游戏包名污染。
+    bool game_seen = gsm.is_game_package(foreground);
+    std::string game_foreground = foreground;
+    if (!game_seen && game_keep_bg && !g_screen_off) {
+      // 游戏在前台/小窗/后台都算：只要进程还活着且没被系统 cached
+      const std::string bg = detect_bg_game_pkg(gsm.games(), game_bg_ignore, game_bg_oom_max);
+      if (!bg.empty()) {
+        game_foreground = bg;
+        game_seen = true;
+      }
+    }
+    if (!game_seen && game_keep_visible && gsm.state() != GameState::kNormal && !g_screen_off) {
+      // 兜底：个别 ROM 的 oom 策略把「小窗里的游戏」也算感知级，用可见窗口再确认一次
+      static long vis_check_ts = 0;
+      static std::string vis_hit;
+      if (t0 - vis_check_ts > 1000) {          // dumpsys window windows 较慢，限流
+        vis_check_ts = t0;
+        vis_hit = detect_visible_game_pkg(gsm.games());
+      }
+      if (!vis_hit.empty() && gsm.is_game_package(vis_hit)) {
+        game_foreground = vis_hit;
+        game_seen = true;
+      }
+    }
+    // 作用域（Scene limiters_in_apps / games）+ 负载反馈（动态收紧）
+    scene.set_in_game(gsm.state() != GameState::kNormal);
+    {
+      const int stat_method = static_cast<int>(cfg.get_long("SCENE_STAT_METHOD", 1));
+      const CpuUtilSampler* load_src = &sampler;
+      if (stat_method == 1) {
+        if (scene_stat.sample(proc_stat_path)) load_src = &scene_stat;
+      } else if (stat_method == 2) {
+        if (scene_sched.sample(schedstat_path)) load_src = &scene_sched;
+      }
+      scene.update_load(*load_src, t0);
+    }
+    // Scene：freeform（小窗/PiP）可见时立即停 FAS —— 小窗挂机不算"在玩游戏"
+    if (cfg.get_bool("FG_FREEFORM_GUARD", true) && g_fg_watcher.result().freeform_visible) {
+      game_foreground.clear();
+    }
+    scene.observe(foreground, t0);
+    gsm.update(game_foreground, fengchi_env && std::string(fengchi_env) == "1", t0);
+    // games.txt 热加载：改名单不用重启守护（与 v1.2.5 行为一致）
+    static long games_mtime = 0;
+    static long games_check_ts = 0;
+    if (t0 - games_check_ts > 5000) {
+      games_check_ts = t0;
+      struct stat gst {};
+      const std::string gp = mod_dir + "/games.txt";
+      if (::stat(gp.c_str(), &gst) == 0 && static_cast<long>(gst.st_mtime) != games_mtime) {
+        games_mtime = static_cast<long>(gst.st_mtime);
+        const auto list = read_games_file(gp);
+        gsm.set_games(list);
+        Logger::instance().info("游戏名单已重新加载：" + std::to_string(list.size()) + " 项");
+      }
+    }
+
+    const GameState state = gsm.state();
+    const bool game_active = state != GameState::kNormal;
+    const bool fas_active = state == GameState::kGameFas;
+
+    // 关键簇：FAS 最热线程（游戏主线程）当前落在哪个 policy。SIGHUP 后开关随之生效。
+    fas_lock_minmax = cfg.get_bool("FAS_LOCK_MIN_MAX", fas_lock_minmax);
+    std::string crit_policy;
+    if (fas_active && fas_lock_minmax) {
+      const int hot_cpu = fas_util.hottest_cpu();
+      if (hot_cpu >= 0) {
+        for (const auto& p : policies) {
+          bool hit = false;
+          for (int c : p.cpus) {
+            if (c == hot_cpu) { hit = true; break; }
+          }
+          if (hit) { crit_policy = p.name; break; }
+        }
+      }
+    }
+    if (game_active) {
+      restore_aux_min();      // 进游戏：AUX 的 min 交回系统 / FAS
+      if (freq_takeover.enabled()) restore_takeover_min();   // 接管窗口同理，游戏态不跟 FAS 抢 min
+    }
+    // 只有"确认换了关键簇"或"离开 FAS 态"才解锁：最热线程暂时读不到时不要抖
+    if (fas_active && !crit_policy.empty() && crit_policy != min_locked_policy) {
+      unlock_min_lock();
+    }
+    if (!fas_active && !min_locked_policy.empty()) unlock_min_lock();
+
+    // ── 深度睡眠：只在"熄屏满 60 秒 + 未充电 + 非游戏"时拉起，亮屏/充电立刻停 ──
+    // 不再常驻：守护进程本身按需 fork，退出时自己 unforce + 撤白名单。
+    static long ds_off_since = 0;
+    static long ds_last_spawn = 0;
+    static pid_t ds_pid = 0;
+    static long ds_cfg_ts = 0;
+    static bool ds_enabled = true;
+    if (t0 - ds_cfg_ts > 10000) {
+      ds_cfg_ts = t0;
+      const std::string dsc = read_text_file(mod_dir + "/dsleep.conf", "");
+      if (!dsc.empty()) {
+        const auto pos = dsc.find("enable");
+        if (pos != std::string::npos) {
+          const auto eq = dsc.find('=', pos);
+          if (eq != std::string::npos) {
+            std::string v = dsc.substr(eq + 1, 3);
+            ds_enabled = (v.find('1') != std::string::npos);
+          }
+        }
+      }
+    }
+    if (ds_pid > 0) {
+      int st_child = 0;
+      if (waitpid(ds_pid, &st_child, WNOHANG) == ds_pid) ds_pid = 0;   // 自己退出了
+    }
+    scene.set_screen_off(g_screen_off);   // SCENE_STATIC_PCT（息屏上限）生效的前提
+    const bool ds_should = ds_enabled && g_screen_off && !charging && !game_active;
+    if (!ds_should) {
+      ds_off_since = 0;
+      if (ds_pid > 0) {
+        kill(ds_pid, SIGTERM);
+        for (int i = 0; i < 80 && ds_pid > 0; ++i) {
+          usleep(100000);
+          int st_child = 0;
+          if (waitpid(ds_pid, &st_child, WNOHANG) == ds_pid) ds_pid = 0;
+        }
+        if (ds_pid > 0) {
+          kill(ds_pid, SIGKILL);
+          int st_child = 0;
+          waitpid(ds_pid, &st_child, WNOHANG);
+          ds_pid = 0;
+        }
+        // 兜底：子进程若被强杀来不及还原，这里补一次 unforce
+        if (!dry_run) {
+          const int rc = std::system("/system/bin/dumpsys deviceidle unforce >/dev/null 2>&1");
+          (void)rc;
+        }
+        Logger::instance().info("深度睡眠守护已停止（亮屏/充电/进游戏）");
+      }
+    } else {
+      if (ds_off_since == 0) ds_off_since = t0;
+      // 冷却：脚本若不是正常常驻（比如被 disable 挡掉）就不要每轮重启
+      if (ds_pid == 0 && (t0 - ds_off_since) >= 60000 && (t0 - ds_last_spawn) > 60000) {
+        const std::string script = mod_dir + "/deep_sleep.sh";
+        if (access(script.c_str(), R_OK) == 0 && !dry_run) {
+          const pid_t p = fork();
+          if (p == 0) {
+            setenv("DS_ARMED", "1", 1);           // 已经熄屏 60 秒，直接收口
+            execl("/system/bin/sh", "sh", script.c_str(), (char*)nullptr);
+            _exit(127);
+          }
+          if (p > 0) {
+            ds_pid = p;
+            ds_last_spawn = t0;
+            Logger::instance().info("熄屏满 60 秒：已启动深度睡眠守护 pid=" + std::to_string(p));
+          }
+        }
+      }
+    }
+
+    foreground_snapshot = foreground;
+    // 进游戏的第一时间就解锁 CPU/GPU 到硬件最高频（不论 auto/system/fas）：
+    // 1.2.3 的语义是"接管方（系统调度 / FAS）先拿到满频，再自己往下调"，
+    // 所以这里不看 takeover 类型，先写满，再交给后续规划。
+    static bool prev_game = false;
+    static bool game_handed_over = false;   // 游戏态已解锁并放权：之后不再抢写
+    if (game_active && !prev_game) {
+      int unlocked = 0;
+      for (auto& p : policies) {
+        if (p.hardware_max > 0 &&
+            exec_.write_max_freq(p.name, p.hardware_max, p.current_max)) {
+          p.current_max = p.hardware_max;
+          unlocked++;
+        }
+      }
+      if (gpu.valid && gpu.hardware_max > 0) {
+        const long cur = read_long_file(gpu.max_path, 0);
+        if (cur > 0 && cur != gpu.hardware_max) gpu_exec.apply(gpu.hardware_max, cur);
+      }
+      Logger::instance().info("进入游戏态：" + gsm.package() + " · 已解锁 " +
+                              std::to_string(unlocked) + " 个 CPU policy 到硬件最高频" +
+                              (gpu.valid ? "，GPU 上限已放开" : ""));
+      // 节点放权：把 CPU/GPU/调速器节点写权限交给系统（perfd/fpsgo/ged 才能真正接管）
+      if (!dry_run) {
+        int loosed = 0;
+        for (const auto& p : policies) {
+          for (const char* n : {"/scaling_max_freq", "/scaling_min_freq", "/scaling_governor"}) {
+            if (loosen_node_perm(p.base_path + n, &game_perms)) ++loosed;
+          }
+        }
+        if (gpu.valid) {
+          for (const std::string& n : {gpu.max_path, gpu.base_path + "/min_gpuclk",
+                                       gpu.base_path + "/max_pwrlevel",
+                                       gpu.base_path + "/min_pwrlevel"}) {
+            if (!n.empty() && loosen_node_perm(n, &game_perms)) ++loosed;
+          }
+        }
+        if (loosed > 0) {
+          save_perm_journal(perm_journal, game_perms);
+          Logger::instance().info("游戏放权：已把 " + std::to_string(loosed) +
+                                  " 个 CPU/GPU/调速器节点权限交给系统（0666，退出收回）");
+        }
+      }
+
+      // 调速器：检测风驰（hmbird / scx / fas-rs）。
+      //   是风驰 → 完全不碰，让它自己接管；
+      //   不是风驰 → 恢复平台默认（骁龙 walt / 天玑 sug·sugov）。
+      const bool fengchi_now = fengchi_active_now(policies);
+      if (fengchi_now) {
+        std::string cur;
+        for (const auto& p : policies) {
+          const std::string g = read_text_file(p.base_path + "/scaling_governor", "");
+          if (g.empty()) continue;
+          if (!cur.empty()) cur += ", ";
+          cur += p.name + "=" + g;
+        }
+        Logger::instance().info("检测到风驰接管，调速器保持不动（" + (cur.empty() ? "读取失败" : cur) + "）");
+      } else {
+        int gov_restored = 0;
+        for (const auto& p : policies) {
+          const std::string node = p.base_path + "/scaling_governor";
+          const std::string cur = read_text_file(node, "");
+          if (cur.empty()) continue;
+          const std::string want = platform_default_gov(p.base_path);
+          if (want.empty() || cur == want) continue;
+          int werr = 0;
+          if (write_sysfs_node(node, want, &werr)) {
+            gov_restored++;
+            Logger::instance().info("未检测到风驰：调速器恢复平台默认 " + p.name + " " + cur + " -> " + want);
+          }
+        }
+        if (gov_restored == 0) {
+          Logger::instance().info("未检测到风驰：调速器已是平台默认，无需修改");
+        }
+      }
+
+      // 只有真的把节点交给外部接管方时才停止规划：
+      //   kGameSystem = 交给系统调度；检测到风驰同理。
+      //   kGameFas    = 本模块自己的 FAS 控制器在控 → 必须继续每轮规划，
+      //                 旧代码无条件置真，导致 FAS 限频/上限整条链路不可达。
+      game_handed_over = (state == GameState::kGameSystem) || fengchi_now;
+    } else if (!game_active && prev_game) {
+      game_handed_over = false;
+      if (!dry_run && !game_perms.empty()) {
+        restore_perm_journal(perm_journal);
+        game_perms.clear();
+      }
+      // 退出游戏：把调速器恢复成配置里的日用调速器（空=不干预，保持当前值）
+      if (!dry_run && !want_gov.empty()) {
+        int back = 0;
+        for (const auto& p : policies) {
+          const std::string node = p.base_path + "/scaling_governor";
+          const std::string cur = read_text_file(node, "");
+          if (cur.empty() || cur == want_gov) continue;
+          int werr = 0;
+          if (write_sysfs_node(node, want_gov, &werr)) {
+            ++back;
+            Logger::instance().info("离开游戏态：调速器恢复配置值 " + p.name + " " + cur + " -> " + want_gov);
+          }
+        }
+        if (back == 0) {
+          Logger::instance().info("离开游戏态：调速器已是配置值（" + want_gov + "）");
+        }
+      }
+      unlock_min_lock();
+      Logger::instance().info("离开游戏态：恢复日用封顶");
+    }
+    prev_game = game_active;
+
+    aux.set_suspended(game_active);
+    fas_ctrl.set_suspended(!fas_active);
+    if (!sampler.sample(proc_stat_path)) {
+      // Android SELinux/容器策略可能拒绝 /proc/stat；不要把失败采样当作 0% 负载。
+      Logger::instance().warn("采样失败，跳过本轮（检查 POWERD_PROC_STAT 权限/SELinux）");
+    }
+
+    // 中间/性能簇 = 非 prime 的最高频簇（2 簇机型就是 M 簇）
+    static std::string mid_policy;
+    static bool mid_ready = false;
+    if (!mid_ready) {
+      mid_ready = true;
+      std::vector<const CpuPolicy*> order;
+      for (const auto& p : policies) {
+        if (p.hardware_max > 0) order.push_back(&p);
+      }
+      std::sort(order.begin(), order.end(), [](const CpuPolicy* a, const CpuPolicy* b) {
+        return a->hardware_max < b->hardware_max;
+      });
+      if (!order.empty()) {
+        mid_policy = (order.size() >= 2 ? order[order.size() - 2] : order[0])->name;
+      }
+    }
+
+    // 温度每轮只读一次（thermal 目录十几~几十个节点，别重复扫）
+    const bool need_temp = ap.temp_c > 0 || fas_ctrl.temp_threshold_c() > 0;
+    const int cpu_temp_c = need_temp ? read_cpu_temp_c() : 0;
+    round_cpu_temp = cpu_temp_c;
+    round_batt_temp = read_batt_temp_c();
+
+    // 自适应甜点：喂一条观察并到点结算（只在开关打开时）
+    if (band_cal_on && !mid_policy.empty()) {
+      static long band_last_ms = 0;
+      for (const auto& p : policies) {
+        if (p.name != mid_policy) continue;
+        const long cur = powerd::read_long_file(p.base_path + "/scaling_cur_freq", 0);
+        const long dt = band_last_ms > 0 ? (t0 - band_last_ms) : 0;
+        // 用 BandCalibrator 自己的阈值：configure() 里已经钳过一遍，
+        // 这里再从 cfg 读会绕开钳制（两处对不上时热判定与学到的值不一致）。
+        const bool hot = cpu_temp_c > 0 && cpu_temp_c >= band_cal.hot_temp_c();
+        band_cal.observe(0, cur, p.hardware_max, hot, dt);
+        band_last_ms = t0;
+        break;
+      }
+      if (band_cal.tick(t0) && !dry_run) band_cal.save_to(band_cal_file);
+    }
+
+    aux.tick(sampler, t0, ap.temp_c > 0 ? cpu_temp_c : 0);
+    const bool fps_valid = fas_fps.refresh();
+    const double fps = fps_valid ? fas_fps.fps() : 0.0;
+    round_fps = fps;
+    // FAS 态只运行 FAS SceneLikeController；AUX 已暂停且不进入 planner。
+    if (fas_active) {
+      // 温度：FAS 闭环的温控项需要真实温度（旧实现只把温度喂给 AUX，
+      // FAS 的 thermal offset 永远是 0，等于温控整条失效）
+      const double fas_temp = fas_ctrl.temp_threshold_c() > 0 ? cpu_temp_c : 0;
+
+      // 目标进程 pid：切前台或每 5 s 重解析（游戏重启会换 pid）
+      static long util_pid_ts = 0;
+      const std::string util_pkg = gsm.package().empty() ? foreground : gsm.package();
+      if (!util_pkg.empty() && (util_pkg != fas_util_pkg || t0 - util_pid_ts > 5000)) {
+        util_pid_ts = t0;
+        const int app_pid = powerd::find_app_pid(util_pkg);
+        if (app_pid > 0) {
+          fas_util.set_pid(app_pid);
+          fas_util_pkg = util_pkg;
+        }
+      }
+      const double util = fas_util.update(t0);
+      round_util = util;
+
+      // 实测频率：util 门限按"当前真实频率 × util / 0.5"反推上限
+      std::map<std::string, long> cur_freqs;
+      for (const auto& p : policies) {
+        const long f = powerd::read_long_file(p.base_path + "/scaling_cur_freq", 0);
+        if (f > 0) cur_freqs[p.name] = f;
+      }
+      fas_ctrl.set_current_freqs(cur_freqs);
+
+      // 帧戳：fas-rs 写了 last_frame_ms 才能分辨"没有新帧"（卡顿/切后台）
+      fas_ctrl.tick(sampler, t0, fps, fas_temp, util, fas_fps.last_frame_ms());
+    } else if (was_fas_active) {
+      // 退出游戏态：FAS 控制器复位到硬件最大，避免残留档位继续限频。
+      fas_ctrl.reset_to_hardware_max();
+    }
+    was_fas_active = fas_active;
+
+    std::map<std::string, long> control_map;
+    std::map<std::string, long> aux_min_map;   // P5：AUX 动态下限
+    // profile 里的每簇下限（只抬不压）：XL 不让掉进低效低频段
+    std::map<std::string, long> floor_map;
+    if (fas_active) {
+      for (const auto& t : fas_ctrl.targets()) control_map[t.policy] = t.target_max;
+    } else {
+      for (const auto& t : aux.targets()) {
+        control_map[t.policy] = t.target_max;
+        if (t.target_min > 0) aux_min_map[t.policy] = t.target_min;
+      }
+      // profile 的 floor 取"上限不高于本轮 max"的那个值，避免把 min 顶到 max 之上
+      {
+        // 簇排名（按 hw max 升序）用于 [cluster.*] 的百分比下限
+        std::vector<const CpuPolicy*> order;
+        for (const auto& p : policies) {
+          if (p.hardware_max > 0) order.push_back(&p);
+        }
+        std::sort(order.begin(), order.end(),
+                  [](const CpuPolicy* a, const CpuPolicy* b) {
+                    return a->hardware_max < b->hardware_max;
+                  });
+        const int total = static_cast<int>(order.size());
+        for (int i = 0; i < total; ++i) {
+          const CpuPolicy& p = *order[i];
+          long fl = 0;
+          if (const PolicyProfile* pp = soc_prof.policy(p.name); pp != nullptr) fl = pp->floor;
+          if (const ClusterBand* band = band_for(soc_prof, i, total);
+              band != nullptr && band->floor_pct > 0) {
+            const int pct = std::max(1, std::min(100, band->floor_pct));
+            const long v = p.hardware_max * pct / 100;
+            if (v > fl) fl = v;
+          }
+          if (fl <= 0) continue;
+          const auto ti = control_map.find(p.name);
+          const long cap = (ti == control_map.end()) ? p.hardware_max : ti->second;
+          if (cap > 0 && fl > cap) fl = cap;
+          if (fl > 0) floor_map[p.name] = fl;
+        }
+      }
+    }
+    std::map<std::string, long> scene_map;
+    if (state == GameState::kNormal && scene.active()) {
+      for (const auto& c : scene.caps()) if (c.active && c.cap > 0) scene_map[c.policy] = c.cap;
+    }
+    std::vector<PolicyPlan> inputs;
+    inputs.reserve(policies.size());
+    long cap_pct = cfg.get_long("FAS_GAME_CAP_PCT", 100);
+    if (cap_pct < 1) cap_pct = 1;
+    if (cap_pct > 100) cap_pct = 100;
+    // 每个已发现 policy 都必须进入统一计划；不能只遍历 AUX targets，
+    // 否则 AUX disabled/频率表缺失时会遗漏 policy。
+    for (auto& p : policies) {
+      PolicyPlan pp;
+      pp.policy = p.name;
+      pp.hardware_max = p.hardware_max;
+      pp.hardware_min = p.hardware_min;
+      auto ti = control_map.find(p.name);
+      // 游戏态（AUX 已暂停）下 AUX 完全不参与，避免 stale floor 误压；
+      // game_fas 由 FAS SceneLikeController 的目标作为 game cap。
+      auto di = daily_map.find(p.name);
+      pp.daily_cap = di == daily_map.end() ? 0 : di->second;
+      // 自适应甜点：中间/性能簇（非 prime 的最高频簇）的日用封顶按学到的百分比收口
+      if (band_cal_on && !mid_policy.empty() && p.name == mid_policy && p.hardware_max > 0) {
+        const long cap = p.hardware_max * band_cal.soft_pct() / 100;
+        if (cap > 0 && (pp.daily_cap == 0 || cap < pp.daily_cap)) pp.daily_cap = cap;
+      }
+      // AUX 没有输出（关闭或未初始化）时不参与约束；
+      // 用 p.current_max 兜底会把上一轮的残留上限继续锁死。
+      pp.aux_cap = game_active ? 0 : (ti == control_map.end() ? 0 : ti->second);
+      pp.game_cap = fas_active && ti != control_map.end() && ti->second > 0
+                        ? ti->second : pp.hardware_max * cap_pct / 100;
+      auto si = scene_map.find(p.name);
+      pp.scene_cap = si == scene_map.end() ? 0 : si->second;
+      PolicyPlan input = make_policy_plan(pp.policy, pp.hardware_max, pp.aux_cap,
+                                          pp.game_cap, pp.scene_cap, state);
+      // build_plan 不携带日用封顶与硬件最小频率，这里补齐（planner 依赖它们）
+      input.daily_cap = pp.daily_cap;
+      input.hardware_min = pp.hardware_min;
+      inputs.push_back(input);
+    }
+
+    // GPU 目标：常态 = GPU_PCT 封顶；游戏态 = 硬件最高频（解锁，与 CPU 一致）。
+    // 不控制调速器：整个游戏态不写 scaling_governor，交回系统调度器决定。
+    if (gpu.valid && !game_handed_over) {
+      // 「只压不抬」（8E5 限频模块 v1.2.5 的教训）：厂商热管理会压低 GPU 上限，
+      // 我们每轮再抬回去等于长期抵消热保护。所以：
+      //   * 常态只往低压：当前值已经 <= 目标就什么都不做；
+      //   * 游戏态不再每轮写硬件上限（那是解锁型行为，会把热降频一次次数掉）。
+      const long gpu_target = game_active ? gpu.hardware_max : gpu_cap;
+      const bool gpu_ceil_only = cfg.get_bool("GPU_CEIL_ONLY", true);
+      // 「只压不抬」只针对**厂商改节点**（热管理压低后不要每轮顶回去）。
+      // 用户把 GPU_PCT 往上调时属于配置变更，必须写回去，否则用户会看到
+      // 「改了百分比没反应」（实测：38%→50% 时上限还停在 422MHz）。
+      static long gpu_last_cfg = 0;
+      const bool cfg_changed = gpu_last_cfg != 0 && gpu_target != 0 && gpu_target != gpu_last_cfg;
+      if (gpu_target > 0 && !(gpu_ceil_only && game_active)) {
+        const long cur_gpu = read_long_file(gpu.max_path, 0);
+        const bool need = cfg_changed || (gpu_ceil_only ? (cur_gpu > 0 && cur_gpu > gpu_target)
+                                                        : (cur_gpu > 0 && cur_gpu != gpu_target));
+        if (need) gpu_exec.apply(gpu_target, cur_gpu);
+        if (cfg_changed) {
+          Logger::instance().info("GPU 上限按新配置写入 " + std::to_string(gpu_target / 1000000) +
+                                  "MHz（原 " + std::to_string(gpu_last_cfg / 1000000) + "MHz）");
+        }
+        gpu_last_cfg = gpu_target;
+      }
+      // 下限巡检只在常态跑：游戏态要把 GPU 完全交给系统，不跟它抢
+      if (!game_active && gpu_boost_control) {
+        gpu_min_patrol.tick(gpu, t0);
+      }
+    }
+    if (game_active && gpu_boost_control) gpu_min_patrol.reset();   // 进游戏退出退避
+
+    std::vector<PolicyPlan> plans;
+    if (game_handed_over) {
+      // 游戏态已经解锁 + 放权：不再每轮把 max 顶回硬件满频，
+      // 否则会和系统/风驰打架（它们压下来的值会被我们写回去）。
+      inputs.clear();
+    }
+    // 频率接管只在非游戏态跑：游戏态的 min 归 FAS 的关键簇锁，两边抢会互相覆盖。
+    const bool takeover_active = freq_takeover.enabled() && !game_active && !dry_run;
+    // 每簇平滑负载（AUX 算出来的 0~100）：接管模式用它让窗口下限跟着负载爬，
+    // 而不是固定在「上限×固定比例」——后者本质还是静态窗口，只是两头都被限住。
+    std::map<std::string, int> load_map;
+    if (takeover_active) {
+      for (const auto& st : aux.states()) load_map[st.policy] = st.smooth_load;
+    }
+    if (!inputs.empty() && planner.plan(inputs, &plans)) {
+      for (const auto& pl : plans) {
+        // 巡检：每轮重读节点真实值，而不是用 p.current_max 缓存。
+        // 否则厂商 perfd / fpsgo 把 scaling_max_freq 抬回去后我们永远不知道，
+        // 限频会被静默架空（v1.2.5 的 patrol_cpu_caps 就是干这个的）。
+        long cur = p_current_max_live(policies, pl.policy, cpufreq_root);
+        const bool is_crit = !crit_policy.empty() && pl.policy == crit_policy;
+
+        // ── 频率接管（LIMIT_MODE=scene）：每簇 min 与 max 都归引擎 ──
+        // 窗口 = [下限, 上限]：下限取 profile 每簇下限 / AUX 动态下限 / TAKEOVER_MIN_PCT
+        // 的最大值；上限取收敛链的最终值。只压自己写过的 min，厂商 boost 不碰。
+        if (takeover_active) {
+          long hw_min = 0, hw_max = 0;
+          for (const auto& p : policies) {
+            if (p.name != pl.policy) continue;
+            hw_min = p.hardware_min;
+            if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
+            hw_max = p.hardware_max;
+            break;
+          }
+          TakeoverRequest req;
+          req.policy = pl.policy;
+          req.target_max = pl.final_max;
+          req.hw_min = hw_min;
+          req.hw_max = hw_max;
+          req.cur_min = read_long_file(scaling_min_freq_path(pl.policy, cpufreq_root), 0);
+          req.cur_max = cur;
+          req.gov_unsafe = policy_gov_unsafe(pl.policy);
+          req.now_ms = t0;
+          const auto mi = aux_min_map.find(pl.policy);
+          if (mi != aux_min_map.end()) req.target_min = mi->second;
+          const auto fi = floor_map.find(pl.policy);
+          if (fi != floor_map.end()) req.floor_min = fi->second;
+          // 负载驱动下限：min = 地板 + (上限 − 地板) × 负载%
+          if (takeover_load_min) {
+            const auto li = load_map.find(pl.policy);
+            const long load = li == load_map.end() ? 0 : (li->second < 0 ? 0 : (li->second > 100 ? 100 : li->second));
+            long floor_v = req.floor_min > 0 ? req.floor_min : hw_min;
+            if (floor_v > req.target_max) floor_v = req.target_max;
+            const long span = req.target_max - floor_v;
+            if (span > 0 && load > 0) {
+              const long lm = floor_v + span * load / 100;
+              if (lm > req.target_min) req.target_min = lm;
+            }
+          }
+          const TakeoverDecision dec = freq_takeover.decide(req);
+          if (dec.write_min && exec_.write_min_freq(pl.policy, dec.min, req.cur_min)) {
+            auto& sv = takeover_min_saved[pl.policy];
+            if (sv.first == 0 && req.cur_min > 0) sv.second = req.cur_min;   // 接管前的原值
+            sv.first = dec.min;
+            save_takeover_min();
+          }
+          if (dec.write_max && exec_.write_max_freq(pl.policy, dec.max, cur)) {
+            for (auto& p : policies) if (p.name == pl.policy) p.current_max = dec.max;
+          }
+          static std::map<std::string, std::string> last_reason;
+          if ((dec.write_min || dec.write_max) && last_reason[pl.policy] != dec.reason) {
+            last_reason[pl.policy] = dec.reason;
+            Logger::instance().info("频率接管 " + pl.policy + " 窗口 [" +
+                                    std::to_string(dec.min) + ", " +
+                                    std::to_string(dec.max) + "]kHz · " + dec.reason);
+          }
+          continue;
+        }
+
+        // P5：AUX 动态下限。只在非游戏态写（游戏态由 FAS 的关键簇 min=max 接管），
+        // 且始终 ≤ 本轮最终上限，避免把下限写到上限之上（内核会 EINVAL）。
+        // 频率接管模式下 min 由接管器统一决定，这里不重复写。
+        if (!game_active && !dry_run && !takeover_active) {
+          const auto mi = aux_min_map.find(pl.policy);
+          long want_min = (mi == aux_min_map.end()) ? 0 : mi->second;
+          // profile 下限（只抬不压）：取下限与动态 min 的较大者，且不超过本轮上限
+          const auto fi = floor_map.find(pl.policy);
+          if (fi != floor_map.end() && fi->second > want_min) want_min = fi->second;
+          if (want_min > pl.final_max) want_min = pl.final_max;
+          // governor 安全门：powersave / userspace 下 min 就是实际频率，
+          // 写 min 等于把频率钉死（8E5 模块 v1.2.0 的卡顿事故成因），一律不写。
+          const bool gov_unsafe = policy_gov_unsafe(pl.policy);
+          if (gov_unsafe) {
+            if (aux_min_policies.count(pl.policy) != 0) {
+              aux_min_policies.erase(pl.policy);
+              save_aux_min();
+            }
+          } else if (want_min > 0 && want_min <= pl.final_max) {
+            // 只有真的改动了节点才记进账本：write_min_if_higher 在「已经不低于目标」时
+            // 直接返回 true，不区分就会把用户/厂商设的 min 记成"我们写的"，退出时再
+            // "还原"成硬件最低 → 下限被一路压到最低频（e2e 步骤 6 抓到的坑）。
+            const long cur_min_live =
+                read_long_file(scaling_min_freq_path(pl.policy, cpufreq_root), 0);
+            const bool already_ok =
+                cur_min_live > 0 &&
+                (ap.min_floor_only ? cur_min_live >= want_min : cur_min_live == want_min);
+            const bool need_write = !already_ok;
+            const bool ok = !need_write || (ap.min_floor_only
+                                                ? exec_.write_min_if_higher(pl.policy, want_min)
+                                                : exec_.write_min_freq(pl.policy, want_min, 0));
+            if (ok && need_write) {
+              const auto it = aux_min_policies.find(pl.policy);
+              if (it == aux_min_policies.end()) {
+                aux_min_policies[pl.policy] = want_min;
+                save_aux_min();
+                Logger::instance().info("AUX 动态下限 " + pl.policy + " = " +
+                                        std::to_string(want_min) + "kHz（min/max 联动，上限 " +
+                                        std::to_string(pl.final_max) + "kHz）");
+              } else if (it->second != want_min) {
+                it->second = want_min;
+                save_aux_min();
+              }
+            }
+          } else if (aux_min_policies.count(pl.policy) != 0) {
+            for (const auto& p : policies) {
+              if (p.name != pl.policy) continue;
+              long hw_min = p.hardware_min;
+              if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
+              if (hw_min > 0) exec_.restore_min_freq(pl.policy, hw_min);
+              break;
+            }
+            aux_min_policies.erase(pl.policy);
+            save_aux_min();
+            Logger::instance().info("AUX 动态下限已释放 " + pl.policy);
+          }
+        }
+        // 先写下限再写上限：上一轮抬起来的 min 会让本轮的 max 写入被内核拒绝
+        // （min > max），顺序反了会多丢一轮。
+
+        if (is_crit) {
+          // 关键簇：min=max=目标（Scene/FAS 的做法，锁住主线程所在簇的频率）
+          if (exec_.lock_min_max(pl.policy, pl.final_max, 0, cur)) {
+            if (min_locked_policy != pl.policy) {
+              Logger::instance().info("FAS 关键簇 min=max 锁定 " + pl.policy + " = " +
+                                      std::to_string(pl.final_max));
+            }
+            min_locked_policy = pl.policy;
+            for (auto& p : policies) if (p.name == pl.policy) p.current_max = pl.final_max;
+            if (!dry_run) {
+              long hw_min = 0;
+              for (const auto& p : policies) {
+                if (p.name != pl.policy) continue;
+                hw_min = p.hardware_min;
+                if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
+              }
+              if (hw_min > 0) {
+                std::ofstream jf(fas_min_journal, std::ios::trunc);
+                // 记 "policy 锁定的值 还原值"：崩溃后只有当前值仍等于锁定值才还原
+                if (jf) jf << pl.policy << " " << pl.final_max << " " << hw_min << "\n";
+              }
+            }
+          }
+        } else if (exec_.write_max_freq(pl.policy, pl.final_max, cur)) {
+          for (auto& p : policies) if (p.name == pl.policy) p.current_max = pl.final_max;
+        }
+      }
+    }
+
+    // ── 内核参数漂移巡检 ──
+    // 厂商 perfd 会周期性把 walt 的 hispeed_freq 之类改回自己的值（实测写 1267200 后
+    // 几秒就变回 0），不巡检的话「98% 才升频」只在启动那几秒成立。
+    if (!dry_run && !gov_desired.empty()) {
+      static long gov_check_ms = 0;
+      if (t0 - gov_check_ms >= 30000) {
+        gov_check_ms = t0;
+        int fixed = 0;
+        for (const auto& kv : gov_desired) {
+          const std::string cur = read_text_file(kv.first, "");
+          if (cur.empty() || cur == kv.second) continue;
+          int werr = 0;
+          if (write_sysfs_node(kv.first, kv.second, &werr)) ++fixed;
+        }
+        if (fixed > 0) {
+          Logger::instance().debug("内核参数漂移已纠正 " + std::to_string(fixed) + " 项");
+        }
+      }
+    }
+
+    // 状态发布放在每轮末尾：温度 / util / fps / 前台包都是本轮刚算出来的值，
+    // 放在轮首会永远滞后一轮（WebUI 看到的监控数据对不上当前负载）。
+    publish_state(state, gsm.package(), t0);
+    if (once) break;
+
+    // 睡眠到下一采样点（可被信号打断）
+    // FAS 闭环是帧时间 P 控制，2 s 一轮会明显滞后；游戏态按控制器建议周期跑。
+    long period_ms = ap.sample_ms;
+    if (fas_active && fas_ctrl.params().enabled) {
+      const long fas_period = fas_ctrl.sample_ms();
+      if (fas_period > 0 && fas_period < period_ms) period_ms = fas_period;
+    }
+    long sleep_ms = period_ms - (now_ms() - t0);
+    // 本轮探测超时（dumpsys 卡住）时不能变成 0 延迟忙循环：留一个最小让出点
+    if (sleep_ms < 20) sleep_ms = 20;
+    for (long slept = 0; slept < sleep_ms && !g_stop.load(); slept += 50) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+  }
+
+  if (!game_perms.empty()) {
+    restore_perm_journal(perm_journal);
+    game_perms.clear();
+  }
+
+  // ---- 退出清理：恢复原始 scaling_max_freq ----
+  if (!dry_run) {
+    unlock_min_lock();
+    restore_aux_min();
+    restore_takeover_min();   // 频率接管：min 窗口还原成进入前的值
+  }
+  // 基线内核参数按写前的值还原（BASELINE_INIT_RESTORE=1 时）
+  if (baseline_enabled && baseline_restore_on_exit && baseline_written.applied > 0) {
+    BaselineOptions ropt = baseline_opt;
+    ropt.dry_run = dry_run;
+    restore_baseline(baseline_written, ropt);
+  }
+  Logger::instance().info("收到退出信号，正在恢复原始 scaling_max_freq");
+  if (!dry_run) {
+    for (const auto& o : originals) {
+      if (o.aux_cap > 0) exec_.restore_max_freq(o.policy, o.aux_cap);
+    }
+    // 账本保留：它是进入模块前的原始上限，卸载/下次启动还要用它，
+    // 删掉就得靠"当前值"重新猜，等于把 ratchet 装回去。
+    if (gpu.valid && gpu_original > 0) {
+      gpu_exec.restore(gpu_original);
+      Logger::instance().info("GPU 上限已恢复 " + std::to_string(gpu_original));
+    }
+    // 下限也恢复成启动时读到的原值：热更新/停止后不要留下被压过的下限，
+    // 否则下次启动读到的"原值"就是错的，越用越低。
+    if (gpu.valid && !gpu.min_path.empty() && gpu_original_min > 0) {
+      const long raw_min = gpu.min_is_mhz
+                               ? std::max<long>(1, gpu_original_min / 1000000)
+                               : gpu_original_min;
+      std::ofstream mo(gpu.min_path);
+      if (mo) {
+        mo << raw_min << '\n';
+        Logger::instance().info("GPU 下限已恢复 " + std::to_string(gpu_original_min));
+      }
+    }
+    for (const auto& kvp : gov_param_backup) {
+      std::ofstream rf(kvp.first);
+      if (rf) { rf << kvp.second << '\n'; }
+    }
+    if (!gov_param_backup.empty()) {
+      Logger::instance().info("内核参数已恢复 " + std::to_string(gov_param_backup.size()) + " 项");
+    }
+    for (const auto& g : gov_original) {
+      const std::string node = cpufreq_root + "/" + g.first + "/scaling_governor";
+      if (write_sysfs_node(node, g.second, nullptr)) {
+        Logger::instance().info("调速器已恢复 " + g.first + " -> " + g.second);
+      } else {
+        Logger::instance().warn("调速器恢复失败 " + node);
+      }
+    }
+  } else {
+    Logger::instance().info("dry-run 模式，跳过恢复");
+  }
+  Logger::instance().info("powerd 退出，写入 " + std::to_string(exec_.write_count()) +
+                          " 次，跳过 " + std::to_string(exec_.skip_count()) +
+                          " 次，错误 " + std::to_string(exec_.error_count()) + " 次");
+  if (daemon_mode) {
+    DaemonState stopped;
+    stopped.state = "normal";
+    stopped.game_proc = "none";
+    stopped.last_seen = std::to_string(now_ms());
+    daemon.publish(stopped);
+    daemon.release_lock();
+  }
+  return 0;
+}

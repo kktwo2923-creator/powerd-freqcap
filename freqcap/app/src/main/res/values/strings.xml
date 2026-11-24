@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">自适配动态限频</string>
+    <string name="accessibility_label">前台检测辅助</string>
+    <string name="accessibility_desc">仅用于读取当前前台应用包名，帮助场景化限频及时切换；不读取屏幕内容。</string>
+</resources>
