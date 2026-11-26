@@ -99,3 +99,35 @@ musl 静态 ELF，无动态段；md5 `c76f9913401b4be4c37e89203f5dfd08`。
 3. **AOD 亮屏**：已把 20s 缩到 3s，彻底判定需在 OnePlus/OPPO 真机看 AOD 亮度行为。
 4. **2 簇 mid/band**：`[cluster.mid]` 在 2 簇机型不生效、`PROFILE_SELF_CALIBRATE` 默认被 `CPU_PCT` 覆盖，属设计/调参问题，未擅自改语义。
 5. **真机安装**：当前设备没有安装 `powerd_freqcap`，policy0/policy6 的 1440000/1497600 是 Scene daemon 压的；安装前请先确认 Scene 与模块的接管关系。
+
+---
+
+## 发布修正：v1.3.6fix1（2026-11-26 13:45）
+
+v1.3.6（1360）先发了模块、内置 APP 仍是 1.0.9；随后在编译服务器
+`43.131.227.76`（Debian 13 / JDK17 / Gradle 8.14.3 / Android SDK 36）用
+`assembleRelease` 编出 APP 1.0.10（113），重发模块 **v1.3.6fix1（1361）**。
+
+### APP
+- 文件：`freqcap-1.0.10-113.apk`
+- 大小：6,358,765 B
+- md5：`160fafee18f0e89848221260b34a3f7f`
+- versionCode 113 / versionName 1.0.10
+- 签名：`CN=K2 Analysis, OU=FreqCap, O=Ktwo`，证书 SHA-256
+  `0a6a6575d8631f5eca1ad7519636a2f9a222b85e215eacec5092c00dc5806850`（与旧 1.0.9 一致，可覆盖安装）
+- 构建：`/opt/gradle-8.14.3/bin/gradle --no-daemon --max-workers=1 :app:assembleRelease`
+  （`-PnoMinify` 先验证，最终用 R8 压缩版）
+
+### 模块
+- 文件：`freqcap-module-v1.3.6fix1.zip`
+- 大小：5,354,732 B
+- md5：`2b70c19f57c04b2ad1841184c59ef9ac`
+- versionCode 1361 / versionName `v1.3.6fix1`
+- 内置 `app/freqcap.apk` 已是 113 / 1.0.10（md5 `160fafee...`）
+
+### OTA（已校验）
+- 模块：`project=freqcap` → 1361；`/api/check?project=freqcap&code=1360` → `hasUpdate=true`；
+  `/api/module.json?project=freqcap` → v1.3.6fix1。
+- APP：`project=freqcap_app` → 113；`/api/check?project=freqcap_app&code=112` → `hasUpdate=true`。
+- 模块下载回读 5,354,732 B / md5 一致；APP 下载回读 6,358,765 B / md5 一致。
+- `force=false`。

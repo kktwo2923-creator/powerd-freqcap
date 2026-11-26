@@ -27,6 +27,7 @@ import com.ktwo.freqcap.ui.SectionTitle
 import com.ktwo.freqcap.ui.SegRow
 import com.ktwo.freqcap.ui.SettingCard
 import com.ktwo.freqcap.ui.SmallButton
+import com.ktwo.freqcap.ui.SwitchField
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 

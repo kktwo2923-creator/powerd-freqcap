@@ -1,0 +1,7 @@
+id=powerd_freqcap
+name=自适配动态限频
+versionCode=1361
+version=v1.3.6fix1
+author=Ktwo
+description=自适配多SoC频率管理 v1.3.6fix1：修复系统/FAS 交接被每轮覆盖、FAS 关闭仍按 80% 压制、AUX 动态下限锁死 max、频率表不可读时塌到最低频；补 min 原值还原、GPU 原始上限防棘轮、SIGHUP 热更新。内置 APP 1.0.10（113，FAS 开关/FAS_MODE 清理）。
+updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap
