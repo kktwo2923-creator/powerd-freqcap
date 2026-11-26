@@ -2641,12 +2641,17 @@ int main(int argc, char** argv) {
               const bool can_write = !lowering || own_value || !ap.min_floor_only;
               if (can_write && target != cur_min &&
                   exec_.write_min_freq(pl.policy, target, cur_min)) {
+                // 按回读值记账：内核会把非频点值 clamp 到最近档，记成 target 会导致
+                // 退出时「当前值 != 自己写的值」而跳过还原。
+                const long applied =
+                    read_long_file(scaling_min_freq_path(pl.policy, cpufreq_root), 0);
+                const long stored = applied > 0 ? applied : target;
                 if (!have_orig) aux_min_orig[pl.policy] = cur_min > 0 ? cur_min : 0;
-                aux_min_policies[pl.policy] = target;
+                aux_min_policies[pl.policy] = stored;
                 save_aux_min();
-                if (own != target) {
+                if (own != stored) {
                   Logger::instance().info("AUX 动态下限 " + pl.policy + " = " +
-                                          std::to_string(target) + "kHz（min/max 联动，上限 " +
+                                          std::to_string(stored) + "kHz（min/max 联动，上限 " +
                                           std::to_string(pl.final_max) + "kHz）");
                 }
               }

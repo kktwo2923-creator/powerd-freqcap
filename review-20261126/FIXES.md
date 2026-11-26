@@ -82,14 +82,14 @@ exit max/min: 3628800/1200000  4608000/1400000
 /data/local/tmp/powerd-fix --config /data/local/tmp/ptest.conf --once --dry-run
 → 识别 2 个 policy、GPU 422MHz (38%)、perf_event_open 就绪、正常退出
 ```
-musl 静态 ELF，无动态段；md5 `ee20fee036513b145fb83a13d680d262`。
+musl 静态 ELF，无动态段；md5 `c2ec090d7b6b77c5e81c773977f8405c`。
 
 ## 产物
 
 | 文件 | md5 | 说明 |
 |---|---|---|
-| `build-android/powerd` | `ee20fee036513b145fb83a13d680d262` | v1.3.6 静态二进制（musl，1,772,040 B） |
-| `freqcap-module-v1.3.6.zip` | `9b61d78ac618d668143f34a20f42b3f9` | 模块包（5,348,616 B） |
+| `build-android/powerd` | `c2ec090d7b6b77c5e81c773977f8405c` | v1.3.6 静态二进制（musl，1,968,656 B） |
+| `freqcap-module-v1.3.6.zip` | `549302365ee6d79b5b6fa9d41c77c576` | 模块包（5,354,721 B） |
 | `freqcap` 源码 | versionCode 113 / 1.0.10 | 需云编译 APK |
 
 ## 仍需云编译 / 真机确认
