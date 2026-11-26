@@ -36,6 +36,9 @@ struct CpuPolicy {
   long current_max = 0;          // 当前 scaling_max_freq
   long current_min = 0;
   std::string governor;
+  // true = scaling_available_frequencies 不可读，freqs 由 cpuinfo_max/min 合成。
+  // 合成表用于吸附时的近似档位；写回节点时内核会按真实频点 clamp。
+  bool synthetic_freqs = false;
   bool valid = false;
 };
 

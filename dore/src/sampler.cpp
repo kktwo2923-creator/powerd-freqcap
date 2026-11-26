@@ -458,12 +458,31 @@ bool read_cpu_policy(const std::string& base, CpuPolicy* out) {
   p.base_path = base;
   p.freqs = read_long_list(base + "/scaling_available_frequencies");
   if (p.freqs.empty()) {
-    long mx = read_long_file(base + "/cpuinfo_max_freq");
-    long mn = read_long_file(base + "/cpuinfo_min_freq");
-    if (mx) p.freqs.push_back(mx);
-    if (mn && mn != mx) p.freqs.push_back(mn);
+    // 表不可读（SELinux/内核裁剪/容器）：不要只塞 [max,min] 两个端点。
+    // 所有控制器都会“向下吸附到第一个 <= 目标的频点”，两点表会直接吸到 min，
+    // 把 44%/60% 的配置写成硬件最低频。这里按 max/min 生成近似阶梯，
+    // 写回节点时由内核按真实频点 clamp（cpufreq 的 RELATION_L 语义）。
+    p.synthetic_freqs = true;
+    const long mx = read_long_file(base + "/cpuinfo_max_freq");
+    const long mn = read_long_file(base + "/cpuinfo_min_freq");
+    if (mx > 0 && mn > 0 && mn < mx) {
+      const int steps = 16;
+      for (int i = 0; i <= steps; ++i) {
+        p.freqs.push_back(mn + (mx - mn) * i / steps);
+      }
+    } else if (mx > 0) {
+      const long low = std::max<long>(1, mx / 8);
+      const int steps = 8;
+      for (int i = 0; i <= steps; ++i) {
+        p.freqs.push_back(low + (mx - low) * i / steps);
+      }
+      if (mn > 0 && mn < low) p.freqs.push_back(mn);
+    } else if (mn > 0) {
+      p.freqs.push_back(mn);
+    }
   }
   std::sort(p.freqs.begin(), p.freqs.end(), std::greater<long>());
+  p.freqs.erase(std::unique(p.freqs.begin(), p.freqs.end()), p.freqs.end());
   for (long v : read_long_list(base + "/affected_cpus")) p.cpus.push_back(static_cast<int>(v));
   if (p.cpus.empty() && p.name.rfind("policy", 0) == 0) {
     try {

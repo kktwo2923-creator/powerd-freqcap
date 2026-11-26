@@ -39,6 +39,17 @@ int snap_index_near(const std::vector<long>& freqs, long want) {
   return best;
 }
 
+// 统一档位钳制：索引越小频率越高。cap 是允许的最高频（上界），floor 是最低频（下界）。
+// 必须先 min(floor) 再 max(cap)，否则 floor_index < cap_index（FAS_FLOOR 大于
+// CPU_PCT_* 时会出现）会把结果抬到 cap 之上，违反日用封顶。
+int clamp_index(int idx, int n, int cap, int floor) {
+  if (n <= 0) return 0;
+  if (idx < 0) idx = 0;
+  if (idx >= n) idx = n - 1;
+  if (floor < cap) floor = cap;
+  return std::max(std::min(idx, floor), cap);
+}
+
 std::string fmt1(double v) {
   std::ostringstream os;
   os << std::fixed << std::setprecision(1) << v;
@@ -89,7 +100,8 @@ void SceneLikeController::init_policies(const std::vector<CpuPolicy>& policies) 
     const int n = static_cast<int>(s.freqs.size());
     // 日用封顶（CPU_PCT_*）：cap_index 取"不超过封顶值的最高频点"，
     // 闭环再怎么要频也不会越过配置的百分比。
-    s.cap_index = 0;
+    // 默认 n-1（最低频）：封顶低于该 policy 最低频点时，不能放开到 0（硬件最高）。
+    s.cap_index = n - 1;
     {
       long top = s.freqs.front();
       const auto ti = policy_tops_.find(s.policy);
@@ -105,6 +117,8 @@ void SceneLikeController::init_policies(const std::vector<CpuPolicy>& policies) 
     } else {
       s.floor_index = n - 1;
     }
+    // floor 不得高于 cap：FAS_FLOOR 大于 CPU_PCT_* 时，floor_index 会落在 cap 左边。
+    if (s.floor_index < s.cap_index) s.floor_index = s.cap_index;
     // 性能控制器默认从最高档开始，避免无 FPS 数据时首轮误落到 floor（约 20%）。
     s.current_index = s.cap_index;
     s.smooth_load = 0.0;
@@ -131,7 +145,7 @@ void SceneLikeController::debug_set_policy(const std::string& name,
   s.policy = name;
   s.freqs = freqs;
   s.cpus = cpus;
-  s.cap_index = 0;
+  s.cap_index = static_cast<int>(freqs.size()) - 1;
   {
     const auto ti = policy_tops_.find(name);
     const long top = (ti != policy_tops_.end() && ti->second > 0 && ti->second < freqs.front())
@@ -142,6 +156,7 @@ void SceneLikeController::debug_set_policy(const std::string& name,
     }
   }
   s.floor_index = static_cast<int>(freqs.size()) - 1;
+  if (s.floor_index < s.cap_index) s.floor_index = s.cap_index;
   // 性能控制器默认从最高档开始，避免无 FPS 数据时首轮误落到 floor（约 20%）。
   s.current_index = s.cap_index;
   s.want_freq = freqs[s.current_index];
@@ -222,7 +237,7 @@ int SceneLikeController::decide_index(SceneLikeState& st, double load, double ut
   if (params_.ctrl_interval_ms > 0 && st.control_ms > 0 &&
       now_ms - st.control_ms < params_.ctrl_interval_ms) {
     int idx = snap_index_near(st.freqs, st.want_freq);
-    return std::max(std::min(idx, st.floor_index), st.cap_index);
+    return clamp_index(idx, n, st.cap_index, st.floor_index);
   }
   st.control_ms = now_ms;
 
@@ -304,11 +319,8 @@ int SceneLikeController::decide_index(SceneLikeState& st, double load, double ut
   st.want_freq = want;
 
   int idx = snap_index_near(st.freqs, want);
-  // 钳制顺序：cap_index 是"允许的最高频"（索引更小），floor_index 是"允许的最低频"。
-  // 必须先抬到 cap_index，再压到 floor_index；反序会让 cap_index(=0) 把档位钉死在 0 档。
-  idx = std::max(idx, st.cap_index);
-  idx = std::min(idx, st.floor_index);
-  return idx;
+  // 先压 floor 再抬 cap：cap 必须在最后生效（floor < cap 时也不能越过日用封顶）。
+  return clamp_index(idx, n, st.cap_index, st.floor_index);
 }
 
 void SceneLikeController::tick(const CpuUtilSampler& sampler, long now_ms, double fps,
@@ -414,9 +426,7 @@ void SceneLikeController::tick(const CpuUtilSampler& sampler, long now_ms, doubl
       if (step > 0 && p.current_index <= 1) step += 1;
     }
 
-    p.current_index = std::max(0, std::min(p.current_index + step, n - 1));
-    p.current_index = std::max(p.current_index, p.cap_index);
-    p.current_index = std::min(p.current_index, p.floor_index);
+    p.current_index = clamp_index(p.current_index + step, n, p.cap_index, p.floor_index);
 
     if (p.current_index != old_index) {
       p.last_change_ms = now_ms;
@@ -450,10 +460,8 @@ void SceneLikeController::tick(const CpuUtilSampler& sampler, long now_ms, doubl
   for (auto& p : states_) {
     if (p.freqs.empty()) continue;
     const int n = static_cast<int>(p.freqs.size());
-    int idx = snap_index_near(p.freqs, p.want_freq);
-    idx = std::max(idx, p.cap_index);
-    idx = std::min(idx, p.floor_index);
-    (void)n;
+    int idx = clamp_index(snap_index_near(p.freqs, p.want_freq), n, p.cap_index,
+                          p.floor_index);
     if (idx == p.current_index) continue;
     const int old = p.current_index;
     p.current_index = idx;

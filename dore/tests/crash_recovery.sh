@@ -48,7 +48,9 @@ PROFILE_AUTO=0
 EOF
 LEDGER="$CONF.originals"
 GOVJ="$TMP/mod/run/gov.saved"
-ARGS="--config $CONF --set POWERD_CPUBUS_ROOT=$TMP/cpufreq --set POWERD_PROC_STAT=$TMP/stat"
+# ORIG_FROM_NODE=1：本用例验的是「账本记录/恢复节点原值」的语义；
+# 生产默认已改成「原始上限=硬件最高」（防 ratchet，见 main.cpp 注释）。
+ARGS="--config $CONF --set POWERD_CPUBUS_ROOT=$TMP/cpufreq --set POWERD_PROC_STAT=$TMP/stat --set ORIG_FROM_NODE=1"
 
 # 被测进程必须是本脚本的直接子进程：用 `PID=$(start ...)` 会让它变成子 shell 的子进程，
 # wait 拿不到它，SIGTERM 后立刻读 sysfs 会读到还没恢复的值。

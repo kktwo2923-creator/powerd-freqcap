@@ -202,7 +202,11 @@ bool screen_is_off_now(long now_ms) {
   // 背光可读且非 0：可能是亮屏，也可能是 AOD（熄屏后背光仍非 0）。
   // 只有在「背光节点不存在」或「AOD 可疑」时才去问 dumpsys，
   // 而且限流 20 秒（原实现 5 秒一次 + 亮屏也要问，每轮都在 fork system_server）。
-  if (now_ms - g_screen_dump_ts < 20000) {
+  // AOD 机型熄屏后背光仍非 0，只能靠 dumpsys 区分；旧的 20s 节流会让
+  // 亮屏后最多 20 秒仍被判熄屏（前台不探测、SCENE_STATIC_PCT 继续生效）。
+  // 已知熄屏且背光非 0 时把窗口缩到 3 秒；普通亮屏/无背光仍用 20 秒。
+  const long dump_ttl = (has_bl && !bl_zero && g_screen_dump_off) ? 3000 : 20000;
+  if (now_ms - g_screen_dump_ts < dump_ttl) {
     if (has_bl && !g_screen_dump_off) return false;
     return g_screen_dump_off;
   }
@@ -256,12 +260,33 @@ bool is_charging_now() {
 // 之前只有 POWERD_FOREGROUND_PACKAGE 这个测试用的环境变量入口，真机上永远拿不到
 // 前台包名 → 游戏态从不触发。这里补上真实探测：优先 dumpsys window displays，
 // 拿不到再退回 dumpsys activity activities。每次调用都套 timeout，卡住最多丢一轮。
-// 风驰（FAS / hmbird / scx）是否在接管：先看调速器名，再看进程
-static bool fengchi_active_now(const std::vector<powerd::CpuPolicy>& policies) {
+// 风驰（FAS / hmbird / scx）是否在接管：先看调速器名，再看进程。
+// 调速器名单由 POWERD_FENGCHI_GOVERNORS 配置（默认 fengchi,fas_rsv,fengchi_v2），
+// 内置 hmbird/scx；进程扫描按 FENGCHI_DETECT_SEC 缓存，避免每 2 秒 fork 一次 ps。
+static bool fengchi_active_now(const std::vector<powerd::CpuPolicy>& policies,
+                               const powerd::ConfigLoader& cfg, long now, bool force) {
+  std::set<std::string> govs{"hmbird", "scx"};
+  {
+    const std::string list = cfg.get_str("POWERD_FENGCHI_GOVERNORS", "");
+    std::string cur;
+    for (char ch : list + ",") {
+      if (ch == ',' || ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
+        if (!cur.empty()) { govs.insert(cur); cur.clear(); }
+      } else {
+        cur.push_back(ch);
+      }
+    }
+  }
   for (const auto& p : policies) {
     const std::string g = powerd::read_text_file(p.base_path + "/scaling_governor", "");
-    if (g == "hmbird" || g == "scx") return true;
+    if (govs.count(g) != 0) return true;
   }
+
+  static long proc_ms = 0;
+  static bool proc_found = false;
+  const long ttl = std::max(3000L, cfg.get_long("FENGCHI_DETECT_SEC", 1) * 1000);
+  if (!force && proc_ms > 0 && now - proc_ms < ttl) return proc_found;
+  proc_ms = now;
   FILE* f = powerd::shell_popen(
       "/system/bin/ps -A -o NAME 2>/dev/null | /system/bin/grep -m1 -E '^(fas-rs|fengchi)'");
   bool found = false;
@@ -270,6 +295,7 @@ static bool fengchi_active_now(const std::vector<powerd::CpuPolicy>& policies) {
     found = fgets(buf, sizeof(buf), f) != nullptr;
     powerd::shell_pclose(f);
   }
+  proc_found = found;
   return found;
 }
 
@@ -1064,7 +1090,13 @@ int main(int argc, char** argv) {
   if (gpu_pct < 1) gpu_pct = 1;
   if (gpu_pct > 100) gpu_pct = 100;
   long gpu_cap = gpu.valid ? gpu_cap_for_pct(gpu, static_cast<int>(gpu_pct)) : 0;
-  long gpu_original = gpu.current_max;
+  // 原始上限默认用硬件最高，而不是启动时节点当前值：上次被 SIGKILL/断电时
+  // 节点可能还停在 422MHz，把 422 记成原值会在每次重启后形成棘轮（CPU 已修）。
+  // ORIG_FROM_NODE=1 可退回旧语义。
+  const bool orig_from_node_gpu = cfg.get_bool("ORIG_FROM_NODE", false);
+  long gpu_original = (gpu.hardware_max > 0 && !orig_from_node_gpu)
+                          ? gpu.hardware_max
+                          : gpu.current_max;
   // GPU 下限原值：既是日志，也是巡检压回的基准。
   // 早期实现是「压到硬件最低频（下限不构成限制）」，但那会把厂商默认下限
   // （例如 300MHz）一起压掉 —— 用户看到的是「GPU 最小频率」永远比原厂低一截，
@@ -1202,9 +1234,11 @@ int main(int argc, char** argv) {
   // 旧实现把 ③ 放在 ① 之前：刚写下的账本被当成"上次的残留"用一遍再删掉，
   // 于是账本永不落地，异常退出恢复形同虚设（"越用越低"的根因仍在）。
   std::map<std::string, long> restored_now;
+  bool ledger_existed = false;
   if (!dry_run && !ledger_path.empty()) {
     std::ifstream lf(ledger_path);
     if (lf) {
+      ledger_existed = true;
       std::string line;
       int fixed = 0;
       while (std::getline(lf, line)) {
@@ -1224,14 +1258,20 @@ int main(int argc, char** argv) {
         Logger::instance().warn("检测到上次未正常退出，已按账本还原 " + std::to_string(fixed) +
                                 " 个 policy 的上限");
       }
-      ::unlink(ledger_path.c_str());
+      // 不要 unlink：账本是「进模块前的原始上限」，正常退出/下次崩溃恢复都要用它。
+      // 删掉就只能拿当前值重新猜，而当前值可能已经被自己压过（ratchet）。
     }
   }
 
-  // ② 本轮快照：优先级 = 账本里记的"真原始值" > 刚按账本还原的值 > 当前节点值。
+  // ② 本轮快照：刚按账本还原的值 > 当前节点值。
   //    之前每轮重启都把「当前值」当原始值写进账本，而当前值可能已经被自己压过 ——
   //    于是每重启一次上限就再也没抬回去（实测 stop 后 max 仍是 1996800 而不是 3628800）。
-  bool ledger_existed = false;
+  // 原始上限基线：默认用硬件最高，而不是节点当前值。
+  // 节点当前值可能是「上次异常退出没恢复的限频值」或「别的限频模块压过的值」，
+  // 拿它当原始值会形成 ratchet：每次启动都把低值记成基线，退出/重启后越用越低
+  // （实测本机 policy6 被记成 883200，只有硬件最高的 19%）。
+  // ORIG_FROM_NODE=1 可退回旧语义（e2e / 特殊场景用）。
+  const bool orig_from_node = cfg.get_bool("ORIG_FROM_NODE", false);
   for (auto& p : policies) {
     const auto it = restored_now.find(p.name);
     if (it != restored_now.end()) p.current_max = it->second;
@@ -1239,31 +1279,19 @@ int main(int argc, char** argv) {
     pp.policy = p.name;
     pp.hardware_max = p.hardware_max;
     pp.hardware_min = p.hardware_min;
-    pp.aux_cap = p.current_max;
+    pp.aux_cap = (orig_from_node || p.hardware_max <= 0) ? p.current_max : p.hardware_max;
     originals.push_back(pp);
   }
-  if (!dry_run && !ledger_path.empty()) {
-    std::ifstream lf_in(ledger_path);
-    if (lf_in) {
-      ledger_existed = true;
-      std::string line;
-      while (std::getline(lf_in, line)) {
-        const auto eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        const std::string pol = line.substr(0, eq);
-        long v = 0;
-        try { v = std::stol(line.substr(eq + 1)); } catch (...) { continue; }
-        if (v <= 0) continue;
-        for (auto& o : originals) {
-          if (o.policy != pol) continue;
-          if (o.hardware_max > 0 && v > o.hardware_max) v = o.hardware_max;
-          o.aux_cap = v;
-        }
-      }
-      lf_in.close();
+  {
+    std::string desc;
+    for (const auto& o : originals) {
+      if (!desc.empty()) desc += ", ";
+      desc += o.policy + "=" + std::to_string(o.aux_cap);
     }
+    Logger::instance().info("原始上限基线：" + (desc.empty() ? "(无)" : desc) +
+                            (ledger_existed ? "（来自账本）" : "") +
+                            (orig_from_node ? " · 取节点当前值" : " · 取硬件最高"));
   }
-
   // ③ 账本只在不存在时写一次：它是"进模块之前的原始上限"，
   //    反复用当前值覆盖会让上限一路走低（ratchet）。
   if (!dry_run && !ledger_path.empty() && !ledger_existed) {
@@ -1302,45 +1330,49 @@ int main(int argc, char** argv) {
   // 接管模式：窗口下限按负载爬（TAKEOVER_LOAD_MIN，默认开）
   bool takeover_load_min = cfg.get_bool("TAKEOVER_LOAD_MIN", true);
   std::string min_locked_policy;
+  std::map<std::string, long> fas_min_orig;   // 关键簇锁定前的 min（用于还原）
   auto unlock_min_lock = [&]() {
     if (!min_locked_policy.empty()) ::unlink(fas_min_journal.c_str());
     if (min_locked_policy.empty()) return;
+    const std::string pol = min_locked_policy;
+    long restore = 0;
+    const auto oi = fas_min_orig.find(pol);
+    if (oi != fas_min_orig.end()) restore = oi->second;
     for (const auto& p : policies) {
-      if (p.name != min_locked_policy) continue;
-      long hw_min = p.hardware_min;
-      if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
-      if (hw_min > 0) exec_.restore_min_freq(p.name, hw_min);
+      if (p.name != pol) continue;
+      if (restore <= 0) {
+        restore = p.hardware_min;
+        if (restore <= 0 && !p.freqs.empty()) restore = p.freqs.back();
+      }
+      if (restore > 0) exec_.restore_min_freq(p.name, restore);
       Logger::instance().info("FAS 释放 min 锁定 " + p.name + " -> " +
-                              std::to_string(hw_min));
+                              std::to_string(restore));
       break;
     }
+    fas_min_orig.erase(pol);
     min_locked_policy.clear();
   };
-  // P5：AUX 动态下限（scaling_min_freq）写过哪些 policy（policy -> 写入值），
-  // 退出/进游戏时还原成硬件最低；同时落 aux_min.saved 兜被 -9 的情况。
+  // AUX 动态下限账本：policy -> 自己写入的值；aux_min_orig -> 第一次写之前的原值。
+  // 退出/进游戏/释放时还原“原值”，而不是硬件最低（后者会覆盖厂商的 min）。
   const std::string aux_min_journal = mod_dir + "/run/aux_min.saved";
   std::map<std::string, long> aux_min_policies;
-  auto aux_hw_min = [&](const std::string& name) -> long {
-    for (const auto& p : policies) {
-      if (p.name != name) continue;
-      long hw_min = p.hardware_min;
-      if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
-      return hw_min > 0 ? hw_min : 0;
-    }
-    return 0;
-  };
+  std::map<std::string, long> aux_min_orig;
   auto save_aux_min = [&]() {
     if (dry_run) return;
-    if (aux_min_policies.empty()) {
+    std::string body;
+    for (const auto& kv : aux_min_policies) {
+      const auto oi = aux_min_orig.find(kv.first);
+      const long orig = oi == aux_min_orig.end() ? 0 : oi->second;
+      if (orig > 0) {
+        body += kv.first + " " + std::to_string(kv.second) + " " + std::to_string(orig) + "\n";
+      }
+    }
+    if (body.empty()) {
       ::unlink(aux_min_journal.c_str());
       return;
     }
     std::ofstream jf(aux_min_journal, std::ios::trunc);
-    if (!jf) return;
-    for (const auto& kv : aux_min_policies) {
-      const long hw = aux_hw_min(kv.first);
-      if (hw > 0) jf << kv.first << " " << kv.second << " " << hw << "\n";
-    }
+    if (jf) jf << body;
   };
   auto restore_aux_min = [&]() {
     for (const auto& kv : aux_min_policies) {
@@ -1356,10 +1388,16 @@ int main(int argc, char** argv) {
         }
       }
       if (unsafe) continue;
-      const long hw_min = aux_hw_min(kv.first);
-      if (hw_min > 0) exec_.restore_min_freq(kv.first, hw_min);
+      const auto oi = aux_min_orig.find(kv.first);
+      const long orig = oi == aux_min_orig.end() ? 0 : oi->second;
+      if (orig <= 0) continue;   // 没记到原值：宁可不动，也不写硬件最低
+      const long cur = read_long_file(scaling_min_freq_path(kv.first, cpufreq_root), 0);
+      // 只收回自己写的值：被厂商/FAS 改过就说明不该我们管了
+      if (cur <= 0 || cur != kv.second) continue;
+      exec_.restore_min_freq(kv.first, orig);
     }
     aux_min_policies.clear();
+    aux_min_orig.clear();
     if (!dry_run) ::unlink(aux_min_journal.c_str());
   };
   // ---- 频率接管（LIMIT_MODE=scene）：每簇 min/max 都归引擎 ----
@@ -1906,6 +1944,30 @@ int main(int argc, char** argv) {
           Logger::instance().info("频率接管已开启：每簇 min/max 由引擎接管");
         }
       }
+
+      // 状态机 / FAS 后端也跟随 SIGHUP：这些键原先只在构造时读，
+      // WebUI 保存后只发 HUP，用户看到“已保存”但模式/宽限/后端没变。
+      gsm.set_takeover(parse_game_takeover(cfg.get_str("GAME_TAKEOVER", "auto")));
+      {
+        long eg = cfg.get_long("GAME_EXIT_GRACE_SEC", 3) * 1000;
+        long nf = cfg.get_long("FAS_NO_FRAME_TIMEOUT_SEC", 10) * 1000;
+        if (eg < 0) eg = 0;
+        if (nf < 0) nf = 0;
+        gsm.set_exit_grace_ms(eg);
+        gsm.set_no_frame_timeout_ms(nf);
+      }
+      {
+        const std::string nb = cfg.get_str("FAS_BIN", fas_backend.bin_path());
+        const std::string nr = cfg.get_str("FAS_RUN_DIR", fas_backend.run_dir());
+        const bool nd = dry_run || cfg.get_bool("FAS_DRY_RUN", true);
+        if (nb != fas_backend.bin_path() || nr != fas_backend.run_dir() ||
+            nd != fas_backend.dry_run()) {
+          fas_backend.reconfigure(nb, nr, nd);
+          Logger::instance().info("FAS 后端已按配置重建：bin=" + nb + " run_dir=" + nr +
+                                  (nd ? " (dry-run)" : ""));
+        }
+        if (nr != fas_fps.run_dir()) fas_fps.set_run_dir(nr);
+      }
     }
 
     long t0 = now_ms();
@@ -2007,7 +2069,15 @@ int main(int argc, char** argv) {
       game_foreground.clear();
     }
     scene.observe(foreground, t0);
-    gsm.update(game_foreground, fengchi_env && std::string(fengchi_env) == "1", t0);
+    // 风驰检测必须每轮做（进程扫描有缓存），而不是只在入场那一帧：
+    //  - GameStateMachine 的 auto 分支要用真实检测结果，不能拿 POWERD_FENGCHI_ACTIVE
+    //    这个测试环境变量；
+    //  - 入场帧强制刷新一次，避免刚进游戏时缓存里还是“无风驰”，误启动第二个 fas-rs。
+    const bool entering_game = game_seen && gsm.state() == GameState::kNormal;
+    const bool fengchi_now = fengchi_env
+                                 ? (std::string(fengchi_env) == "1")
+                                 : fengchi_active_now(policies, cfg, t0, entering_game);
+    gsm.update(game_foreground, fengchi_now, t0);
     // games.txt 热加载：改名单不用重启守护（与 v1.2.5 行为一致）
     static long games_mtime = 0;
     static long games_check_ts = 0;
@@ -2041,10 +2111,6 @@ int main(int argc, char** argv) {
           if (hit) { crit_policy = p.name; break; }
         }
       }
-    }
-    if (game_active) {
-      restore_aux_min();      // 进游戏：AUX 的 min 交回系统 / FAS
-      if (freq_takeover.enabled()) restore_takeover_min();   // 接管窗口同理，游戏态不跟 FAS 抢 min
     }
     // 只有"确认换了关键簇"或"离开 FAS 态"才解锁：最热线程暂时读不到时不要抖
     if (fas_active && !crit_policy.empty() && crit_policy != min_locked_policy) {
@@ -2127,7 +2193,14 @@ int main(int argc, char** argv) {
     // 1.2.3 的语义是"接管方（系统调度 / FAS）先拿到满频，再自己往下调"，
     // 所以这里不看 takeover 类型，先写满，再交给后续规划。
     static bool prev_game = false;
-    static bool game_handed_over = false;   // 游戏态已解锁并放权：之后不再抢写
+    // 游戏态是否已交给外部接管方（系统调度 / 外部 fas-rs / 风驰）。
+    // 必须每轮重算：入场那一帧 gsm 的状态一定是 kGameEnter，不可能等于 kGameSystem；
+    // 只在入场赋值会让 system 接管整局都不生效，planner 每轮把 max 顶回硬件最高。
+    // 只有本模块自己的 FAS 控制器（FAS_CONTROL_ENABLED=1 且 kGameFas）才继续规划。
+    const bool module_fas_owns = fas_active && fas_ctrl.params().enabled;
+    const bool game_handed_over =
+        game_active && !module_fas_owns &&
+        (state == GameState::kGameSystem || state == GameState::kGameFas || fengchi_now);
     if (game_active && !prev_game) {
       int unlocked = 0;
       for (auto& p : policies) {
@@ -2169,7 +2242,6 @@ int main(int argc, char** argv) {
       // 调速器：检测风驰（hmbird / scx / fas-rs）。
       //   是风驰 → 完全不碰，让它自己接管；
       //   不是风驰 → 恢复平台默认（骁龙 walt / 天玑 sug·sugov）。
-      const bool fengchi_now = fengchi_active_now(policies);
       if (fengchi_now) {
         std::string cur;
         for (const auto& p : policies) {
@@ -2198,13 +2270,8 @@ int main(int argc, char** argv) {
         }
       }
 
-      // 只有真的把节点交给外部接管方时才停止规划：
-      //   kGameSystem = 交给系统调度；检测到风驰同理。
-      //   kGameFas    = 本模块自己的 FAS 控制器在控 → 必须继续每轮规划，
-      //                 旧代码无条件置真，导致 FAS 限频/上限整条链路不可达。
-      game_handed_over = (state == GameState::kGameSystem) || fengchi_now;
+      // handover 已在循环开头按本轮 state 算好（见 game_handed_over 声明处）。
     } else if (!game_active && prev_game) {
-      game_handed_over = false;
       if (!dry_run && !game_perms.empty()) {
         restore_perm_journal(perm_journal);
         game_perms.clear();
@@ -2230,6 +2297,13 @@ int main(int argc, char** argv) {
       Logger::instance().info("离开游戏态：恢复日用封顶");
     }
     prev_game = game_active;
+
+    // 游戏态：max 已经在上面的入场块里解锁到硬件最高，现在再还原 AUX/接管的 min。
+    // 顺序反了（先还原 min）会因 orig min > 当前 max 被内核拒绝，厂商下限就丢了。
+    if (game_active) {
+      restore_aux_min();
+      if (freq_takeover.enabled()) restore_takeover_min();
+    }
 
     aux.set_suspended(game_active);
     fas_ctrl.set_suspended(!fas_active);
@@ -2323,7 +2397,19 @@ int main(int argc, char** argv) {
     // profile 里的每簇下限（只抬不压）：XL 不让掉进低效低频段
     std::map<std::string, long> floor_map;
     if (fas_active) {
-      for (const auto& t : fas_ctrl.targets()) control_map[t.policy] = t.target_max;
+      // 只有 FAS 控制真正启用时才用它的目标。
+      // 旧代码无条件取 targets()：FAS_CONTROL_ENABLED=0 时 tick() 根本不跑，
+      // targets() 返回的是 init 时的 cap_index（= CPU_PCT_* 日用封顶），
+      // 于是「进游戏先解锁到硬件最高」下一秒就被 planner 压回 60% ——
+      // 用户看到的就是「打开游戏放不开频率」。
+      if (fas_ctrl.params().enabled) {
+        const bool fps_obs = fps_valid && fps > 0.0;
+        for (const auto& t : fas_ctrl.targets()) {
+          // 刚进游戏还没有 fps 观测时先给硬件最高（0 = 交给 game_cap 兜底），
+          // 别让初始档位在首秒就压住频率。
+          control_map[t.policy] = fps_obs ? t.target_max : 0;
+        }
+      }
     } else {
       for (const auto& t : aux.targets()) {
         control_map[t.policy] = t.target_max;
@@ -2388,8 +2474,18 @@ int main(int argc, char** argv) {
       // AUX 没有输出（关闭或未初始化）时不参与约束；
       // 用 p.current_max 兜底会把上一轮的残留上限继续锁死。
       pp.aux_cap = game_active ? 0 : (ti == control_map.end() ? 0 : ti->second);
-      pp.game_cap = fas_active && ti != control_map.end() && ti->second > 0
-                        ? ti->second : pp.hardware_max * cap_pct / 100;
+      // kGameFas 的游戏上限：FAS 目标受 FAS_GAME_CAP_PCT 再封一次顶；
+      // 还没有 fps 观测时 control_map 里是 0 —— 此时必须给 0（build_plan 视为
+      // “不额外收紧”= 硬件最高），不能回退到 FAS_GAME_CAP_PCT，否则首秒又被压住。
+      long game_cap = 0;
+      if (fas_active && ti != control_map.end() && ti->second > 0) {
+        game_cap = ti->second;
+        if (cap_pct < 100) {
+          const long pct_cap = pp.hardware_max * cap_pct / 100;
+          if (pct_cap > 0 && pct_cap < game_cap) game_cap = pct_cap;
+        }
+      }
+      pp.game_cap = game_cap;
       auto si = scene_map.find(p.name);
       pp.scene_cap = si == scene_map.end() ? 0 : si->second;
       PolicyPlan input = make_policy_plan(pp.policy, pp.hardware_max, pp.aux_cap,
@@ -2511,87 +2607,97 @@ int main(int argc, char** argv) {
           continue;
         }
 
-        // P5：AUX 动态下限。只在非游戏态写（游戏态由 FAS 的关键簇 min=max 接管），
-        // 且始终 ≤ 本轮最终上限，避免把下限写到上限之上（内核会 EINVAL）。
-        // 频率接管模式下 min 由接管器统一决定，这里不重复写。
+        // AUX 动态下限：min 与 max 联动，且 min 不得高于本轮最终上限。
+        // 关键修复：min 可以降回“自己写过的值”（不是只能升），否则负载回落后
+        // min 会把 max 顶住，write_max_freq 直接跳过，频率永久卡在高位。
         if (!game_active && !dry_run && !takeover_active) {
           const auto mi = aux_min_map.find(pl.policy);
           long want_min = (mi == aux_min_map.end()) ? 0 : mi->second;
-          // profile 下限（只抬不压）：取下限与动态 min 的较大者，且不超过本轮上限
           const auto fi = floor_map.find(pl.policy);
           if (fi != floor_map.end() && fi->second > want_min) want_min = fi->second;
           if (want_min > pl.final_max) want_min = pl.final_max;
-          // governor 安全门：powersave / userspace 下 min 就是实际频率，
-          // 写 min 等于把频率钉死（8E5 模块 v1.2.0 的卡顿事故成因），一律不写。
           const bool gov_unsafe = policy_gov_unsafe(pl.policy);
           if (gov_unsafe) {
             if (aux_min_policies.count(pl.policy) != 0) {
               aux_min_policies.erase(pl.policy);
+              aux_min_orig.erase(pl.policy);
               save_aux_min();
             }
-          } else if (want_min > 0 && want_min <= pl.final_max) {
-            // 只有真的改动了节点才记进账本：write_min_if_higher 在「已经不低于目标」时
-            // 直接返回 true，不区分就会把用户/厂商设的 min 记成"我们写的"，退出时再
-            // "还原"成硬件最低 → 下限被一路压到最低频（e2e 步骤 6 抓到的坑）。
-            const long cur_min_live =
+          } else {
+            const long cur_min =
                 read_long_file(scaling_min_freq_path(pl.policy, cpufreq_root), 0);
-            const bool already_ok =
-                cur_min_live > 0 &&
-                (ap.min_floor_only ? cur_min_live >= want_min : cur_min_live == want_min);
-            const bool need_write = !already_ok;
-            const bool ok = !need_write || (ap.min_floor_only
-                                                ? exec_.write_min_if_higher(pl.policy, want_min)
-                                                : exec_.write_min_freq(pl.policy, want_min, 0));
-            if (ok && need_write) {
-              const auto it = aux_min_policies.find(pl.policy);
-              if (it == aux_min_policies.end()) {
-                aux_min_policies[pl.policy] = want_min;
+            const auto own_it = aux_min_policies.find(pl.policy);
+            const long own = own_it == aux_min_policies.end() ? 0 : own_it->second;
+            const bool have_orig = aux_min_orig.count(pl.policy) != 0;
+            if (want_min > 0) {
+              long target = want_min;
+              // 先不超过当前 max；下一轮再抬到最终值，避免 min>max 让内核拒绝
+              const long cur_max =
+                  read_long_file(scaling_max_freq_path(pl.policy, cpufreq_root), 0);
+              if (cur_max > 0 && target > cur_max) target = cur_max;
+              const bool lowering = cur_min > 0 && target < cur_min;
+              const bool own_value = own > 0 && cur_min == own;
+              // 只压自己写过的 min；厂商 boost 的 min 不动（除非用户关了 floor-only）
+              const bool can_write = !lowering || own_value || !ap.min_floor_only;
+              if (can_write && target != cur_min &&
+                  exec_.write_min_freq(pl.policy, target, cur_min)) {
+                if (!have_orig) aux_min_orig[pl.policy] = cur_min > 0 ? cur_min : 0;
+                aux_min_policies[pl.policy] = target;
                 save_aux_min();
-                Logger::instance().info("AUX 动态下限 " + pl.policy + " = " +
-                                        std::to_string(want_min) + "kHz（min/max 联动，上限 " +
-                                        std::to_string(pl.final_max) + "kHz）");
-              } else if (it->second != want_min) {
-                it->second = want_min;
-                save_aux_min();
+                if (own != target) {
+                  Logger::instance().info("AUX 动态下限 " + pl.policy + " = " +
+                                          std::to_string(target) + "kHz（min/max 联动，上限 " +
+                                          std::to_string(pl.final_max) + "kHz）");
+                }
               }
+            } else if (own > 0) {
+              long orig = 0;
+              const auto oi = aux_min_orig.find(pl.policy);
+              if (oi != aux_min_orig.end()) orig = oi->second;
+              if (orig > 0 && cur_min > 0 && cur_min == own) {
+                exec_.restore_min_freq(pl.policy, orig);
+              }
+              aux_min_policies.erase(pl.policy);
+              aux_min_orig.erase(pl.policy);
+              save_aux_min();
+              Logger::instance().info("AUX 动态下限已释放 " + pl.policy);
             }
-          } else if (aux_min_policies.count(pl.policy) != 0) {
-            for (const auto& p : policies) {
-              if (p.name != pl.policy) continue;
-              long hw_min = p.hardware_min;
-              if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
-              if (hw_min > 0) exec_.restore_min_freq(pl.policy, hw_min);
-              break;
-            }
-            aux_min_policies.erase(pl.policy);
-            save_aux_min();
-            Logger::instance().info("AUX 动态下限已释放 " + pl.policy);
           }
         }
         // 先写下限再写上限：上一轮抬起来的 min 会让本轮的 max 写入被内核拒绝
         // （min > max），顺序反了会多丢一轮。
 
         if (is_crit) {
-          // 关键簇：min=max=目标（Scene/FAS 的做法，锁住主线程所在簇的频率）
-          if (exec_.lock_min_max(pl.policy, pl.final_max, 0, cur)) {
+          // 关键簇：min=max=目标（Scene/FAS 的做法，锁住主线程所在簇的频率）。
+          // 记录锁定前的 min，释放时还原它，而不是硬件最低。
+          const long cur_min_live =
+              read_long_file(scaling_min_freq_path(pl.policy, cpufreq_root), 0);
+          if (exec_.lock_min_max(pl.policy, pl.final_max, cur_min_live, cur)) {
             if (min_locked_policy != pl.policy) {
               Logger::instance().info("FAS 关键簇 min=max 锁定 " + pl.policy + " = " +
                                       std::to_string(pl.final_max));
             }
             min_locked_policy = pl.policy;
             for (auto& p : policies) if (p.name == pl.policy) p.current_max = pl.final_max;
-            if (!dry_run) {
-              long hw_min = 0;
-              for (const auto& p : policies) {
-                if (p.name != pl.policy) continue;
-                hw_min = p.hardware_min;
-                if (hw_min <= 0 && !p.freqs.empty()) hw_min = p.freqs.back();
+            long restore = 0;
+            const auto oi = fas_min_orig.find(pl.policy);
+            if (oi != fas_min_orig.end()) restore = oi->second;
+            if (restore <= 0) {
+              restore = cur_min_live;
+              if (restore <= 0) {
+                for (const auto& p : policies) {
+                  if (p.name != pl.policy) continue;
+                  restore = p.hardware_min;
+                  if (restore <= 0 && !p.freqs.empty()) restore = p.freqs.back();
+                  break;
+                }
               }
-              if (hw_min > 0) {
-                std::ofstream jf(fas_min_journal, std::ios::trunc);
-                // 记 "policy 锁定的值 还原值"：崩溃后只有当前值仍等于锁定值才还原
-                if (jf) jf << pl.policy << " " << pl.final_max << " " << hw_min << "\n";
-              }
+              if (restore > 0) fas_min_orig[pl.policy] = restore;
+            }
+            if (!dry_run && restore > 0) {
+              std::ofstream jf(fas_min_journal, std::ios::trunc);
+              // 记 "policy 锁定的值 还原值"：崩溃后只有当前值仍等于锁定值才还原
+              if (jf) jf << pl.policy << " " << pl.final_max << " " << restore << "\n";
             }
           }
         } else if (exec_.write_max_freq(pl.policy, pl.final_max, cur)) {
@@ -2646,11 +2752,6 @@ int main(int argc, char** argv) {
   }
 
   // ---- 退出清理：恢复原始 scaling_max_freq ----
-  if (!dry_run) {
-    unlock_min_lock();
-    restore_aux_min();
-    restore_takeover_min();   // 频率接管：min 窗口还原成进入前的值
-  }
   // 基线内核参数按写前的值还原（BASELINE_INIT_RESTORE=1 时）
   if (baseline_enabled && baseline_restore_on_exit && baseline_written.applied > 0) {
     BaselineOptions ropt = baseline_opt;
@@ -2662,6 +2763,10 @@ int main(int argc, char** argv) {
     for (const auto& o : originals) {
       if (o.aux_cap > 0) exec_.restore_max_freq(o.policy, o.aux_cap);
     }
+    // max 先回到硬件最高，再还原 min：否则 orig min > 当前 max 会被内核拒绝。
+    unlock_min_lock();
+    restore_aux_min();
+    restore_takeover_min();   // 频率接管：min 窗口还原成进入前的值
     // 账本保留：它是进入模块前的原始上限，卸载/下次启动还要用它，
     // 删掉就得靠"当前值"重新猜，等于把 ratchet 装回去。
     if (gpu.valid && gpu_original > 0) {

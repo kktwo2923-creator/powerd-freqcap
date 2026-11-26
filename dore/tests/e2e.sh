@@ -59,14 +59,14 @@ PYEOF
 echo "--- 1) 加载配置 + dry-run 单次 ---"
 "$BIN" --config "$ROOT/powerd.conf" --dry-run --once \
   --set POWERD_CPUBUS_ROOT="$TMP/cpufreq" \
-  --set POWERD_PROC_STAT="$TMP/stat_a" \
+  --set POWERD_PROC_STAT="$TMP/stat_a" --set ORIG_FROM_NODE=1 \
   --set AUX_MIN_DWELL_SEC=0 --set AUX_SAMPLE_MS=100 \
   --log-level debug 2>&1 | sed 's/^/    /'
 
 echo "--- 2) 真实写入（非 dry-run）到假 sysfs ---"
 "$BIN" --config "$ROOT/powerd.conf" --once \
   --set POWERD_CPUBUS_ROOT="$TMP/cpufreq" \
-  --set POWERD_PROC_STAT="$TMP/stat_a" \
+  --set POWERD_PROC_STAT="$TMP/stat_a" --set ORIG_FROM_NODE=1 \
   --set AUX_MIN_DWELL_SEC=0 --set ORIG_LEDGER="$TMP/ledger_step2" 2>&1 | sed 's/^/    /'
 echo "    policy0/scaling_max_freq = $(cat "$TMP/cpufreq/policy0/scaling_max_freq")"
 echo "    policy3/scaling_max_freq = $(cat "$TMP/cpufreq/policy3/scaling_max_freq")"
@@ -77,7 +77,7 @@ echo "    初始 current_max 已在一次运行退出后恢复"
 echo "--- 3) SIGTERM 优雅退出 ---"
 "$BIN" --config "$ROOT/powerd.conf" \
   --set POWERD_CPUBUS_ROOT="$TMP/cpufreq" \
-  --set POWERD_PROC_STAT="$TMP/stat_a" \
+  --set POWERD_PROC_STAT="$TMP/stat_a" --set ORIG_FROM_NODE=1 \
   --set AUX_SAMPLE_MS=200 > "$TMP/log.txt" 2>&1 &
 PID=$!
 # 等真正启动（固定 sleep 1 在慢盘/慢机器上会 kill 在启动前，后面变成假通过）
@@ -103,7 +103,7 @@ echo "900000" > "$TMP/cpufreq/policy0/scaling_max_freq"
 echo "900000" > "$TMP/cpufreq/policy3/scaling_max_freq"
 "$BIN" --config "$ROOT/powerd.conf" \
   --set POWERD_CPUBUS_ROOT="$TMP/cpufreq" \
-  --set POWERD_PROC_STAT="$TMP/stat_a" \
+  --set POWERD_PROC_STAT="$TMP/stat_a" --set ORIG_FROM_NODE=1 \
   --set AUX_FLOOR=30 --set AUX_MIN_DWELL_SEC=0 --set AUX_SAMPLE_MS=200 \
   --set CPU_PCT_BIG=30 --set CPU_PCT_MID=30 --set CPU_PCT_MID2=30 --set CPU_PCT_LITTLE=30 \
   --set ORIG_LEDGER="$TMP/ledger_step5" > "$TMP/log2.txt" 2>&1 &
@@ -133,7 +133,7 @@ echo "900000" > "$TMP/cpufreq/policy0/scaling_max_freq"
 echo "900000" > "$TMP/cpufreq/policy3/scaling_max_freq"
 "$BIN" --config "$ROOT/powerd.conf" \
   --set POWERD_CPUBUS_ROOT="$TMP/cpufreq" \
-  --set POWERD_PROC_STAT="$TMP/stat_a" \
+  --set POWERD_PROC_STAT="$TMP/stat_a" --set ORIG_FROM_NODE=1 \
   --set AUX_SAMPLE_MS=200 > "$TMP/log3.txt" 2>&1 &
 PID=$!
 i=0

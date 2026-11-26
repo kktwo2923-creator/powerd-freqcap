@@ -125,6 +125,10 @@ add_executable(test_switches tests/test_switches.cpp)
 target_link_libraries(test_switches PRIVATE powerd_core_lib)
 target_compile_options(test_switches PRIVATE -Wall -Wextra -Wpedantic)
 
+add_executable(test_fixes tests/test_fixes.cpp)
+target_link_libraries(test_fixes PRIVATE powerd_core_lib)
+target_compile_options(test_fixes PRIVATE -Wall -Wextra -Wpedantic)
+
 enable_testing()
 add_test(NAME core_tests COMMAND test_core)
 add_test(NAME aux_tests COMMAND test_aux)
@@ -144,6 +148,7 @@ add_test(NAME foreground_tests COMMAND test_foreground)
 add_test(NAME baseline_init_tests COMMAND test_baseline_init)
 add_test(NAME profiles_tests COMMAND test_profiles)
 add_test(NAME takeover_tests COMMAND test_takeover)
+add_test(NAME fix_regressions COMMAND test_fixes)
 
 # 端到端：假 sysfs 驱动真实二进制（退出恢复 / 崩溃恢复）
 add_test(NAME e2e_restore COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e.sh)

@@ -40,7 +40,6 @@ private const val TAKEOVER_SYSTEM = "system"
 private const val TAKEOVER_FAS = "fas"
 
 private val TakeoverLabels = listOf("自动", "系统", "FAS")
-private val FasModes = listOf("powersave", "balance", "performance", "fast")
 
 /** 配置值 → 分段选中项（`system` / `fengchi` 都算「系统」，未知值算「自动」）。 */
 private fun takeoverIndex(raw: String): Int = when (raw.trim().lowercase()) {
@@ -85,6 +84,12 @@ fun GameSection(vm: AppVm) {
     SettingCard {
         SegRow(options = TakeoverLabels, selected = takeoverIdx) { idx ->
             vm.setConf("GAME_TAKEOVER", takeoverKey(idx))
+            // 选「FAS」必须同时打开本模块的 FAS 闭环；选「系统」关掉，
+            // 否则引擎仍会进 kGameFas，按 FAS_GAME_CAP_PCT 压制游戏。
+            when (idx) {
+                1 -> vm.setConf("FAS_CONTROL_ENABLED", "0")
+                2 -> vm.setConf("FAS_CONTROL_ENABLED", "1")
+            }
         }
         ColGap(14)
         CardDesc(takeoverDesc(takeoverIdx))
@@ -104,6 +109,17 @@ fun GameSection(vm: AppVm) {
                 expanded = fasExpanded,
                 onToggle = { fasExpanded = !fasExpanded },
             )
+            val fasOn = conf.gameRaw("FAS_CONTROL_ENABLED", "0").trim() == "1"
+            ColGap(10)
+            SwitchField(
+                label = "启用 FAS 闭环",
+                checked = fasOn,
+                summary = "关闭时只启动外部 fas-rs，不启用本模块的帧时间闭环",
+            ) { vm.setConf("FAS_CONTROL_ENABLED", if (it) "1" else "0") }
+            if (fasOn && conf.gameRaw("FAS_DRY_RUN", "1").trim() == "1") {
+                ColGap(6)
+                HintText("FAS_DRY_RUN=1：只算不下发，FAS 不会真正调频；请在 WebUI 关闭 dry-run。")
+            }
             if (fasExpanded) {
                 ColGap(12)
                 NumberField(
@@ -127,13 +143,9 @@ fun GameSection(vm: AppVm) {
                     summary = "核心温度超过后逐步降低目标帧率",
                 ) { vm.setConf("FAS_TEMP_C", it) }
 
-                val modeRaw = conf.gameRaw("FAS_MODE", "balance").trim().lowercase()
-                val modeIdx = FasModes.indexOf(modeRaw).let { if (it < 0) 1 else it }
-                FieldLabel("性能档位")
-                ColGap(8)
-                SegRow(options = FasModes, selected = modeIdx) { idx ->
-                    vm.setConf("FAS_MODE", FasModes[idx])
-                }
+                // FAS_MODE 目前没有引擎映射（写入后无人读取），先不展示，
+                // 避免用户以为切换档位会改变策略。
+
             }
         }
     }

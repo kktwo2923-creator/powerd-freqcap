@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "logger.hpp"
 
@@ -58,9 +59,15 @@ void AuxController::apply_slew(AuxPolicyState& p, long now_ms) {
   if (dt > 5000) dt = 5000;   // 挂起/卡顿回来时别一步跳满
   p.last_slew_ms = now_ms;
 
-  // ramp_*_mhz 是 MHz/s；换算成 kHz/ms 后正好等于同一个数字
-  const long up_limit = std::max(1L, static_cast<long>(params_.ramp_up_mhz) * dt);
-  const long down_limit = std::max(1L, static_cast<long>(params_.ramp_down_mhz) * dt);
+  // ramp_*_mhz 是 MHz/s；换算成 kHz/ms 后正好等于同一个数字。
+  // 0 = 不限速；旧实现 max(1L, 0*dt) 会变成 1kHz/ms（1MHz/s），从 1GHz 爬到
+  // 2.8GHz 要半小时，用户设 0 的直觉完全相反。
+  auto slew_limit = [](int mhz, long dt_ms) -> long {
+    if (mhz <= 0) return std::numeric_limits<long>::max();
+    return std::max(1L, static_cast<long>(mhz) * dt_ms);
+  };
+  const long up_limit = slew_limit(params_.ramp_up_mhz, dt);
+  const long down_limit = slew_limit(params_.ramp_down_mhz, dt);
   long delta = goal - p.applied;
   const long lim = delta > 0 ? up_limit : down_limit;
   if (delta > lim) delta = lim;
@@ -99,14 +106,15 @@ void AuxController::init_policies(const std::vector<CpuPolicy>& policies) {
     s.cluster = s.is_prime ? 2 : (p.hardware_max == little_max ? 0 : 1);
     if (s.freqs.empty()) continue;
 
-    // cap_index：日用封顶对应的档位（0 = 硬件最高频）
+    // cap_index：日用封顶对应的档位（索引越小频率越高）
     // floor_index：允许降到的最低档位，按「封顶值 × AUX_FLOOR%」计算，
     // 与 v1.2.5 一致（floor 相对封顶值，而不是硬件最高频）。
     int n = static_cast<int>(s.freqs.size());
     long top = s.freqs.front();
     auto ti = policy_tops_.find(p.name);
     if (ti != policy_tops_.end() && ti->second > 0 && ti->second < top) top = ti->second;
-    s.cap_index = 0;
+    // 默认最低频：封顶低于该 policy 最低频点时，不能放开到 0（硬件最高）。
+    s.cap_index = n - 1;
     for (int i = 0; i < n; ++i) {
       if (s.freqs[i] <= top) { s.cap_index = i; break; }
     }

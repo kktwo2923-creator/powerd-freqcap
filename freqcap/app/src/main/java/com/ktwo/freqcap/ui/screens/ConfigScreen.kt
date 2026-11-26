@@ -123,10 +123,10 @@ private fun GlobalSection(vm: AppVm) {
     SectionTitle("基础")
     SettingCard {
         NumberField(
-            label = "检测间隔",
+            label = "界面刷新间隔",
             value = interval,
             unit = "秒",
-            summary = "主循环检测周期，游戏态为 2 倍",
+            summary = "仅影响 APP/WebUI 轮询；引擎采样由 AUX_SAMPLE_MS 决定",
             onValueChange = { vm.setConf("INTERVAL", it) },
         )
         NumberField(

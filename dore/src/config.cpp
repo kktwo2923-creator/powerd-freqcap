@@ -65,6 +65,7 @@ void ConfigLoader::load_defaults() {
   kv_["TAKEOVER_MIN_STEP_PCT"] = "4";      // min 变化小于 hw_max 的该百分比就不写
   kv_["TAKEOVER_MIN_DWELL_SEC"] = "3";     // 同一簇两次 min 写入的最小间隔
   kv_["TAKEOVER_MIN_FLOOR_ONLY"] = "0";    // 1 = 连自己写过的 min 也只抬不压
+  kv_["TAKEOVER_LOAD_MIN"] = "1";          // 1 = 窗口下限随负载在 [地板, 上限] 之间爬
   // 1 = 窗口下限按负载在 [地板, 上限] 之间线性爬（Scene 的行为：重载时把下限顶上去）
   kv_["TAKEOVER_WRITE_MIN"] = "0";         // 0 = 只接管 max（默认）；1 = 连 min 一起接管
   kv_["INTERVAL"] = "3";
@@ -92,6 +93,8 @@ void ConfigLoader::load_defaults() {
   kv_["SCENE_NAVIGATION_PKGS"] = "";
   // 快照账本路径（不设则用 <conf>.originals）
   kv_["ORIG_LEDGER"] = "";
+  // 0 = 原始上限基线用硬件最高（防 ratchet）；1 = 用节点当前值（旧语义）
+  kv_["ORIG_FROM_NODE"] = "0";
   kv_["SCENE_CAMERA_PKGS"] = "";
   kv_["PROFILE_AUTO"] = "1";      // 按 SoC 自动加载 profiles/<SoC>.toml 基线
   kv_["PROFILE_DIR"] = "";        // 空 = <模块目录>/profiles

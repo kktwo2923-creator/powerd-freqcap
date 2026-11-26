@@ -182,7 +182,7 @@ long gpu_cap_for_pct(const GpuDevice& gpu, int pct) {
   if (pct > 100) pct = 100;
   long target = gpu.hardware_max * pct / 100;
   if (target <= 0) return 0;
-  if (gpu.freqs.empty()) return target;
+  if (gpu.freqs.size() < 2) return target;
   // 向下吸附到第一个不超过目标的频点
   for (long f : gpu.freqs) {
     if (f <= target) return f;

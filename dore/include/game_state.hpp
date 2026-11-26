@@ -50,6 +50,8 @@ class FasProcessBackend final : public FasBackend {
   const std::string& run_dir() const { return run_dir_; }
   bool dry_run() const { return dry_run_; }
   long pid() const { return pid_; }
+  // SIGHUP 热更新：停止旧进程并替换 bin/run_dir/dry_run。
+  void reconfigure(const std::string& bin_path, const std::string& run_dir, bool dry_run);
  private:
   std::string bin_path_;
   std::string run_dir_;
@@ -73,6 +75,9 @@ class GameStateMachine {
                    FasBackend* backend = nullptr);
   void set_backend(FasBackend* backend) { backend_ = backend; }
   void set_takeover(GameTakeover takeover) { takeover_ = takeover; }
+  // SIGHUP 热更新：宽限期/无帧超时在构造后仍可改，否则保存设置要重启守护。
+  void set_exit_grace_ms(long v) { exit_grace_ms_ = v > 0 ? v : 0; }
+  void set_no_frame_timeout_ms(long v) { no_frame_timeout_ms_ = v > 0 ? v : 0; }
   void set_games(const std::vector<std::string>& games);
   bool is_game_package(const std::string& package) const;
   // 供外部做「可见窗口 / 后台进程」兜底判定时取当前名单
