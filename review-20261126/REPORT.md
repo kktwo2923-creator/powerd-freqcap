@@ -6,7 +6,7 @@
 - 模块：`/storage/emulated/0/3/限频/freqcap-module-v1.3.5fix2.zip`（versionCode 1352）
 - 设备：OnePlus / SM8850（2 个 CPU policy：policy0 6 核 3.6288GHz、policy6 2 核 4.608GHz）
 - 方法：全量静态审查 + 假 sysfs 端到端复现 + 真机节点/日志抽查
-- 基线：`ctest` 22/22 全绿；审查期间未修改仓库源码（临时调试已还原，md5 与备份一致）
+- 基线：`ctest` 22/22 全绿（修复后新增 `fix_regressions`，23/23）；审查期间未修改仓库源码（临时调试已还原，md5 与备份一致）
 
 ## 结论
 

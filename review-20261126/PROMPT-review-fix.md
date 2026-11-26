@@ -25,7 +25,7 @@
 | 项 | 路径 / 值 |
 |---|---|
 | C++ 引擎 | `{{PROJECT_ROOT:=/root/dore}}`（CMake，C++17，`src/` + `include/`） |
-| 单元/集成测试 | `ctest`，当前 22 项必须全绿 |
+| 单元/集成测试 | `ctest`，当前 23 项（含 fix_regressions）必须全绿 |
 | APP | `{{APP_ROOT:=/root/freqcap}}`（Kotlin + Compose） |
 | 模块包 | `{{MODULE_ZIP:=/storage/emulated/0/3/限频/freqcap-module-v1.3.5fix2.zip}}` |
 | 模块运行目录 | `/data/adb/modules/powerd_freqcap`（或 `modules_update`） |
@@ -44,7 +44,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
 cd build && ctest --output-on-failure
 ```
 
-若 `ctest` 不是 22/22，先报告红项，不要继续改代码。
+若 `ctest` 不是 23/23，先报告红项，不要继续改代码。
 
 ## 必查不变量（按优先级）
 
@@ -164,7 +164,7 @@ affected_cpus / scaling_governor / scaling_available_governors
 2. **不要碰无关文件**：不改 UI 主题、不改日志文案（除非文案本身就是缺陷）、不改测试框架。
 3. **不要用“可能/也许”交差**：每个 P0/P1 必须有代码位置 + 可复现证据；不能复现的放“未验证”。
 4. **不要静默吞错**：写入失败、配置被白名单拒绝、回读失败，必须在日志/返回值/测试中可见。
-5. **不要破坏 22 项基线**：修完后 `ctest` 必须全绿；若必须改测试，说明原因。
+5. **不要破坏 22 项基线**：修完后 `ctest` 必须全绿（23 项）；若必须改测试，说明原因。
 6. **不要直接在真机上长时间压测**：优先假 sysfs；真机只做短时抽查，并确保退出后恢复原值。
 7. **不确定的路径/键/型号用 `{{占位符}}`**，不要编造。
 

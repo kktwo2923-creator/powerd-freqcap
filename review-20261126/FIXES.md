@@ -1,6 +1,6 @@
 # 自适配动态限频 · 修复说明（2026-11-26）
 
-基线：v1.3.5fix2 源码；修复后版本 **v1.3.6**（module versionCode 1360）。
+基线：v1.3.5fix2 源码（22 项测试）；新增 fix_regressions 后 23 项；修复后版本 **v1.3.6**（module versionCode 1360）。
 修复前备份：`/root/dore.bak-20261126`、`/root/freqcap.bak-20261126`。
 
 ## 修复清单
@@ -45,7 +45,7 @@
 ```text
 cd /root/dore && cmake --build build -j4
 cd build && ctest --output-on-failure
-100% tests passed, 0 tests failed out of 22
+100% tests passed, 0 tests failed out of 23
 ```
 
 ### 假 sysfs 复现（修复后）
