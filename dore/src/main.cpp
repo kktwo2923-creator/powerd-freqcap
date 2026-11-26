@@ -2198,9 +2198,11 @@ int main(int argc, char** argv) {
     // 只在入场赋值会让 system 接管整局都不生效，planner 每轮把 max 顶回硬件最高。
     // 只有本模块自己的 FAS 控制器（FAS_CONTROL_ENABLED=1 且 kGameFas）才继续规划。
     const bool module_fas_owns = fas_active && fas_ctrl.params().enabled;
+    // 风驰/外部接管优先：即使本模块 FAS 打开，检测到风驰也停止规划。
     const bool game_handed_over =
-        game_active && !module_fas_owns &&
-        (state == GameState::kGameSystem || state == GameState::kGameFas || fengchi_now);
+        game_active &&
+        (fengchi_now || state == GameState::kGameSystem ||
+         (state == GameState::kGameFas && !module_fas_owns));
     if (game_active && !prev_game) {
       int unlocked = 0;
       for (auto& p : policies) {
