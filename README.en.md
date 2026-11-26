@@ -1,7 +1,7 @@
 # freqcap-stack
 
 #### Description
-自适配动态限频 全栈工程：dore C++核心 / freqcap Android APP / 模块打包 v1.2.7-v1.3.4 / ref_pack 规格 / soc_ref 参考 / fgd 帧率守护
+自适配动态限频 全栈工程：dore C++核心 / freqcap Android APP / 模块打包 v1.2.6 主线（含 1.2.7–1.3.6fix1 历史版本） / ref_pack 规格 / soc_ref 参考 / fgd 帧率守护
 
 #### Software Architecture
 Software architecture description
