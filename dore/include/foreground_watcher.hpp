@@ -82,11 +82,15 @@ class ForegroundWatcher {
                const std::string& wm_cmd = "/system/bin/wm size");
 
   const ForegroundResult& result() const { return result_; }
+  // 上一次成功解析出的完整窗口列表：调用方可以复用它做「可见窗口里有没有游戏」，
+  // 不必再 fork 一次 dumpsys window（一趟几百 ms + 一次 system_server 事务）。
+  const std::vector<WindowInfo>& windows() const { return windows_; }
   // 上一次成功探测的屏幕尺寸（0 = 未知）
   int screen_w() const { return screen_w_; }
   int screen_h() const { return screen_h_; }
 
  private:
+  std::vector<WindowInfo> windows_;
   bool refresh_screen_size(const std::string& wm_cmd);
   std::set<std::string> ignore_, ime_;
   int min_area_pct_ = 35;

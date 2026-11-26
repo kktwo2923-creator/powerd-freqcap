@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(POWERD_CORE_SOURCES
   src/main.cpp
   src/config.cpp
+  src/games_json.cpp
   src/logger.cpp
   src/sampler.cpp
   src/aux_controller.cpp
@@ -23,6 +24,7 @@ set(POWERD_CORE_SOURCES
   src/daemon.cpp
   src/soc_profile.cpp
   src/takeover.cpp
+  src/wakeup.cpp
 )
 
 add_executable(powerd-core ${POWERD_CORE_SOURCES})
@@ -33,6 +35,7 @@ target_compile_options(powerd-core PRIVATE -Wall -Wextra -Wpedantic)
 add_library(powerd_core_lib STATIC
   src/soc_profile.cpp
   src/config.cpp
+  src/games_json.cpp
   src/logger.cpp
   src/sampler.cpp
   src/aux_controller.cpp
@@ -48,6 +51,7 @@ add_library(powerd_core_lib STATIC
   src/platform_adapters.cpp
   src/gpu_control.cpp
   src/takeover.cpp
+  src/wakeup.cpp
 )
 target_include_directories(powerd_core_lib PUBLIC include)
 target_compile_options(powerd_core_lib PRIVATE -Wall -Wextra -Wpedantic)
@@ -125,6 +129,18 @@ add_executable(test_switches tests/test_switches.cpp)
 target_link_libraries(test_switches PRIVATE powerd_core_lib)
 target_compile_options(test_switches PRIVATE -Wall -Wextra -Wpedantic)
 
+add_executable(test_games_json tests/test_games_json.cpp)
+target_link_libraries(test_games_json PRIVATE powerd_core_lib)
+target_compile_options(test_games_json PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(test_thermal_trend tests/test_thermal_trend.cpp)
+target_link_libraries(test_thermal_trend PRIVATE powerd_core_lib)
+target_compile_options(test_thermal_trend PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(test_wakeup tests/test_wakeup.cpp)
+target_link_libraries(test_wakeup PRIVATE powerd_core_lib)
+target_compile_options(test_wakeup PRIVATE -Wall -Wextra -Wpedantic)
+
 add_executable(test_fixes tests/test_fixes.cpp)
 target_link_libraries(test_fixes PRIVATE powerd_core_lib)
 target_compile_options(test_fixes PRIVATE -Wall -Wextra -Wpedantic)
@@ -148,6 +164,9 @@ add_test(NAME foreground_tests COMMAND test_foreground)
 add_test(NAME baseline_init_tests COMMAND test_baseline_init)
 add_test(NAME profiles_tests COMMAND test_profiles)
 add_test(NAME takeover_tests COMMAND test_takeover)
+add_test(NAME games_json_tests COMMAND test_games_json)
+add_test(NAME thermal_trend_tests COMMAND test_thermal_trend)
+add_test(NAME wakeup_tests COMMAND test_wakeup)
 add_test(NAME fix_regressions COMMAND test_fixes)
 
 # 端到端：假 sysfs 驱动真实二进制（退出恢复 / 崩溃恢复）

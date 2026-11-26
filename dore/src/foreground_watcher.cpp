@@ -328,10 +328,11 @@ bool ForegroundWatcher::refresh(const std::string& dumpsys_cmd, const std::strin
   }
   shell_pclose(p);
   if (all.empty()) return false;
-  const auto windows = parse_windows_dump(all);
+  auto windows = parse_windows_dump(all);
   if (windows.empty()) return false;
   result_ = select_foreground(windows, screen_w_, screen_h_, ignore_, ime_, min_area_pct_,
                               landscape_min_pct_);
+  windows_ = std::move(windows);   // 供「可见游戏窗口」兜底复用，省一次 dumpsys
   return true;
 }
 

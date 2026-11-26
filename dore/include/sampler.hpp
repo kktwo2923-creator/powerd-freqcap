@@ -57,6 +57,10 @@ class CpuUtilSampler {
   // 依据 policy 的 affected_cpus 聚合；缺少数据时返回 -1
   virtual int policy_load(const CpuPolicy& policy) const;
 
+  // 全机负载百分比（0-100）：/proc/stat 的 "cpu" 汇总行，缺基线返回 -1。
+  // 给温控预测的负载偏置用，不需要按 policy 拆分。
+  int total_load() const;
+
   const ProcStatSnapshot& last() const { return last_; }
   bool has_baseline() const { return has_baseline_; }
   // 首次采样仅建立基线，第二次起才有负载

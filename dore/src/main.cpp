@@ -23,6 +23,7 @@
 #include <string>
 #include <sstream>
 #include <iomanip>
+#include <iterator>
 #include <set>
 #include <cctype>
 #include <vector>
@@ -33,6 +34,7 @@
 #include "adaptive_band.hpp"
 #include "baseline_init.hpp"
 #include "foreground_watcher.hpp"
+#include "games_json.hpp"
 #include "scene_limiter.hpp"
 #include "scene_like_controller.hpp"
 #include "thread_util.hpp"
@@ -45,12 +47,45 @@
 #include "sampler.hpp"
 #include "soc_profile.hpp"
 #include "takeover.hpp"
+#include "thermal_trend.hpp"
+#include "wakeup.hpp"
 
 namespace {
 
 std::atomic<bool> g_stop{false};
 bool g_screen_off = false;
 std::atomic<bool> g_reload{false};
+// inotify 事件置位：games.txt 变更 / App 刷新了 run/app_fg / run/cmd 有新命令。
+std::atomic<bool> g_games_reload{false};
+std::atomic<bool> g_probe_now{false};
+
+// run/cmd：App / WebUI / 脚本请求守护立刻做一件事（一次性命令文件，处理完即删）。
+//   reload — 等价于 SIGHUP，重新加载配置
+//   probe  — 立刻重探前台（切游戏后不必等下一个采样周期）
+static void handle_cmd_file(const std::string& mod_dir) {
+  const std::string path = mod_dir + "/run/cmd";
+  std::ifstream f(path);
+  if (!f) return;
+  std::string cmd;
+  std::getline(f, cmd);
+  f.close();
+  // 截断而不是 unlink：保留同一个 inode，inotify watch 一直有效，
+  // 下一次 `echo probe > run/cmd` 立刻触发（不会丢一个采样周期的延迟）。
+  { std::ofstream t(path, std::ios::trunc); }
+  while (!cmd.empty() && (cmd.back() == '\r' || cmd.back() == ' ' || cmd.back() == '\n')) cmd.pop_back();
+  size_t b = 0;
+  while (b < cmd.size() && (cmd[b] == ' ' || cmd[b] == '\t')) ++b;
+  cmd = cmd.substr(b);
+  if (cmd == "reload") {
+    g_reload.store(true);
+    powerd::Logger::instance().info("run/cmd：收到 reload");
+  } else if (cmd == "probe") {
+    g_probe_now.store(true);
+    powerd::Logger::instance().info("run/cmd：收到 probe");
+  } else if (!cmd.empty()) {
+    powerd::Logger::instance().warn("run/cmd：未知命令 " + cmd);
+  }
+}
 
 void on_sigterm(int) { g_stop.store(true); }
 void on_sighup(int) { g_reload.store(true); }
@@ -235,6 +270,12 @@ bool screen_is_off_now(long now_ms) {
 }
 
 bool is_charging_now() {
+  // 充电状态变化是分钟级事件，没必要每轮扫一遍 /sys/class/power_supply
+  static bool cached = false;
+  static long cached_ms = 0;
+  const long t = now_ms();
+  if (cached_ms > 0 && t - cached_ms < 5000) return cached;
+  cached_ms = t;
   const std::string dirs[] = {"/sys/class/power_supply"};
   DIR* d = opendir(dirs[0].c_str());
   if (!d) return false;
@@ -252,6 +293,7 @@ bool is_charging_now() {
     if (!online.empty() && std::atoi(online.c_str()) == 1) { charging = true; break; }
   }
   closedir(d);
+  cached = charging;
   return charging;
 }
 
@@ -287,13 +329,28 @@ static bool fengchi_active_now(const std::vector<powerd::CpuPolicy>& policies,
   const long ttl = std::max(3000L, cfg.get_long("FENGCHI_DETECT_SEC", 1) * 1000);
   if (!force && proc_ms > 0 && now - proc_ms < ttl) return proc_found;
   proc_ms = now;
-  FILE* f = powerd::shell_popen(
-      "/system/bin/ps -A -o NAME 2>/dev/null | /system/bin/grep -m1 -E '^(fas-rs|fengchi)'");
+  // 直接扫 /proc/*/cmdline：旧实现 fork 出 `ps` + `grep` 两个进程再走管道，
+  // 2 秒一轮的开销在低端机上可见（AZenith 的 sysdaemon 同样只读 /proc）。
   bool found = false;
-  if (f) {
-    char buf[128];
-    found = fgets(buf, sizeof(buf), f) != nullptr;
-    powerd::shell_pclose(f);
+  DIR* pd = opendir("/proc");
+  if (pd != nullptr) {
+    struct dirent* pe = nullptr;
+    char cbuf[256];
+    while (!found && (pe = readdir(pd)) != nullptr) {
+      if (pe->d_name[0] < '1' || pe->d_name[0] > '9') continue;
+      const std::string cp = std::string("/proc/") + pe->d_name + "/cmdline";
+      const int cfd = ::open(cp.c_str(), O_RDONLY | O_CLOEXEC);
+      if (cfd < 0) continue;
+      const ssize_t cn = ::read(cfd, cbuf, sizeof(cbuf) - 1);
+      ::close(cfd);
+      if (cn <= 0) continue;
+      cbuf[cn] = '\0';
+      const std::string argv0(cbuf);   // cmdline 以 '\0' 分隔，string 构造到第一个 NUL
+      const size_t slash = argv0.find_last_of('/');
+      const std::string base = slash == std::string::npos ? argv0 : argv0.substr(slash + 1);
+      if (base.rfind("fas-rs", 0) == 0 || base.rfind("fengchi", 0) == 0) found = true;
+    }
+    closedir(pd);
   }
   proc_found = found;
   return found;
@@ -301,6 +358,9 @@ static bool fengchi_active_now(const std::vector<powerd::CpuPolicy>& policies,
 
 // 前台包名统一来源：<模块>/run/app_fg。格式：epoch pkg sleeping。
 // App/脚本引擎读同一份文件；本进程是唯一写入方（原 fgd 守护已合并进来）。
+// 本进程最后一次写 run/app_fg 的墙钟秒：用来区分「App 写的」和「自己写的」。
+static long g_app_fg_own_write_ts = 0;
+
 static void write_app_fg(const std::string& dir, const std::string& pkg, bool sleeping) {
   if (dir.empty() || pkg.empty()) return;
   const std::string path = dir + "/run/app_fg";
@@ -310,26 +370,71 @@ static void write_app_fg(const std::string& dir, const std::string& pkg, bool sl
     if (!f) return;
     f << static_cast<long>(::time(nullptr)) << ' ' << pkg << ' ' << (sleeping ? 1 : 0) << '\n';
   }
-  ::rename(tmp.c_str(), path.c_str());
+  if (::rename(tmp.c_str(), path.c_str()) == 0) g_app_fg_own_write_ts = static_cast<long>(::time(nullptr));
 }
 
-// 读 App（freqcap）回写的 run/app_fg：格式 "epoch pkg sleeping"，只认 4 秒内的记录。
-// Detect.kt 的设计是「一次 su 调用内完成 dump→解析→回写，模块下一轮直接复用」，
-// 但 C++ 侧此前只写不读，双方各 dump 一次 —— 这条链路等于没有生效。
-static bool read_app_fg(const std::string& dir, std::string* pkg) {
-  if (dir.empty() || pkg == nullptr) return false;
-  std::ifstream f(dir + "/run/app_fg");
+// 外部上报（App / 伴生守护）的统一格式：
+//   epoch pkg sleeping [src] [screen=on|off] [charging=0|1] [battery=85] [saver=0]
+// 前四个字段与旧版 App 兼容；后面是可选 key=value，可用来免掉 dumpsys power。
+struct AppStateFile {
+  bool valid = false;
+  std::string pkg;
+  int sleeping = 0;
+  int screen_off = -1;   // -1 未知；1 熄屏；0 亮屏
+  int charging = -1;
+};
+
+// 解析一个上报文件；require_external=true 时用 mtime 排除本进程自己写的那份。
+static bool parse_app_state_file(const std::string& path, bool require_external,
+                                 AppStateFile* out) {
+  std::ifstream f(path);
   if (!f) return false;
   long ts = 0;
-  std::string p;
+  std::string pkg;
   int sleeping = 0;
-  if (!(f >> ts >> p)) return false;
+  if (!(f >> ts >> pkg)) return false;
   f >> sleeping;
-  if (p.empty() || p == "-" || sleeping != 0) return false;
+  std::string src;
+  f >> src;
+  int screen = -1, charging = -1;
+  std::string tok;
+  while (f >> tok) {
+    const size_t eq = tok.find('=');
+    if (eq == std::string::npos) continue;
+    const std::string k = tok.substr(0, eq);
+    const std::string v = tok.substr(eq + 1);
+    if (k == "screen") screen = (v == "off" || v == "0") ? 1 : 0;
+    else if (k == "charging") charging = (v == "1" || v == "true") ? 1 : 0;
+  }
+  if (pkg.empty() || pkg == "-") return false;
   const long now = static_cast<long>(::time(nullptr));
-  if (now < ts || now - ts > 4) return false;   // 过期数据比没有更危险
-  *pkg = p;
+  if (now < ts || now - ts > 5) return false;   // 过期数据比没有更危险
+  if (require_external) {
+    // 旧通道 run/app_fg 本进程每轮也会写：只有 mtime 晚于自己最后一次写入
+    // 才承认是外部写的，否则读回来的就是自己上一轮的值（前台包会冻结）。
+    struct stat st {};
+    if (::stat(path.c_str(), &st) != 0) return false;
+    if (g_app_fg_own_write_ts > 0 &&
+        static_cast<long>(st.st_mtime) <= g_app_fg_own_write_ts) {
+      return false;
+    }
+  }
+  out->valid = true;
+  out->pkg = pkg;
+  out->sleeping = sleeping;
+  out->screen_off = screen;
+  out->charging = charging;
   return true;
+}
+
+// 优先 run/app_state（外部通道，本进程不写）；其次 run/app_fg（旧通道，mtime 去自环）
+static AppStateFile read_app_state(const std::string& dir) {
+  AppStateFile st;
+  if (dir.empty()) return st;
+  if (parse_app_state_file(dir + "/run/app_state", false, &st)) return st;
+  AppStateFile legacy;
+  if (parse_app_state_file(dir + "/run/app_fg", true, &legacy)) return legacy;
+  return st;
 }
 
 // ── 统一前台检测（Scene N1 的 daemon 层窗口监测，不依赖无障碍）──────────
@@ -352,19 +457,31 @@ static void configure_foreground_watcher(const powerd::ConfigLoader& cfg) {
   g_fg_watcher.set_landscape_pct(static_cast<int>(cfg.get_long("FG_LANDSCAPE_MIN_PCT", 50)));
 }
 
+// 上一次 dumpsys window 成功解析的时刻（steady ms）：给「可见游戏窗口」兜底复用同一份结果
+static long g_fg_dump_ok_ms = 0;
+// 连续失败次数：dumpsys 在某些 ROM 上会持续超时/报错，失败后指数退避，别每轮 fork
+static int g_fg_fail_streak = 0;
+
 // 返回前台包名；拿不到（dumpsys 失败/没有候选）时返回空，由调用方沿用上次结果
 static std::string detect_foreground_full() {
   if (!g_fg_watcher.refresh()) return "";
+  g_fg_dump_ok_ms = now_ms();
   return g_fg_watcher.result().package;
 }
 
 // ── CPU 温度（AUX_TEMP_C 用）─────────────────────────────────────────────
 // 取所有 CPU/GPU 相关热区里的最高值：单点温度在大小核之间差异很大，
 // 取最高才不会「大核已经烫了但读到小核凉」而漏降档。单位统一换算成 ℃。
-static int read_cpu_temp_c() {
+//
+// 热区名/数量在运行期基本不变，把「相关热区的 temp 路径」缓存起来，
+// 每轮只读 temp 本身，不再 opendir + 逐个读 type（几十个文件）。
+static std::vector<std::string> g_temp_zone_paths;
+static long g_temp_zone_scan_ms = 0;
+
+static void scan_temp_zones() {
+  g_temp_zone_paths.clear();
   DIR* d = opendir("/sys/class/thermal");
-  if (!d) return 0;
-  int max_c = 0;
+  if (!d) return;
   struct dirent* e;
   while ((e = readdir(d)) != nullptr) {
     const std::string name = e->d_name;
@@ -388,28 +505,46 @@ static int read_cpu_temp_c() {
                           type.find("soc") != std::string::npos ||
                           type.find("apcc") != std::string::npos;
     if (!relevant) continue;
-    const long raw = powerd::read_long_file(base + "/temp", 0);
+    g_temp_zone_paths.push_back(base + "/temp");
+  }
+  closedir(d);
+}
+
+static int read_cpu_temp_c() {
+  const long now = now_ms();
+  if (now - g_temp_zone_scan_ms > 60000) {   // 60s 重扫一次，兼容热区动态出现
+    g_temp_zone_scan_ms = now;
+    scan_temp_zones();
+  }
+  int max_c = 0;
+  for (const auto& path : g_temp_zone_paths) {
+    const long raw = powerd::read_long_file(path, 0);
     if (raw <= 0) continue;
     // 大部分平台是 0.001℃，个别是整数℃
     const int c = raw > 1000 ? static_cast<int>(raw / 1000) : static_cast<int>(raw);
     if (c > max_c) max_c = c;
   }
-  closedir(d);
   return max_c;
 }
 
 // ── 电池温度（智能监控展示用，不参与降档决策）─────────────────────────
 // 内核上报单位是 0.1℃（如 330 = 33.0℃），个别平台直接给整数℃。
 static int read_batt_temp_c() {
+  // 电池温度只用于状态展示，5 秒更新一次足够（变化是几十秒级）
+  static int cached = 0;
+  static long cached_ms = 0;
+  const long now = now_ms();
+  if (cached_ms > 0 && now - cached_ms < 5000) return cached;
+  cached_ms = now;
   for (const char* p : {"/sys/class/power_supply/battery/temp",
                         "/sys/class/power_supply/bms/temp",
                         "/sys/class/power_supply/battery/batt_temp"}) {
     const long raw = powerd::read_long_file(p, 0);
     if (raw == 0) continue;
     const int c = (raw > 100 && raw < 1000) ? static_cast<int>(raw / 10) : static_cast<int>(raw);
-    if (c > 0) return c;
+    if (c > 0) { cached = c; return c; }
   }
-  return 0;
+  return cached;
 }
 
 // ── 巡检：读 scaling_max_freq 的真实值 ────────────────────────────────────
@@ -436,6 +571,15 @@ static long p_current_max_live(const std::vector<powerd::CpuPolicy>& policies,
 //   2) 游戏进程还在（后台跑），但排除已 cached 的残留进程，避免退出后一直不解锁
 static std::string detect_visible_game_pkg(const std::set<std::string>& games) {
   if (games.empty()) return "";
+  // 复用本轮 dumpsys 的解析结果：detect_foreground_full() 刚跑过的话，
+  // 窗口列表就在 g_fg_watcher 里，没必要再 fork 一次（一趟几百 ms）。
+  if (g_fg_dump_ok_ms > 0 && now_ms() - g_fg_dump_ok_ms < 1500) {
+    for (const auto& w : g_fg_watcher.windows()) {
+      if (!w.visible || w.pkg.empty()) continue;
+      if (games.count(w.pkg) != 0) return w.pkg;
+    }
+    return "";
+  }
   FILE* p = powerd::shell_popen("/system/bin/timeout 4 /system/bin/dumpsys window windows 2>/dev/null");
   if (!p) return "";
   std::string cur, hit;
@@ -857,6 +1001,13 @@ int main(int argc, char** argv) {
   {
     const std::string run_dir = mod_dir + "/run";
     ::mkdir(run_dir.c_str(), 0755);
+    // run/cmd 与 run/app_state 预建空文件：inotify 的文件级 watch 只有文件存在才挂得上，
+    // 否则「第一次写命令/第一次上报」要等到下一轮 rearm 才发现（多等一个采样周期）。
+    for (const char* n : {"cmd", "app_state"}) {
+      const std::string p = run_dir + "/" + n;
+      const int fd = ::open(p.c_str(), O_WRONLY | O_CREAT, 0644);
+      if (fd >= 0) ::close(fd);
+    }
   }
 
   // 日志文件：用于体积控制（超过 1MB 自动裁剪到最近 256KB）
@@ -868,6 +1019,48 @@ int main(int argc, char** argv) {
       Logger::instance().trim_if_needed();
     }
   }
+
+  // ---- 事件唤醒层（inotify）：配置 / 游戏名单 / App 上报 / 命令文件 ----
+  // 参考 AZenith：主循环用 poll 等到「下一采样点」或「有意义的文件变化」，
+  // 而不是固定分片睡眠 + 全量轮询。
+  powerd::Wakeup wakeup;
+  {
+    if (!config_path.empty()) wakeup.watch_file(config_path, powerd::Wakeup::kConfig);
+    std::string gf = cfg.get_str("GAMES_FILE", "games.txt");
+    if (!gf.empty() && gf.front() != '/') gf = mod_dir + "/" + gf;
+    wakeup.watch_file(gf, powerd::Wakeup::kGames);
+    wakeup.watch_file(mod_dir + "/games.json", powerd::Wakeup::kGames);
+    wakeup.watch_file(mod_dir + "/run/app_state", powerd::Wakeup::kAppFg);
+    wakeup.watch_file(mod_dir + "/run/cmd", powerd::Wakeup::kCmd);
+    if (wakeup.ok()) {
+      Logger::instance().info("事件唤醒已启用（inotify）：配置 " +
+                              (config_path.empty() ? std::string("(无)") : config_path) +
+                              " · 游戏名单 " + gf + " · run/app_state · run/cmd");
+    } else {
+      Logger::instance().warn("inotify 不可用，回落到周期轮询");
+    }
+  }
+
+  // ---- games.json：逐游戏覆盖（可选，参考 AZenith gamelist）----
+  //   exit_grace_sec / keep_bg / takeover 三个键，见 include/games_json.hpp
+  std::map<std::string, powerd::GameOverride> game_overrides;
+  auto load_game_overrides = [&]() {
+    game_overrides.clear();
+    const std::string gj = mod_dir + "/games.json";
+    std::ifstream f(gj);
+    if (!f) return;
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    std::string err;
+    game_overrides = powerd::parse_games_json(text, &err);
+    if (!err.empty()) {
+      Logger::instance().warn("games.json 解析：" + err + "（已生效 " +
+                              std::to_string(game_overrides.size()) + " 条）");
+    } else if (!game_overrides.empty()) {
+      Logger::instance().info("games.json 逐游戏覆盖：" +
+                              std::to_string(game_overrides.size()) + " 条");
+    }
+  };
+  load_game_overrides();
 
   // ---- 游戏状态机参数 ----
   configure_foreground_watcher(cfg);
@@ -892,7 +1085,9 @@ int main(int argc, char** argv) {
     }
   }
   GameTakeover takeover = parse_game_takeover(cfg.get_str("GAME_TAKEOVER", "auto"));
+  GameTakeover default_takeover = takeover;   // games.json 覆盖失效后回落
   long exit_grace_ms = cfg.get_long("GAME_EXIT_GRACE_SEC", 3) * 1000;
+  long default_exit_grace_ms = exit_grace_ms;   // games.json 覆盖失效后回落
   long no_frame_timeout_ms = cfg.get_long("FAS_NO_FRAME_TIMEOUT_SEC", 10) * 1000;
   if (exit_grace_ms < 0) exit_grace_ms = 0;
   if (no_frame_timeout_ms < 0) no_frame_timeout_ms = 0;
@@ -905,6 +1100,7 @@ int main(int argc, char** argv) {
   //  GAME_BG_IGNORE   : 后台判定要忽略的包（逗号分隔，默认排除厂商游戏中心）
   const bool game_keep_visible = cfg.get_bool("GAME_KEEP_VISIBLE", true);
   const bool game_keep_bg = cfg.get_bool("GAME_KEEP_BG", true);
+  bool game_keep_bg_cur = game_keep_bg;   // 可被 games.json 临时覆盖
   const int game_bg_oom_max = static_cast<int>(cfg.get_long("GAME_BG_OOM_MAX", 900));
   std::set<std::string> game_bg_ignore;
   {
@@ -1134,6 +1330,13 @@ int main(int argc, char** argv) {
   aux.configure(ap);
   // SoC 基线的 soft_limit 是"红线"：和百分比封顶取更小者；游戏态不受它约束
   // ---- 甜点档自适应（可选）：学中间/性能簇的上限百分比 ----
+  // 温度趋势预测：把「当前温度 + 斜率×horizon」喂给 AUX/FAS 的温控门限，
+  // 提前 1~2 个档位降频，避免撞到阈值时已经积热（AZenith thermalcore 的简化版）。
+  ThermalTrend thermal_trend;
+  thermal_trend.configure(static_cast<int>(cfg.get_long("THERMAL_PREDICT_SEC", 15)),
+                          cfg.get_double("THERMAL_PREDICT_MAX_C", 8.0),
+                          cfg.get_double("THERMAL_LOAD_BIAS_C", 2.0),
+                          cfg.get_double("THERMAL_CHARGE_BIAS_C", 1.0));
   BandCalibrator band_cal;
   const bool band_cal_on = cfg.get_bool("PROFILE_SELF_CALIBRATE", false);
   const std::string band_cal_file = mod_dir + "/run/band_learned.conf";
@@ -1628,11 +1831,13 @@ int main(int argc, char** argv) {
       }
       int werr = 0;
       if (!write_sysfs_node(node, want_gov, &werr)) {
-        Logger::instance().warn("调速器写入失败 " + node + "（" + std::to_string(werr) + " " +
+        Logger::instance().log_throttled(LogLevel::kWarn, "gov_write:" + node, 60000,
+                                         "调速器写入失败 " + node + "（" + std::to_string(werr) + " " +
                                 std::strerror(werr) + "）");
         if (werr == EACCES || werr == EPERM || werr == EROFS) {
-          Logger::instance().warn("该机型 scaling_governor 受 SELinux/驱动只读保护，"
-                                  "把日用调速器设为「不干预」即可");
+          Logger::instance().log_throttled(LogLevel::kWarn, "gov_ro:" + node, 300000,
+                                           "该机型 scaling_governor 受 SELinux/驱动只读保护，"
+                                           "把日用调速器设为「不干预」即可");
         }
         gov_original.pop_back();   // 没写成功就不要登记为"已切换"，退出时也不必回写
         continue;
@@ -1836,6 +2041,19 @@ int main(int argc, char** argv) {
     st.batt_temp = round_batt_temp > 0 ? std::to_string(round_batt_temp) : std::string();
     st.min_lock = min_locked_policy;
     st.takeover = (freq_takeover.enabled() && gs == GameState::kNormal) ? "1" : "0";
+    // 去抖：内容没变时不要每轮重写两个文件（rename 会产生 inotify 事件和 IO），
+    // 但最多 10 秒必写一次，App 才能用 mtime 判断守护是否活着。
+    static std::string last_sig;
+    static long last_pub_ms = 0;
+    const std::string sig = st.state + "|" + st.game_pkg + "|" + st.scene + "|" + st.screen +
+                            "|" + st.fg + "|" + st.util + "|" + st.fps + "|" + st.cpu_temp +
+                            "|" + st.batt_temp + "|" + st.band_pct + "|" + st.takeover +
+                            "|" + st.min_lock + "|" + st.limit_mode + "|" + st.aux_mode +
+                            "|" + st.gpu_result;
+    const long nowp = now_ms();
+    if (sig == last_sig && last_pub_ms > 0 && nowp - last_pub_ms < 10000) return;
+    last_sig = sig;
+    last_pub_ms = nowp;
     daemon.publish(st);
   };
   publish_state(GameState::kNormal, "", now_ms());
@@ -1915,6 +2133,11 @@ int main(int argc, char** argv) {
           "SCENE_TOP_SHAVE_PROTECT_PRIME", cfg.get_bool("TOP_SHAVE_PROTECT_PRIME", scene_params.top_shave_protect_prime));
       apply_scene_p1(scene_params);
       configure_foreground_watcher(cfg);
+      load_game_overrides();
+      thermal_trend.configure(static_cast<int>(cfg.get_long("THERMAL_PREDICT_SEC", 15)),
+                              cfg.get_double("THERMAL_PREDICT_MAX_C", 8.0),
+                              cfg.get_double("THERMAL_LOAD_BIAS_C", 2.0),
+                              cfg.get_double("THERMAL_CHARGE_BIAS_C", 1.0));
       scene.configure(scene_params);
       scene.set_packages(load_scene_packages());   // 名单随 SIGHUP 一起生效
       scene.init_policies(policies);
@@ -1947,12 +2170,14 @@ int main(int argc, char** argv) {
 
       // 状态机 / FAS 后端也跟随 SIGHUP：这些键原先只在构造时读，
       // WebUI 保存后只发 HUP，用户看到“已保存”但模式/宽限/后端没变。
-      gsm.set_takeover(parse_game_takeover(cfg.get_str("GAME_TAKEOVER", "auto")));
+      default_takeover = parse_game_takeover(cfg.get_str("GAME_TAKEOVER", "auto"));
+      gsm.set_takeover(default_takeover);
       {
         long eg = cfg.get_long("GAME_EXIT_GRACE_SEC", 3) * 1000;
         long nf = cfg.get_long("FAS_NO_FRAME_TIMEOUT_SEC", 10) * 1000;
         if (eg < 0) eg = 0;
         if (nf < 0) nf = 0;
+        default_exit_grace_ms = eg;
         gsm.set_exit_grace_ms(eg);
         gsm.set_no_frame_timeout_ms(nf);
       }
@@ -1972,10 +2197,32 @@ int main(int argc, char** argv) {
 
     long t0 = now_ms();
     round_util = 0.0;   // 非 FAS 态没有 util 观测，不要发布上一轮的陈旧值
+    // 外部上报（App / 伴生守护）优先：能拿到 screen/charging 就不 fork dumpsys，
+    // 这也是 AZenith「单写入方 + 伴生守护」思路在我们这套单进程架构里的落点。
+    const AppStateFile app_state = read_app_state(mod_dir);
+    const bool charging =
+        app_state.charging >= 0 ? (app_state.charging == 1) : is_charging_now();
     // 熄屏/充电要放在前台探测之前：原来的顺序是「先探测（用上一轮的 g_screen_off），
     // 再更新熄屏状态」，亮屏后第一轮永远在用旧值（熄屏）跳过探测。
-    const bool charging = is_charging_now();
-    g_screen_off = screen_is_off_now(t0);
+    g_screen_off =
+        app_state.screen_off >= 0 ? (app_state.screen_off == 1) : screen_is_off_now(t0);
+    // 熄屏宽限（对齐 AZenith 的 grace_period）：游戏态熄屏后先保留
+    // SCREEN_OFF_GRACE_SEC 秒性能上限，避免锁屏/短按电源/接近传感器一抖，
+    // 频率 3 秒内掉回日用档、亮屏再冲高 —— 一掉一冲就是一次可感知的卡顿。
+    const long screen_off_grace_ms =
+        std::max(0L, cfg.get_long("SCREEN_OFF_GRACE_SEC", 10) * 1000);
+    const long game_bg_grace_ms =
+        std::max(0L, cfg.get_long("GAME_BG_GRACE_SEC", 0) * 1000);
+    static long screen_off_since = 0;
+    if (g_screen_off) {
+      if (screen_off_since == 0) screen_off_since = t0;
+    } else {
+      screen_off_since = 0;
+    }
+    const bool screen_grace = g_screen_off && screen_off_grace_ms > 0 &&
+                              screen_off_since > 0 &&
+                              (t0 - screen_off_since) < screen_off_grace_ms &&
+                              gsm.state() != GameState::kNormal;
     // Phase-2 integration point: foreground package may be supplied by the
     // launcher/test harness through POWERD_FOREGROUND_PACKAGE.
     const char* fg_env = std::getenv("POWERD_FOREGROUND_PACKAGE");
@@ -1991,12 +2238,35 @@ int main(int argc, char** argv) {
       static long last_probe_ts = 0;
       // dumpsys window 一次几百 ms ~ 2s：每轮都跑会把主循环拖成忙循环，
       // 还把 system_server 压住。前台包名 1 秒粒度足够（场景驻留本来就是秒级）。
+      // 游戏态放宽探测间隔：dumpsys window 一次几百 ms，正打在游戏的
+      // system_server 事务上；离开游戏晚 1 秒发现，有 GAME_EXIT_GRACE_SEC 兜着。
+      const long fg_probe_ms = std::max(200L, cfg.get_long("FG_PROBE_MS", 1000));
+      const long fg_probe_game_ms =
+          std::max(fg_probe_ms, cfg.get_long("FG_PROBE_GAME_MS", 2000));
+      long probe_interval =
+          gsm.state() != GameState::kNormal ? fg_probe_game_ms : fg_probe_ms;
+      // dumpsys 连续失败（ROM 限制/超时）：指数退避到 8s，别每轮 fork 一次
+      if (g_fg_fail_streak > 0) {
+        const int shift = std::min(g_fg_fail_streak, 3);
+        probe_interval *= (1 << shift);
+        if (probe_interval > 8000) probe_interval = 8000;
+      }
       std::string fg;
-      if (t0 - last_probe_ts >= 1000) {
+      if (g_probe_now.exchange(false) || t0 - last_probe_ts >= probe_interval) {
         last_probe_ts = t0;
-        // App 在前台时自己 dump 并回写 run/app_fg：4 秒内直接复用，
-        // 双方不再同时 fork dumpsys window。
-        if (!read_app_fg(mod_dir, &fg)) fg = detect_foreground_full();
+        if (app_state.valid && app_state.sleeping == 0 && !app_state.pkg.empty()) {
+          // 外部上报新鲜：直接用，完全跳过 dumpsys
+          fg = app_state.pkg;
+          g_fg_fail_streak = 0;
+        } else {
+          const long ok_before = g_fg_dump_ok_ms;
+          fg = detect_foreground_full();
+          if (g_fg_dump_ok_ms == ok_before) {
+            if (g_fg_fail_streak < 3) ++g_fg_fail_streak;
+          } else {
+            g_fg_fail_streak = 0;
+          }
+        }
       }
       if (!fg.empty()) {
         last_fg = fg;
@@ -2031,7 +2301,20 @@ int main(int argc, char** argv) {
     // 只把兜底结果喂给状态机；scene 仍看真实前台，避免场景判定被游戏包名污染。
     bool game_seen = gsm.is_game_package(foreground);
     std::string game_foreground = foreground;
-    if (!game_seen && game_keep_bg && !g_screen_off) {
+    // 熄屏宽限内沿用上一帧的游戏包名：熄屏时不做 dumpsys，foreground 必然为空，
+    // 不补这一句状态机会在 GAME_EXIT_GRACE_SEC 后判定退出游戏、把上限收回日用档。
+    if (!game_seen && screen_grace && !gsm.package().empty()) {
+      game_foreground = gsm.package();
+      game_seen = true;
+    }
+    // 后台续命的时限：最后一次「焦点真的在游戏上」之后最多续 GAME_BG_GRACE_SEC 秒。
+    // 0 = 不限（保持旧行为）；设 30 就是 AZenith dropforeground 的语义，
+    // 防止游戏挂后台（还有前台服务/没被 cached）时把整机永久锁在游戏档。
+    static long last_game_fg_ms = 0;
+    if (gsm.is_game_package(foreground)) last_game_fg_ms = t0;
+    const bool bg_grace_ok = game_bg_grace_ms <= 0 || last_game_fg_ms == 0 ||
+                             (t0 - last_game_fg_ms) <= game_bg_grace_ms;
+    if (!game_seen && game_keep_bg_cur && !g_screen_off && bg_grace_ok) {
       // 游戏在前台/小窗/后台都算：只要进程还活着且没被系统 cached
       const std::string bg = detect_bg_game_pkg(gsm.games(), game_bg_ignore, game_bg_oom_max);
       if (!bg.empty()) {
@@ -2081,6 +2364,11 @@ int main(int argc, char** argv) {
     // games.txt 热加载：改名单不用重启守护（与 v1.2.5 行为一致）
     static long games_mtime = 0;
     static long games_check_ts = 0;
+    if (g_games_reload.exchange(false)) {
+      // inotify 已确认文件变了：绕过 5 秒节流，立刻重读
+      games_mtime = 0;
+      games_check_ts = 0;
+    }
     if (t0 - games_check_ts > 5000) {
       games_check_ts = t0;
       struct stat gst {};
@@ -2089,6 +2377,7 @@ int main(int argc, char** argv) {
         games_mtime = static_cast<long>(gst.st_mtime);
         const auto list = read_games_file(gp);
         gsm.set_games(list);
+        load_game_overrides();   // games.json 与 games.txt 一起热更新
         Logger::instance().info("游戏名单已重新加载：" + std::to_string(list.size()) + " 项");
       }
     }
@@ -2143,7 +2432,9 @@ int main(int argc, char** argv) {
       int st_child = 0;
       if (waitpid(ds_pid, &st_child, WNOHANG) == ds_pid) ds_pid = 0;   // 自己退出了
     }
-    scene.set_screen_off(g_screen_off);   // SCENE_STATIC_PCT（息屏上限）生效的前提
+    // 熄屏宽限内不启用 SCENE_STATIC_PCT：宽限的意义就是「熄屏这几秒仍按性能档跑」，
+    // 再叠一层息屏上限等于没宽限。
+    scene.set_screen_off(g_screen_off && !screen_grace);
     const bool ds_should = ds_enabled && g_screen_off && !charging && !game_active;
     if (!ds_should) {
       ds_off_since = 0;
@@ -2204,6 +2495,25 @@ int main(int argc, char** argv) {
         (fengchi_now || state == GameState::kGameSystem ||
          (state == GameState::kGameFas && !module_fas_owns));
     if (game_active && !prev_game) {
+      // 逐游戏覆盖：只在入场时应用，退出时回落到全局默认。
+      const auto oit = game_overrides.find(gsm.package());
+      if (oit != game_overrides.end()) {
+        const powerd::GameOverride& ov = oit->second;
+        std::string applied;
+        if (ov.exit_grace_sec >= 0) {
+          gsm.set_exit_grace_ms(ov.exit_grace_sec * 1000);
+          applied += " grace=" + std::to_string(ov.exit_grace_sec) + "s";
+        }
+        if (ov.keep_bg >= 0) {
+          game_keep_bg_cur = ov.keep_bg != 0;
+          applied += std::string(" keep_bg=") + (game_keep_bg_cur ? "1" : "0");
+        }
+        if (!ov.takeover.empty()) {
+          gsm.set_takeover(parse_game_takeover(ov.takeover));
+          applied += " takeover=" + ov.takeover;
+        }
+        Logger::instance().info("games.json 覆盖 " + gsm.package() + ":" + applied);
+      }
       int unlocked = 0;
       for (auto& p : policies) {
         if (p.hardware_max > 0 &&
@@ -2274,6 +2584,10 @@ int main(int argc, char** argv) {
 
       // handover 已在循环开头按本轮 state 算好（见 game_handed_over 声明处）。
     } else if (!game_active && prev_game) {
+      // 逐游戏覆盖回落：退出时恢复全局默认，避免上一个游戏的设置泄漏到下一个
+      gsm.set_exit_grace_ms(default_exit_grace_ms);
+      gsm.set_takeover(default_takeover);
+      game_keep_bg_cur = game_keep_bg;
       if (!dry_run && !game_perms.empty()) {
         restore_perm_journal(perm_journal);
         game_perms.clear();
@@ -2311,7 +2625,8 @@ int main(int argc, char** argv) {
     fas_ctrl.set_suspended(!fas_active);
     if (!sampler.sample(proc_stat_path)) {
       // Android SELinux/容器策略可能拒绝 /proc/stat；不要把失败采样当作 0% 负载。
-      Logger::instance().warn("采样失败，跳过本轮（检查 POWERD_PROC_STAT 权限/SELinux）");
+      Logger::instance().log_throttled(LogLevel::kWarn, "sampler_fail", 60000,
+                                      "采样失败，跳过本轮（检查 POWERD_PROC_STAT 权限/SELinux）");
     }
 
     // 中间/性能簇 = 非 prime 的最高频簇（2 簇机型就是 M 簇）
@@ -2336,6 +2651,11 @@ int main(int argc, char** argv) {
     const int cpu_temp_c = need_temp ? read_cpu_temp_c() : 0;
     round_cpu_temp = cpu_temp_c;
     round_batt_temp = read_batt_temp_c();
+    // 预测温度只在「要用来做温控判断」时有意义；读不到温度时 update() 会自己复位。
+    const int cpu_temp_eff =
+        ap.temp_c > 0 || fas_ctrl.temp_threshold_c() > 0
+            ? thermal_trend.update(cpu_temp_c, sampler.total_load(), charging, t0)
+            : 0;
 
     // 自适应甜点：喂一条观察并到点结算（只在开关打开时）
     if (band_cal_on && !mid_policy.empty()) {
@@ -2354,7 +2674,7 @@ int main(int argc, char** argv) {
       if (band_cal.tick(t0) && !dry_run) band_cal.save_to(band_cal_file);
     }
 
-    aux.tick(sampler, t0, ap.temp_c > 0 ? cpu_temp_c : 0);
+    aux.tick(sampler, t0, ap.temp_c > 0 ? cpu_temp_eff : 0);
     const bool fps_valid = fas_fps.refresh();
     const double fps = fps_valid ? fas_fps.fps() : 0.0;
     round_fps = fps;
@@ -2362,7 +2682,7 @@ int main(int argc, char** argv) {
     if (fas_active) {
       // 温度：FAS 闭环的温控项需要真实温度（旧实现只把温度喂给 AUX，
       // FAS 的 thermal offset 永远是 0，等于温控整条失效）
-      const double fas_temp = fas_ctrl.temp_threshold_c() > 0 ? cpu_temp_c : 0;
+      const double fas_temp = fas_ctrl.temp_threshold_c() > 0 ? cpu_temp_eff : 0;
 
       // 目标进程 pid：切前台或每 5 s 重解析（游戏重启会换 pid）
       static long util_pid_ts = 0;
@@ -2745,11 +3065,34 @@ int main(int argc, char** argv) {
       const long fas_period = fas_ctrl.sample_ms();
       if (fas_period > 0 && fas_period < period_ms) period_ms = fas_period;
     }
+    // 熄屏且不在游戏：采样放慢到 IDLE_SAMPLE_MS（AZenith 空闲 poll 上限 5 s 的等价物）。
+    // 熄屏时 AUX/场景本来就按息屏上限跑，2 s 一轮只是在白耗电。
+    if (g_screen_off && !game_active) {
+      const long idle_ms = cfg.get_long("IDLE_SAMPLE_MS", 5000);
+      if (idle_ms > period_ms) period_ms = idle_ms;
+    }
+    const long round_cost = now_ms() - t0;
+    if (round_cost > std::max(1500L, period_ms)) {
+      Logger::instance().log_throttled(
+          LogLevel::kWarn, "slow_round", 30000,
+          "单轮耗时 " + std::to_string(round_cost) + "ms，超过采样周期 " +
+              std::to_string(period_ms) + "ms（dumpsys/采样被阻塞？）");
+    }
     long sleep_ms = period_ms - (now_ms() - t0);
     // 本轮探测超时（dumpsys 卡住）时不能变成 0 延迟忙循环：留一个最小让出点
     if (sleep_ms < 20) sleep_ms = 20;
-    for (long slept = 0; slept < sleep_ms && !g_stop.load(); slept += 50) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    // 一次 poll 等到下一采样点，或被「配置 / 游戏名单 / App 上报 / 命令文件」唤醒。
+    // 旧实现是 50ms 一片的 sleep_for 循环：2 秒周期要醒 40 次，纯白耗电，
+    // 而且配置改了最多要等一个周期才生效。
+    {
+      const int wev = wakeup.wait(static_cast<int>(sleep_ms));
+      if (wev != powerd::Wakeup::kNone) {
+        Logger::instance().debug("事件唤醒 bits=" + std::to_string(wev));
+        if (wev & powerd::Wakeup::kConfig) g_reload.store(true);
+        if (wev & powerd::Wakeup::kGames) g_games_reload.store(true);
+        if (wev & powerd::Wakeup::kAppFg) g_probe_now.store(true);
+        if (wev & powerd::Wakeup::kCmd) handle_cmd_file(mod_dir);
+      }
     }
   }
 
@@ -2804,7 +3147,8 @@ int main(int argc, char** argv) {
       if (write_sysfs_node(node, g.second, nullptr)) {
         Logger::instance().info("调速器已恢复 " + g.first + " -> " + g.second);
       } else {
-        Logger::instance().warn("调速器恢复失败 " + node);
+        Logger::instance().log_throttled(LogLevel::kWarn, "gov_restore:" + node, 60000,
+                                         "调速器恢复失败 " + node);
       }
     }
   } else {

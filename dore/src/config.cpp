@@ -138,6 +138,25 @@ void ConfigLoader::load_defaults() {
   kv_["POWERD_FENGCHI_GOVERNORS"] = "fengchi,fas_rsv,fengchi_v2";
   kv_["GAME_TAKEOVER"] = "auto";
   kv_["GAME_EXIT_GRACE_SEC"] = "3";
+  // 熄屏宽限：游戏态熄屏后仍保留性能档的秒数（AZenith grace_period 的等价物），
+  // 防止锁屏/短按电源一抖就掉回日用档、亮屏再冲高（一次掉帧）。
+  kv_["SCREEN_OFF_GRACE_SEC"] = "10";
+  // 后台续命时限：焦点离开游戏后，最多再算多少秒游戏态（0 = 不限，旧行为）。
+  // 开了 GAME_KEEP_BG 时建议设 30（对齐 AZenith dropforeground），
+  // 防止游戏挂后台、进程没被 cached，把整机永久锁在游戏档。
+  kv_["GAME_BG_GRACE_SEC"] = "0";
+  // 预测式温控：把「实测温度 + 斜率 × N 秒」喂给 AUX/FAS 的温控门限，
+  // 提前降档而不是撞到阈值才降（0 = 关闭，退化为旧行为）。
+  kv_["THERMAL_PREDICT_SEC"] = "15";
+  kv_["THERMAL_PREDICT_MAX_C"] = "8.0";
+  // 负载/充电偏置（℃）：100% 负载额外抬 THERMAL_LOAD_BIAS_C，充电额外抬 CHARGE_BIAS_C
+  kv_["THERMAL_LOAD_BIAS_C"] = "2.0";
+  kv_["THERMAL_CHARGE_BIAS_C"] = "1.0";
+  // 前台探测间隔（ms）：游戏态放宽可以减少对 system_server 的打扰
+  kv_["FG_PROBE_MS"] = "1000";
+  kv_["FG_PROBE_GAME_MS"] = "2000";
+  // 熄屏且非游戏时的采样周期（ms）：放慢采样省电，亮屏/进游戏立刻恢复
+  kv_["IDLE_SAMPLE_MS"] = "5000";
   // 游戏态兜底判定：小窗/分屏/画中画下焦点被抢走，但游戏窗口仍可见或进程还在后台跑，
   // 这两种情况继续算游戏态，避免开个小窗就恢复限频。
   kv_["GAME_KEEP_VISIBLE"] = "1";

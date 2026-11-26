@@ -159,14 +159,16 @@ bool parse_proc_stat(const std::string& text, ProcStatSnapshot* out) {
 bool CpuUtilSampler::sample(const std::string& path) {
   std::ifstream in(path);
   if (!in) {
-    Logger::instance().warn("读取 " + path + " 失败");
+    Logger::instance().log_throttled(LogLevel::kWarn, "sampler_read:" + path, 60000,
+                                    "读取 " + path + " 失败");
     return false;
   }
   std::ostringstream ss;
   ss << in.rdbuf();
   ProcStatSnapshot snap;
   if (!parse_proc_stat(ss.str(), &snap)) {
-    Logger::instance().warn(path + " 解析失败");
+    Logger::instance().log_throttled(LogLevel::kWarn, "sampler_parse:" + path, 60000,
+                                    path + " 解析失败");
     return false;
   }
   if (has_baseline_) {
@@ -200,6 +202,17 @@ int CpuUtilSampler::policy_load(const CpuPolicy& policy) const {
     total += dt;
   }
   return total ? std::min(100, static_cast<int>(busy * 100 / total)) : -1;
+}
+
+int CpuUtilSampler::total_load() const {
+  if (!primed_) return -1;
+  auto a = prev_.cpus.find("cpu");
+  auto b = last_.cpus.find("cpu");
+  if (a == prev_.cpus.end() || b == prev_.cpus.end()) return -1;
+  const uint64_t db = b->second.busy >= a->second.busy ? b->second.busy - a->second.busy : 0;
+  const uint64_t dt = b->second.total >= a->second.total ? b->second.total - a->second.total : 0;
+  if (dt == 0) return -1;
+  return std::min(100, static_cast<int>(db * 100 / dt));
 }
 
 // ---------------------------------------------------------------- PerfCpuSampler
