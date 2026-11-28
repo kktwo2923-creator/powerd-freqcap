@@ -1,0 +1,7 @@
+id=powerd_freqcap
+name=自适配动态限频
+versionCode=1372
+version=v1.3.6fix2
+author=Ktwo
+description=自适配多SoC频率管理 v1.3.6fix2（1372）：在 1371 基础上修复 GPU 节点不可读时每轮重写、FG_FREEFORM_GUARD 默认值与随包配置不一致、--help 版本串；保留小窗游戏态、GPU Hz 对比/重试、games.json 并集、与 Kin 互斥。内置 APP 1.0.10（113）。
+updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap

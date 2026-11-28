@@ -231,7 +231,7 @@ void ConfigLoader::load_defaults() {
   // ---- P2：前台/窗口栈侦测（daemon 自己读，不依赖无障碍）----
   kv_["FG_IGNORE_PKGS"] = "com.oplus.games";
   kv_["FG_IME_PKGS"] = "";
-  kv_["FG_FREEFORM_GUARD"] = "1";
+  kv_["FG_FREEFORM_GUARD"] = "0";   // 与随包 powerd.conf 一致；1=小窗时暂停 FAS
   kv_["FG_MIN_AREA_PCT"] = "35";
   kv_["FG_LANDSCAPE_MIN_PCT"] = "50";
   // ---- P5：AUX 动态调频（min/max 联动 + 速率限制）----

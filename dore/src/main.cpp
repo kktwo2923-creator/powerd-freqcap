@@ -51,6 +51,7 @@
 #include "mod_path.hpp"
 #include "thermal_trend.hpp"
 #include "wakeup.hpp"
+#include "version.hpp"
 
 namespace {
 
@@ -148,7 +149,7 @@ bool daemonize(const std::string& module_dir, const std::string& log_path) {
 
 void print_usage() {
   std::cout <<
-      "powerd - 自适配动态限频核心 (v1.2.6 C++)\n"
+      "powerd - 自适配动态限频核心 " POWERD_VERSION " (" + std::to_string(POWERD_VERSION_CODE) + ")\n"
       "用法: powerd [--daemon|--stop|--restart|--status|--probe] [--config PATH] [--dry-run] [--set KEY=VALUE]... [--once]\n"
       "  start|--daemon   服务模式（前台运行，单实例并发布状态）\n"
       "  stop|--stop      停止已运行的服务\n"
@@ -2916,9 +2917,20 @@ int main(int argc, char** argv) {
       const bool cfg_changed = gpu_last_cfg != 0 && gpu_target != 0 && gpu_target != gpu_last_cfg;
       if (gpu_target > 0 && !(gpu_ceil_only && game_active)) {
         const long cur_gpu = read_gpu_max_hz(gpu);
-        const bool need = cfg_changed || (gpu_ceil_only ? (cur_gpu == 0 || cur_gpu > gpu_target)
-                                                        : (cur_gpu != gpu_target));
-        if (need) gpu_exec.apply(gpu_target, cur_gpu);
+        // cur_gpu==0 表示节点读不回来：旧写法每轮都会 apply（2s 一次写放大）。
+        // 保留恢复能力，但限制到 60s 一次。
+        static long gpu_unknown_retry_ms = 0;
+        const bool unknown_retry =
+            cur_gpu == 0 &&
+            (gpu_unknown_retry_ms == 0 || t0 - gpu_unknown_retry_ms >= 60000);
+        const bool need =
+            cfg_changed ||
+            (cur_gpu > 0 ? (gpu_ceil_only ? (cur_gpu > gpu_target) : (cur_gpu != gpu_target))
+                         : unknown_retry);
+        if (need) {
+          gpu_exec.apply(gpu_target, cur_gpu);
+          if (cur_gpu == 0) gpu_unknown_retry_ms = t0;
+        }
         if (cfg_changed) {
           Logger::instance().info("GPU 上限按新配置写入 " + std::to_string(gpu_target / 1000000) +
                                   "MHz（原 " + std::to_string(gpu_last_cfg / 1000000) + "MHz）");
