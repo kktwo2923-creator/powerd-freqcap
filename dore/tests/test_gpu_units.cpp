@@ -3,6 +3,7 @@
 #include <fstream>
 #include <string>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <cstdlib>
 
 #include "gpu_control.hpp"
@@ -78,6 +79,43 @@ int main() {
     GpuCapExecutor exec(true, d);
     check(exec.apply(d.hardware_max, 0), "cur==0 必须 apply");
     check(exec.write_count() >= 1, "cur==0 apply 应计数写入");
+    ::unlink(d.max_path.c_str());
+  }
+
+  {
+    GpuDevice d;
+    d.valid = true;
+    d.max_path = tmp_path("-pwr-max");
+    d.max_is_mhz = false;
+    d.max_pwrlevel_path = tmp_path("-pwr-level");
+    d.freqs = {1000000000L, 750000000L, 500000000L, 250000000L};
+    d.hardware_max = 1000000000L;
+    { std::ofstream f(d.max_path); f << "500000000\n"; }
+    { std::ofstream f(d.max_pwrlevel_path); f << "0\n"; }
+    GpuCapExecutor exec(false, d);
+    check(exec.apply(500000000L, 500000000L), "频率相同时仍应纠正 pwrlevel");
+    std::ifstream pf(d.max_pwrlevel_path);
+    long level = -1;
+    pf >> level;
+    check(level == 2, "pwrlevel 应写到目标频点索引 2");
+    ::unlink(d.max_path.c_str());
+    ::unlink(d.max_pwrlevel_path.c_str());
+  }
+
+  {
+    GpuDevice d;
+    d.valid = true;
+    d.max_path = tmp_path("-pwr-fail-max");
+    d.max_is_mhz = false;
+    d.max_pwrlevel_path = tmp_path("-pwr-fail-dir");
+    d.freqs = {1000000000L, 750000000L, 500000000L, 250000000L};
+    d.hardware_max = 1000000000L;
+    { std::ofstream f(d.max_path); f << "500000000\n"; }
+    ::mkdir(d.max_pwrlevel_path.c_str(), 0755);
+    GpuCapExecutor exec(false, d);
+    check(!exec.apply(500000000L, 500000000L), "pwrlevel 写失败不得报成功");
+    check(exec.error_count() > 0, "pwrlevel 写失败应计错误");
+    ::rmdir(d.max_pwrlevel_path.c_str());
     ::unlink(d.max_path.c_str());
   }
 

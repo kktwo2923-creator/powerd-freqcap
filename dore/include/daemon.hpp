@@ -36,6 +36,9 @@ struct DaemonState {
   std::string batt_temp;               // 电池温度（℃）
   std::string min_lock;                // 当前被 min 锁定的 policy（空 = 无）
   std::string takeover = "0";          // 1 = 频率接管生效中
+  std::string strategy = "dynamic";    // dynamic / cap / smart
+  std::string smart_state;             // 六态智能模式当前状态
+  std::string smart_alpha;             // 智能学习有效 alpha
 };
 
 // 守护进程管理：路径、状态文件、生命周期

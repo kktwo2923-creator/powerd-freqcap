@@ -74,6 +74,8 @@ class GpuCapExecutor {
   GpuCapExecutor(bool dry_run, const GpuDevice& gpu);
 
   bool apply(long cap_hz, long current_hz);
+  // kgsl 的频率节点没变，但 max_pwrlevel 被厂商放开时仍需纠正。
+  bool pwrlevel_needs(long cap_hz) const;
   bool restore(long original_hz);
   bool dry_run() const { return dry_run_; }
 

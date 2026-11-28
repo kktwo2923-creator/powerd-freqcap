@@ -268,6 +268,22 @@ void ConfigLoader::load_defaults() {
   kv_["SCENE_BIG_OFFSET"] = "0";
   kv_["SCENE_TOP_SHAVE"] = "0";
   kv_["SCENE_TOP_SHAVE_PROTECT_PRIME"] = "1";
+  // ---- 六态智能模式 ----
+  kv_["STRATEGY"] = "dynamic";
+  kv_["SMART_HEAVY_LOAD"] = "85";
+  kv_["SMART_BAL_LOAD"] = "60";
+  kv_["SMART_TEMP_HIGH_C"] = "75";
+  kv_["SMART_ALPHA"] = "0";
+  kv_["SMART_LEARN"] = "1";
+  kv_["SMART_LEARN_RATE"] = "6";
+  kv_["SMART_ALPHA_MIN"] = "-8";
+  kv_["SMART_ALPHA_MAX"] = "8";
+  kv_["SMART_PCT_BIG"] = "0";
+  kv_["SMART_PCT_MID2"] = "0";
+  kv_["SMART_PCT_MID"] = "0";
+  kv_["SMART_PCT_LITTLE"] = "0";
+  kv_["SMART_PCT_GPU"] = "0";
+  kv_["SMART_GAME_HINT"] = "1";
   kv_["POWERD_ENGINE"] = "cpp";
   kv_["POWERD_TICK_MS"] = "250";
   kv_["POWERD_WRITE_DEADBAND"] = "1";

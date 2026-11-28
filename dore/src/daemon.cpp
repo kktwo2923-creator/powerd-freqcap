@@ -205,8 +205,14 @@ int DaemonManager::stop_running() {
     ++killed;
   }
   if (killed > 0) {
+    auto others_alive = [&]() {
+      for (long pid : find_core_pids()) {
+        if (pid != ::getpid()) return true;
+      }
+      return false;
+    };
     for (int i = 0; i < 150; ++i) {
-      if (find_core_pids().empty()) break;
+      if (!others_alive()) break;
       ::usleep(100 * 1000);
     }
     for (long pid : find_core_pids()) {
@@ -264,6 +270,9 @@ bool DaemonManager::publish(const DaemonState& st) {
     out << "batt_temp=" << st.batt_temp << "\n";
     out << "min_lock=" << st.min_lock << "\n";
     out << "takeover=" << st.takeover << "\n";
+    out << "strategy=" << st.strategy << "\n";
+    out << "smart_state=" << st.smart_state << "\n";
+    out << "smart_alpha=" << st.smart_alpha << "\n";
   }
   if (::rename(tmp.c_str(), status_file_.c_str()) != 0) {
     ::unlink(tmp.c_str());
@@ -300,6 +309,9 @@ DaemonState DaemonManager::read_published() const {
     else if (k == "batt_temp") st.batt_temp = v;
     else if (k == "min_lock") st.min_lock = v;
     else if (k == "takeover") st.takeover = v;
+    else if (k == "strategy") st.strategy = v;
+    else if (k == "smart_state") st.smart_state = v;
+    else if (k == "smart_alpha") st.smart_alpha = v;
   }
   if (st.soc.empty()) st.soc = detect_soc_model();
   return st;

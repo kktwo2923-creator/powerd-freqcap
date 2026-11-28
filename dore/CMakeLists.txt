@@ -25,6 +25,7 @@ set(POWERD_CORE_SOURCES
   src/soc_profile.cpp
   src/takeover.cpp
   src/wakeup.cpp
+  src/smart_mode.cpp
 )
 
 add_executable(powerd-core ${POWERD_CORE_SOURCES})
@@ -52,6 +53,7 @@ add_library(powerd_core_lib STATIC
   src/gpu_control.cpp
   src/takeover.cpp
   src/wakeup.cpp
+  src/smart_mode.cpp
 )
 target_include_directories(powerd_core_lib PUBLIC include)
 target_compile_options(powerd_core_lib PRIVATE -Wall -Wextra -Wpedantic)
@@ -157,6 +159,10 @@ add_executable(test_mod_path tests/test_mod_path.cpp)
 target_link_libraries(test_mod_path PRIVATE powerd_core_lib)
 target_compile_options(test_mod_path PRIVATE -Wall -Wextra -Wpedantic)
 
+add_executable(test_smart_mode tests/test_smart_mode.cpp)
+target_link_libraries(test_smart_mode PRIVATE powerd_core_lib)
+target_compile_options(test_smart_mode PRIVATE -Wall -Wextra -Wpedantic)
+
 enable_testing()
 add_test(NAME core_tests COMMAND test_core)
 add_test(NAME aux_tests COMMAND test_aux)
@@ -183,6 +189,7 @@ add_test(NAME games_union_tests COMMAND test_games_union)
 add_test(NAME thermal_trend_tests COMMAND test_thermal_trend)
 add_test(NAME wakeup_tests COMMAND test_wakeup)
 add_test(NAME fix_regressions COMMAND test_fixes)
+add_test(NAME smart_mode_tests COMMAND test_smart_mode)
 
 # 端到端：假 sysfs 驱动真实二进制（退出恢复 / 崩溃恢复）
 add_test(NAME e2e_restore COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e.sh)
@@ -196,6 +203,9 @@ set_tests_properties(aux_min_e2e PROPERTIES
   ENVIRONMENT "POWERD_BIN=$<TARGET_FILE:powerd-core>")
 add_test(NAME crash_recovery COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/crash_recovery.sh)
 set_tests_properties(crash_recovery PROPERTIES
+  ENVIRONMENT "POWERD_BIN=$<TARGET_FILE:powerd-core>")
+add_test(NAME takeover_reload_e2e COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_takeover_reload.sh)
+set_tests_properties(takeover_reload_e2e PROPERTIES
   ENVIRONMENT "POWERD_BIN=$<TARGET_FILE:powerd-core>")
 
 install(TARGETS powerd-core RUNTIME DESTINATION bin)

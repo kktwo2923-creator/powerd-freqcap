@@ -3,14 +3,14 @@
 Android 端动态频率调度器的完整工程：C++ 调度核心 + 管理 APP + Magisk/KernelSU 模块打包 + 规格文档 + 参考实现。
 
 - 归档时间：2026-11-24
-- 规模：463 文件 / 53 MB
+- 规模：735 文件 / 约 220 MB（含历史模块与发布包）
 - 目标平台：Snapdragon 8 系列（kgsl / cpufreq / WALT），Android 14+
 
 ## 目录
 
 ### `dore/` — 调度核心（C++）
 
-模块内常驻的调度守护进程 `powerd`，11,996 行 / 56 个 .cpp/.hpp。
+模块内常驻的调度守护进程 `powerd`，约 14,500 行 .cpp/.hpp，含六态智能模式。
 
 ```
 src/        调度主循环、频率决策、负载采样、游戏态识别
@@ -35,7 +35,7 @@ docs/                 界面说明
 build.sh / deliver.sh 打包与投递脚本
 ```
 
-> `ktwo.jks` 是发布签名密钥，为保证模块可覆盖升级而随仓库保留，**不要外传**。
+> 发布签名密钥不纳入仓库。构建 Release 时通过 `FREQCAP_KEYSTORE`、`FREQCAP_STORE_PASSWORD`、`FREQCAP_KEY_PASSWORD`（或同名 Gradle Property）提供；密钥文件仅保存在本机或 CI Secret 中。
 
 ### `modules/` — 模块打包（历史版本 + 当前发布）
 
@@ -50,7 +50,8 @@ build.sh / deliver.sh 打包与投递脚本
 | `v1.3.6fix1/` | 1.3.6fix1 | 历史发布（1361），APP 1.0.10 |
 | `v1.2.6/` | 1.2.6 (1370) | 历史发布：参考 AZenith 结构优化 19 项（事件唤醒 / run/cmd / app_state / 宽限 / 预测温控 / games.json / 日志限流 / 状态去抖） |
 | `v1.3.6-1371/` | 1.3.6 (1371) | 历史（未发 OTA）：小窗游戏态、GPU Hz 对比与重试、与 Kin 互斥、FAS_RUN_DIR=run/fas、卸载恢复 game_perms |
-| `v1.3.6-1372/` | **1.3.6fix2 (1372)** | **当前发布**：修复 GPU 节点读不到时每轮重写、FG_FREEFORM_GUARD 默认值一致、--help 版本串；含 1371 全部修复 |
+| `v1.3.6-1372/` | 1.3.6fix2 (1372) | 历史发布：GPU 写放大、默认值、版本串修复 |
+| `v1.3.6-1373/` | **1.3.6fix3 (1373)** | **当前发布**：修复 min 接管热切换、GPU 档位、热重载、配置锁与停止延迟；补全六态智能模式/SoC 预设/学习 |
 
 ### `ref_pack/` — 规格与改造路线（15 篇 md）
 

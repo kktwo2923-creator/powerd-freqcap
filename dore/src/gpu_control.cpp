@@ -193,6 +193,42 @@ long gpu_cap_for_pct(const GpuDevice& gpu, int pct) {
 GpuCapExecutor::GpuCapExecutor(bool dry_run, const GpuDevice& gpu)
     : dry_run_(dry_run), gpu_(gpu) {}
 
+namespace {
+long gpu_pwrlevel_for(const GpuDevice& gpu, long value) {
+  if (gpu.max_pwrlevel_path.empty() || gpu.freqs.empty() || value <= 0) return -1;
+  for (size_t i = 0; i < gpu.freqs.size(); ++i) {
+    if (gpu.freqs[i] <= value) return static_cast<long>(i);
+  }
+  return -1;
+}
+
+bool write_gpu_node(const std::string& path, const std::string& value) {
+  auto try_write = [&]() {
+    std::ofstream out(path);
+    if (!out) return false;
+    out << value << '\n';
+    out.flush();
+    return static_cast<bool>(out);
+  };
+  if (try_write()) return true;
+  struct stat st {};
+  if (::stat(path.c_str(), &st) != 0) return false;
+  const mode_t old = st.st_mode & 07777;
+  if (::chmod(path.c_str(), 0644) != 0) return false;
+  const bool ok = try_write();
+  ::chmod(path.c_str(), old);
+  return ok;
+}
+}  // namespace
+
+bool GpuCapExecutor::pwrlevel_needs(long cap_hz) const {
+  if (dry_run_ || !gpu_.valid) return false;
+  const long want = gpu_pwrlevel_for(gpu_, cap_hz);
+  if (want < 0) return false;
+  const long cur = read_long_file(gpu_.max_pwrlevel_path, -1);
+  return cur != want;
+}
+
 bool GpuCapExecutor::write(long value, long current) {
   if (value <= 0) {
     ++error_count_;
@@ -209,11 +245,16 @@ bool GpuCapExecutor::write(long value, long current) {
   // 短路影响：频率可能没变而档位被系统放开。
   // dry-run 契约：只算不写。原先这段在 dry_run_ 判断之前，--dry-run 会真的改设备档位。
   if (!dry_run_ && !gpu_.max_pwrlevel_path.empty() && !gpu_.freqs.empty()) {
-    for (size_t i = 0; i < gpu_.freqs.size(); ++i) {
-      if (gpu_.freqs[i] <= value) {
-        std::ofstream pw(gpu_.max_pwrlevel_path);
-        if (pw) pw << i << '\n';
-        break;
+    const long level = gpu_pwrlevel_for(gpu_, value);
+    if (level >= 0 && read_long_file(gpu_.max_pwrlevel_path, -1) != level) {
+      if (!write_gpu_node(gpu_.max_pwrlevel_path, std::to_string(level))) {
+        ++error_count_;
+        if (err_logged_ != value) {
+          err_logged_ = value;
+          Logger::instance().warn("GPU 档位写入失败 " + gpu_.max_pwrlevel_path + "=" +
+                                  std::to_string(level));
+        }
+        return false;
       }
     }
   }
@@ -228,25 +269,7 @@ bool GpuCapExecutor::write(long value, long current) {
   }
   // MHz 节点（/sys/kernel/gpu/gpu_max_clock）要除以 1e6
   const long raw = gpu_.max_is_mhz ? (value / 1000000L) : value;
-  auto try_write = [&]() -> bool {
-    std::ofstream out(gpu_.max_path);
-    if (!out) return false;
-    out << raw << '\n';
-    out.flush();
-    return static_cast<bool>(out);
-  };
-  bool ok = try_write();
-  if (!ok) {
-    // kgsl 的 max_gpuclk / max_pwrlevel 是 0444：chmod 之后才可写（实测本机最大障碍）
-    struct stat st {};
-    if (::stat(gpu_.max_path.c_str(), &st) == 0) {
-      const mode_t old = st.st_mode & 07777;
-      if (::chmod(gpu_.max_path.c_str(), 0644) == 0) {
-        ok = try_write();
-        ::chmod(gpu_.max_path.c_str(), old);
-      }
-    }
-  }
+  const bool ok = write_gpu_node(gpu_.max_path, std::to_string(raw));
   if (!ok) {
     ++error_count_;
     if (err_logged_ != value) {

@@ -28,10 +28,20 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("../ktwo.jks")
-            storePassword = "ktwo123456"
-            keyAlias = "ktwo"
-            keyPassword = "ktwo123456"
+            storeFile = file(
+                providers.gradleProperty("FREQCAP_KEYSTORE")
+                    .orElse(System.getenv("FREQCAP_KEYSTORE"))
+                    .getOrElse("../ktwo.jks")
+            )
+            storePassword = providers.gradleProperty("FREQCAP_STORE_PASSWORD")
+                .orElse(System.getenv("FREQCAP_STORE_PASSWORD"))
+                .getOrElse("")
+            keyAlias = providers.gradleProperty("FREQCAP_KEY_ALIAS")
+                .orElse(System.getenv("FREQCAP_KEY_ALIAS"))
+                .getOrElse("ktwo")
+            keyPassword = providers.gradleProperty("FREQCAP_KEY_PASSWORD")
+                .orElse(System.getenv("FREQCAP_KEY_PASSWORD"))
+                .getOrElse("")
         }
     }
 

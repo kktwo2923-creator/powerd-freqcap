@@ -15,6 +15,7 @@
 #include <iostream>
 #include <map>
 #include <thread>
+#include <poll.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <dirent.h>
@@ -38,6 +39,7 @@
 #include "games_union.hpp"
 #include "scene_limiter.hpp"
 #include "scene_like_controller.hpp"
+#include "smart_mode.hpp"
 #include "thread_util.hpp"
 #include "config.hpp"
 #include "game_state.hpp"
@@ -118,20 +120,40 @@ namespace {
 // 后台化：双 fork + setsid + 重定向标准流。
 // KSU/APatch 的 exec 会话结束时会给子进程发 HUP/TERM，
 // 不脱离会话的话守护刚起来就被带走（APP/WebUI 点重启表现为失败）。
-bool daemonize(const std::string& module_dir, const std::string& log_path) {
+bool daemonize(const std::string& module_dir, const std::string& log_path, int* ready_fd) {
+  int fds[2] = {-1, -1};
+  if (::pipe(fds) != 0) return false;
   pid_t pid = fork();
-  if (pid < 0) return false;
+  if (pid < 0) { ::close(fds[0]); ::close(fds[1]); return false; }
   if (pid > 0) {
-    std::cout << "started=" << pid << std::endl;
-    std::cout.flush();
-    _exit(0);
+    ::close(fds[1]);
+    pollfd pfd{fds[0], POLLIN, 0};
+    char buf[256] = {0};
+    const int pr = ::poll(&pfd, 1, 20000);
+    const ssize_t n = pr > 0 ? ::read(fds[0], buf, sizeof(buf) - 1) : -1;
+    ::close(fds[0]);
+    if (n > 0 && std::strncmp(buf, "READY ", 6) == 0) {
+      long daemon_pid = 0;
+      if (std::sscanf(buf + 6, "%ld", &daemon_pid) == 1 && daemon_pid > 0)
+        std::cout << "started=" << daemon_pid << std::endl;
+      else
+        std::cout << "started=" << pid << std::endl;
+      std::cout.flush();
+      _exit(0);
+    }
+    std::cerr << "powerd: daemon failed to initialize";
+    if (n > 0 && std::strncmp(buf, "ERR ", 4) == 0) std::cerr << ": " << (buf + 4);
+    std::cerr << "\n";
+    _exit(1);
   }
+  ::close(fds[0]);
   if (setsid() < 0) { /* 已经是会话首进程时忽略 */ }
   signal(SIGHUP, SIG_IGN);
   pid_t pid2 = fork();
-  if (pid2 < 0) return false;
+  if (pid2 < 0) { ::close(fds[1]); return false; }
   if (pid2 > 0) _exit(0);
 
+  *ready_fd = fds[1];
   if (!module_dir.empty()) { if (chdir(module_dir.c_str()) != 0) { /* 保持原目录 */ } }
   int devnull = open("/dev/null", O_RDONLY);
   if (devnull >= 0) { dup2(devnull, STDIN_FILENO); close(devnull); }
@@ -146,6 +168,13 @@ bool daemonize(const std::string& module_dir, const std::string& log_path) {
 }
 
 }  // namespace
+
+void daemon_notify(int fd, const std::string& message) {
+  if (fd < 0) return;
+  const std::string line = message + "\n";
+  ::write(fd, line.data(), line.size());
+  ::close(fd);
+}
 
 void print_usage() {
   std::cout <<
@@ -825,6 +854,7 @@ int main(int argc, char** argv) {
   bool once = false;
   bool daemon_mode = false, stop_cmd = false, restart_cmd = false, status_cmd = false, probe_cmd = false;
   std::string log_level_override;
+  int ready_fd = -1;
 
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -948,12 +978,12 @@ int main(int argc, char** argv) {
           break;
         }
       }
-      if (!daemonize(module_dir, log_path)) {
+      if (!daemonize(module_dir, log_path, &ready_fd)) {
         std::cerr << "powerd: daemonize failed\n";
         return 1;
       }
     }
-    if (daemon.already_running() || !daemon.acquire_lock()) {
+    if (!daemon.acquire_lock()) {
       const long owner = daemon.read_locked_pid();
       std::cerr << "powerd: daemon already running or lock unavailable";
       if (owner > 0) {
@@ -970,6 +1000,7 @@ int main(int argc, char** argv) {
         std::cerr << "\n提示：若是 powerd.sh 老版本在跑，执行 powerd.sh stop 或重刷本模块";
       }
       std::cerr << "\n";
+      daemon_notify(ready_fd, "ERR lock unavailable or daemon already running");
       return 1;
     }
   }
@@ -1021,6 +1052,7 @@ int main(int argc, char** argv) {
       daemon.publish(st);
       daemon.release_lock();
     }
+    daemon_notify(ready_fd, "ERR Kin module conflict");
     return 1;
   }
 
@@ -1125,8 +1157,8 @@ int main(int argc, char** argv) {
   //  GAME_BG_OOM_MAX  : 后台进程 oom_score_adj 上限；>=900 是 Android 的 cached 档，
   //                     即进程已被冻结/回收，按「游戏已退出」处理
   //  GAME_BG_IGNORE   : 后台判定要忽略的包（逗号分隔，默认排除厂商游戏中心）
-  const bool game_keep_visible = cfg.get_bool("GAME_KEEP_VISIBLE", true);
-  const bool game_keep_bg = cfg.get_bool("GAME_KEEP_BG", true);
+  bool game_keep_visible = cfg.get_bool("GAME_KEEP_VISIBLE", true);
+  bool game_keep_bg = cfg.get_bool("GAME_KEEP_BG", true);
   bool game_keep_bg_cur = game_keep_bg;   // 可被 games.json 临时覆盖
   const int game_bg_oom_max = static_cast<int>(cfg.get_long("GAME_BG_OOM_MAX", 900));
   std::set<std::string> game_bg_ignore;
@@ -1333,7 +1365,7 @@ int main(int argc, char** argv) {
   GpuCapExecutor gpu_exec(dry_run, gpu);
   // GPU 下限巡检：厂商 perfd/fpsgo 会把 min_clock 抬起来（GPU 一直跑高频），
   // 常见于「明明封了上限但还是烫」。v1.2.5 有这个，C++ 版一直缺。
-  const bool gpu_boost_control = cfg.get_bool("GPU_BOOST_CONTROL", true);
+  bool gpu_boost_control = cfg.get_bool("GPU_BOOST_CONTROL", true);
   GpuMinPatrol gpu_min_patrol(dry_run);
   if (gpu.valid && !gpu.min_path.empty() && gpu_boost_control) {
     Logger::instance().info("GPU 下限维护: " + gpu.min_path +
@@ -1352,6 +1384,79 @@ int main(int argc, char** argv) {
   } else {
     Logger::instance().warn("未发现 GPU 频率节点，跳过 GPU 限频");
   }
+
+  SmartController smart;
+  auto configure_smart = [&]() {
+    SmartParams sp;
+    sp.enabled = cfg.get_str("STRATEGY", "dynamic") == "smart";
+    sp.moderate_load = static_cast<int>(cfg.get_long("SMART_BAL_LOAD", 60));
+    sp.heavy_load = static_cast<int>(cfg.get_long("SMART_HEAVY_LOAD", 85));
+    sp.temp_high = static_cast<int>(cfg.get_long("SMART_TEMP_HIGH_C", 75));
+    sp.game_hint = cfg.get_bool("SMART_GAME_HINT", true);
+    sp.learn = cfg.get_bool("SMART_LEARN", true);
+    sp.learn_rate = static_cast<int>(cfg.get_long("SMART_LEARN_RATE", 6));
+    sp.alpha = static_cast<int>(cfg.get_long("SMART_ALPHA", 0));
+    sp.alpha_min = static_cast<int>(cfg.get_long("SMART_ALPHA_MIN", -8));
+    sp.alpha_max = static_cast<int>(cfg.get_long("SMART_ALPHA_MAX", 8));
+    sp.cpu_cap = {{static_cast<int>(cfg.get_long("SMART_PCT_LITTLE", 0)),
+                   static_cast<int>(cfg.get_long("SMART_PCT_MID", 0)),
+                   static_cast<int>(cfg.get_long("SMART_PCT_MID2", 0)),
+                   static_cast<int>(cfg.get_long("SMART_PCT_BIG", 0))}};
+    sp.gpu_cap = static_cast<int>(cfg.get_long("SMART_PCT_GPU", 0));
+    // 发布包里的 smart_presets.conf 是 SoC 建议上限；只有用户没显式设置
+    // SMART_PCT_* 时才采用，页面显示与实际引擎使用同一份预设。
+    if (sp.cpu_cap[0] == 0 || sp.cpu_cap[1] == 0 || sp.cpu_cap[2] == 0 ||
+        sp.cpu_cap[3] == 0 || sp.gpu_cap == 0) {
+      auto lower = [](std::string v) {
+        for (char& c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return v;
+      };
+      auto trim = [](std::string v) {
+        const size_t b = v.find_first_not_of(" \t\r\n");
+        if (b == std::string::npos) return std::string();
+        const size_t e = v.find_last_not_of(" \t\r\n");
+        return v.substr(b, e - b + 1);
+      };
+      const std::string soc = lower(detect_soc_key());
+      std::ifstream pf(mod_dir + "/profiles/smart_presets.conf");
+      std::string section, aliases, line;
+      bool match = false;
+      while (std::getline(pf, line)) {
+        line = trim(line);
+        if (line.empty() || line[0] == '#') continue;
+        if (line.front() == '[' && line.back() == ']') {
+          section = lower(trim(line.substr(1, line.size() - 2)));
+          aliases.clear();
+          match = section == soc;
+          continue;
+        }
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string k = trim(line.substr(0, eq));
+        const std::string v = trim(line.substr(eq + 1));
+        if (k == "aliases") {
+          aliases = lower(v);
+          if (!match && !soc.empty()) {
+            const std::string wrapped = "," + aliases + ",";
+            const std::string token = "," + soc + ",";
+            match = wrapped.find(token) != std::string::npos;
+          }
+        } else if (k == "sav" && match) {
+          int a[5] = {0, 0, 0, 0, 0};
+          if (std::sscanf(v.c_str(), "%d,%d,%d,%d,%d", &a[0], &a[1], &a[2], &a[3], &a[4]) == 5) {
+            if (sp.cpu_cap[3] == 0 && a[0] > 0) sp.cpu_cap[3] = a[0];
+            if (sp.cpu_cap[2] == 0 && a[1] > 0) sp.cpu_cap[2] = a[1];
+            if (sp.cpu_cap[1] == 0 && a[2] > 0) sp.cpu_cap[1] = a[2];
+            if (sp.cpu_cap[0] == 0 && a[3] > 0) sp.cpu_cap[0] = a[3];
+            if (sp.gpu_cap == 0 && a[4] > 0) sp.gpu_cap = a[4];
+          }
+          break;
+        }
+      }
+    }
+    smart.configure(sp, mod_dir + "/run/smart_learn.conf");
+  };
+  configure_smart();
 
   AuxController aux;
   aux.configure(ap);
@@ -1906,12 +2011,15 @@ int main(int argc, char** argv) {
 
   // ---- 内核调速器参数（GOV_P_<POLICY>_<PARAM>）----
   // 总开关 GOV_TUNE_ENABLED 默认关闭；关闭时完全不碰内核节点。
-  std::vector<std::pair<std::string, std::string>> gov_param_backup;  // path -> old value
-  std::vector<std::pair<std::string, std::string>> gov_desired;       // path -> 期望值（用于漂移巡检）
+  std::vector<std::pair<std::string, std::string>> gov_param_backup;  // SoC profile 参数原值
+  std::vector<std::pair<std::string, std::string>> gov_desired;       // SoC profile 参数期望值
+  std::vector<std::pair<std::string, std::string>> gov_tune_backup;   // GOV_P_* 参数原值
+  std::vector<std::pair<std::string, std::string>> gov_tune_desired;  // GOV_P_* 参数期望值
   bool gov_tune = cfg.get_bool("GOV_TUNE_ENABLED", false);
   // CPU_GOVERNOR 留空（不干预）时也允许调参：用每个 policy 当前的 governor 名
   // （本机是 walt）。否则 GOV_P_* 只在「强制切了调速器」时才生效，用户改了半天没反应。
-  if (gov_tune) {
+  auto apply_gov_tune = [&]() {
+    if (!gov_tune || dry_run) return;
     // node2 = 别名节点：同一语义在不同调速器下名字不同。
     // walt 没有 up_threshold/down_threshold/freq_step，它的「升频阈值」是 hispeed_load，
     // 「跳变目标」是 hispeed_freq，「升频节奏」是 up_rate_limit_us —— 不认这几个，
@@ -1969,17 +2077,17 @@ int main(int argc, char** argv) {
         // 用带 chmod 兜底的写法：walt 的 hispeed_freq / adaptive_* 是 0444
         int werr = 0;
         if (!write_sysfs_node(path, value, &werr)) continue;
-        gov_param_backup.emplace_back(path, old);
-        gov_desired.emplace_back(path, value);
+        gov_tune_backup.emplace_back(path, old);
+        gov_tune_desired.emplace_back(path, value);
         Logger::instance().info("内核参数 " + path + " " + old + " -> " + value);
         ++applied;
       }
     }
     if (applied > 0) {
-      Logger::instance().info(std::string(dry_run ? "dry-run: " : "") +
-                              "内核参数应用 " + std::to_string(applied) + " 项（" + want_gov + "）");
+      Logger::instance().info("内核参数应用 " + std::to_string(applied) + " 项（" + want_gov + "）");
     }
-  }
+  };
+  apply_gov_tune();
 
   // ── SoC 基线里的调速器参数（日常档：target_loads / hispeed_freq / *rate_limit_us）──
   if (soc_prof.loaded && cfg.get_bool("PROFILE_GOV_PARAMS", true) && !dry_run) {
@@ -2029,7 +2137,7 @@ int main(int argc, char** argv) {
 
 
   // 启动即应用 GPU 上限（只在上限真正变化时写节点）
-  if (gpu.valid && gpu_cap > 0) {
+  if (gpu.valid && gpu_cap > 0 && !smart.enabled()) {
     gpu_exec.apply(gpu_cap, gpu_original);
     Logger::instance().debug("GPU 上限写入 " + std::to_string(gpu_cap));
   }
@@ -2071,6 +2179,9 @@ int main(int argc, char** argv) {
     st.batt_temp = round_batt_temp > 0 ? std::to_string(round_batt_temp) : std::string();
     st.min_lock = min_locked_policy;
     st.takeover = (freq_takeover.enabled() && gs == GameState::kNormal) ? "1" : "0";
+    st.strategy = cfg.get_str("STRATEGY", "dynamic");
+    st.smart_state = smart.enabled() ? smart.state_name() : "";
+    st.smart_alpha = smart.enabled() ? std::to_string(smart.alpha()) : "";
     // 去抖：内容没变时不要每轮重写两个文件（rename 会产生 inotify 事件和 IO），
     // 但最多 10 秒必写一次，App 才能用 mtime 判断守护是否活着。
     static std::string last_sig;
@@ -2087,6 +2198,8 @@ int main(int argc, char** argv) {
     daemon.publish(st);
   };
   publish_state(GameState::kNormal, "", now_ms());
+  daemon_notify(ready_fd, "READY " + std::to_string(::getpid()));
+  ready_fd = -1;
   bool was_fas_active = false;
   while (!g_stop.load()) {
     if (g_reload.exchange(false)) {
@@ -2124,6 +2237,25 @@ int main(int argc, char** argv) {
       ap.pct_high = static_cast<int>(cfg.get_long("AUX_PCT_HIGH", ap.pct_high));
       ap.min_floor_only = cfg.get_bool("AUX_MIN_FLOOR_ONLY", ap.min_floor_only);
       ap.gov_guard = cfg.get_bool("AUX_GOV_GUARD", ap.gov_guard);
+      game_keep_visible = cfg.get_bool("GAME_KEEP_VISIBLE", game_keep_visible);
+      game_keep_bg = cfg.get_bool("GAME_KEEP_BG", game_keep_bg);
+      game_keep_bg_cur = game_keep_bg;
+      gpu_boost_control = cfg.get_bool("GPU_BOOST_CONTROL", gpu_boost_control);
+      const bool gov_tune_was = gov_tune;
+      gov_tune = cfg.get_bool("GOV_TUNE_ENABLED", gov_tune);
+      if (gov_tune_was && !gov_tune) {
+        for (const auto& kv : gov_tune_backup) {
+          const std::string cur = read_text_file(kv.first, "");
+          if (!cur.empty()) write_sysfs_node(kv.first, kv.second, nullptr);
+        }
+        gov_tune_backup.clear();
+        gov_tune_desired.clear();
+        Logger::instance().info("内核参数调整已关闭：GOV_P_* 已还原");
+      } else if (!gov_tune_was && gov_tune) {
+        apply_gov_tune();
+      }
+
+      configure_smart();
 
       // 主旋钮 CPU_PCT_* / GPU_PCT 必须在这里重算：它们只在启动时算过一次，
       // APP 改"日用封顶"后只发 SIGHUP，不重算就永远是旧值。
@@ -2181,6 +2313,7 @@ int main(int argc, char** argv) {
         TakeoverParams tp = freq_takeover.params();
         const std::string lm = cfg.get_str("LIMIT_MODE", "basic");
         const bool was = tp.enabled;
+        const bool was_write_min = tp.write_min;
         tp.enabled = (lm == "scene" || lm == "takeover");
         tp.min_step_pct = cfg.get_long("TAKEOVER_MIN_STEP_PCT", tp.min_step_pct);
         tp.min_dwell_ms = cfg.get_long("TAKEOVER_MIN_DWELL_SEC", tp.min_dwell_ms / 1000) * 1000;
@@ -2193,6 +2326,9 @@ int main(int argc, char** argv) {
         if (was && !tp.enabled) {
           restore_takeover_min();
           Logger::instance().info("频率接管已关闭：每簇 min 窗口已还原系统原值");
+        } else if (was && tp.enabled && was_write_min && !tp.write_min) {
+          restore_takeover_min();
+          Logger::instance().info("频率接管已切为 max-only：每簇 min 窗口已还原系统原值");
         } else if (!was && tp.enabled) {
           freq_takeover.reset();
           Logger::instance().info("频率接管已开启：每簇 min/max 由引擎接管");
@@ -2709,10 +2845,22 @@ int main(int argc, char** argv) {
     }
 
     // 温度每轮只读一次（thermal 目录十几~几十个节点，别重复扫）
-    const bool need_temp = ap.temp_c > 0 || fas_ctrl.temp_threshold_c() > 0;
+    const bool need_temp = ap.temp_c > 0 || fas_ctrl.temp_threshold_c() > 0 || smart.enabled();
     const int cpu_temp_c = need_temp ? read_cpu_temp_c() : 0;
     round_cpu_temp = cpu_temp_c;
     round_batt_temp = read_batt_temp_c();
+    SmartDecision smart_dec;
+    if (smart.enabled()) {
+      int load = sampler.total_load();
+      if (load < 0) load = 0;
+      int gpu_load = -1;
+      if (gpu.valid && !gpu.cur_path.empty() && gpu.hardware_max > 0) {
+        const long cur = powerd::read_long_file(gpu.cur_path, 0);
+        if (cur > 0) gpu_load = static_cast<int>(cur * 100 / gpu.hardware_max);
+      }
+      smart_dec = smart.tick(load, gpu_load, cpu_temp_c, !g_screen_off, game_seen,
+                             !foreground.empty() && !game_seen, t0);
+    }
     // 预测温度只在「要用来做温控判断」时有意义；读不到温度时 update() 会自己复位。
     const int cpu_temp_eff =
         ap.temp_c > 0 || fas_ctrl.temp_threshold_c() > 0
@@ -2833,6 +2981,24 @@ int main(int argc, char** argv) {
     if (state == GameState::kNormal && scene.active()) {
       for (const auto& c : scene.caps()) if (c.active && c.cap > 0) scene_map[c.policy] = c.cap;
     }
+    std::map<std::string, int> smart_tier;
+    if (smart.enabled() && !game_active) {
+      std::vector<const CpuPolicy*> ordered;
+      for (const auto& p : policies) if (p.hardware_max > 0) ordered.push_back(&p);
+      std::sort(ordered.begin(), ordered.end(), [](const CpuPolicy* a, const CpuPolicy* b) {
+        return a->hardware_max < b->hardware_max;
+      });
+      const int n = static_cast<int>(ordered.size());
+      for (int i = 0; i < n; ++i) {
+        int tier = 0;
+        if (n <= 2) tier = (i == n - 1) ? 3 : 0;
+        else if (i == n - 1) tier = 3;
+        else if (i == n - 2) tier = 2;
+        else if (i == 0) tier = 0;
+        else tier = 1;
+        smart_tier[ordered[i]->name] = tier;
+      }
+    }
     std::vector<PolicyPlan> inputs;
     inputs.reserve(policies.size());
     long cap_pct = cfg.get_long("FAS_GAME_CAP_PCT", 100);
@@ -2877,6 +3043,19 @@ int main(int argc, char** argv) {
       // build_plan 不携带日用封顶与硬件最小频率，这里补齐（planner 依赖它们）
       input.daily_cap = pp.daily_cap;
       input.hardware_min = pp.hardware_min;
+      if (smart.enabled() && !game_active) {
+        const int tier = smart_tier.count(p.name) ? smart_tier[p.name] : 3;
+        long cap = p.hardware_max * smart_dec.cpu_pct[tier] / 100;
+        if (!p.freqs.empty() && cap > 0) {
+          long snapped = 0;
+          for (long f : p.freqs) if (f <= cap) { snapped = f; break; }
+          if (snapped > 0) cap = snapped;
+        }
+        input.daily_cap = cap;
+        input.aux_cap = 0;
+        input.scene_cap = 0;
+        input.final_max = cap;
+      }
       inputs.push_back(input);
     }
 
@@ -2908,7 +3087,8 @@ int main(int argc, char** argv) {
       // 我们每轮再抬回去等于长期抵消热保护。所以：
       //   * 常态只往低压：当前值已经 <= 目标就什么都不做；
       //   * 游戏态不再每轮写硬件上限（那是解锁型行为，会把热降频一次次数掉）。
-      const long gpu_target = game_active ? gpu.hardware_max : gpu_cap;
+      const long gpu_target = game_active ? gpu.hardware_max
+          : (smart.enabled() ? gpu_cap_for_pct(gpu, smart_dec.gpu_pct) : gpu_cap);
       const bool gpu_ceil_only = cfg.get_bool("GPU_CEIL_ONLY", true);
       // 「只压不抬」只针对**厂商改节点**（热管理压低后不要每轮顶回去）。
       // 用户把 GPU_PCT 往上调时属于配置变更，必须写回去，否则用户会看到
@@ -2925,6 +3105,7 @@ int main(int argc, char** argv) {
             (gpu_unknown_retry_ms == 0 || t0 - gpu_unknown_retry_ms >= 60000);
         const bool need =
             cfg_changed ||
+            gpu_exec.pwrlevel_needs(gpu_target) ||
             (cur_gpu > 0 ? (gpu_ceil_only ? (cur_gpu > gpu_target) : (cur_gpu != gpu_target))
                          : unknown_retry);
         if (need) {
@@ -3141,17 +3322,21 @@ int main(int argc, char** argv) {
     // ── 内核参数漂移巡检 ──
     // 厂商 perfd 会周期性把 walt 的 hispeed_freq 之类改回自己的值（实测写 1267200 后
     // 几秒就变回 0），不巡检的话「98% 才升频」只在启动那几秒成立。
-    if (!dry_run && !gov_desired.empty()) {
+    if (!dry_run && (!gov_desired.empty() || !gov_tune_desired.empty())) {
       static long gov_check_ms = 0;
       if (t0 - gov_check_ms >= 30000) {
         gov_check_ms = t0;
         int fixed = 0;
-        for (const auto& kv : gov_desired) {
-          const std::string cur = read_text_file(kv.first, "");
-          if (cur.empty() || cur == kv.second) continue;
-          int werr = 0;
-          if (write_sysfs_node(kv.first, kv.second, &werr)) ++fixed;
-        }
+        auto patrol = [&](const std::vector<std::pair<std::string, std::string>>& desired) {
+          for (const auto& kv : desired) {
+            const std::string cur = read_text_file(kv.first, "");
+            if (cur.empty() || cur == kv.second) continue;
+            int werr = 0;
+            if (write_sysfs_node(kv.first, kv.second, &werr)) ++fixed;
+          }
+        };
+        patrol(gov_desired);
+        if (gov_tune) patrol(gov_tune_desired);
         if (fixed > 0) {
           Logger::instance().debug("内核参数漂移已纠正 " + std::to_string(fixed) + " 项");
         }
@@ -3244,8 +3429,13 @@ int main(int argc, char** argv) {
       std::ofstream rf(kvp.first);
       if (rf) { rf << kvp.second << '\n'; }
     }
-    if (!gov_param_backup.empty()) {
-      Logger::instance().info("内核参数已恢复 " + std::to_string(gov_param_backup.size()) + " 项");
+    for (const auto& kvp : gov_tune_backup) {
+      std::ofstream rf(kvp.first);
+      if (rf) { rf << kvp.second << '\n'; }
+    }
+    const size_t gov_restored = gov_param_backup.size() + gov_tune_backup.size();
+    if (gov_restored > 0) {
+      Logger::instance().info("内核参数已恢复 " + std::to_string(gov_restored) + " 项");
     }
     for (const auto& g : gov_original) {
       const std::string node = cpufreq_root + "/" + g.first + "/scaling_governor";
