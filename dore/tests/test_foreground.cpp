@@ -190,6 +190,40 @@ int main() {
     check(r.package.empty(), "忽略名单里的包不应当前台，实际 " + r.package);
   }
 
+  // ---- 10) 全屏游戏 + 微信小窗：游戏不在 only-freeform ----
+  {
+    std::string dump = win_block("com.tencent.tmgp.sgame", 0, 0, 1080, 2400, true, false, true);
+    dump += "  Window #1 Window{ddd u0 com.tencent.mm/com.tencent.mm.ui.LauncherUI}:\n";
+    dump += "    mAttrs={(0,0)(fillxfill) ty=APPLICATION\n";
+    dump += "    mWindowMode=freeform\n";
+    dump += "    Frames: display=[700,1500][1060,2300]\n";
+    dump += "    mViewVisibility=0x0\n";
+    dump += "    mObscured=false\n";
+    const auto r = pick(dump);
+    check(r.package == "com.tencent.tmgp.sgame", "全屏游戏仍应当前台，实际 " + r.package);
+    check(r.freeform_visible, "应标记有小窗");
+    check(r.fullscreen_pkgs.count("com.tencent.tmgp.sgame") == 1, "游戏应在 fullscreen_pkgs");
+    check(r.freeform_pkgs.count("com.tencent.mm") == 1, "微信应在 freeform_pkgs");
+    check(!r.is_pkg_only_freeform("com.tencent.tmgp.sgame"), "全屏游戏不是 only-freeform");
+    check(r.is_pkg_only_freeform("com.tencent.mm"), "微信小窗是 only-freeform");
+    check(r.is_pkg_only_freeform("com.tencent.mm:push"), "only-freeform 应剥离 :process");
+  }
+
+  // ---- 11) 游戏本身只在小窗 ----
+  {
+    std::string dump = "  Window #0 Window{eee u0 com.tencent.tmgp.sgame/com.tencent.tmgp.sgame.SGame}:\n";
+    dump += "    mAttrs={(0,0)(fillxfill) ty=APPLICATION\n";
+    dump += "    mWindowMode=freeform\n";
+    dump += "    Frames: display=[700,1500][1060,2300]\n";
+    dump += "    mViewVisibility=0x0\n";
+    dump += "    mObscured=false\n";
+    const auto r = pick(dump);
+    check(r.freeform_visible, "游戏小窗应被标记");
+    check(r.package.empty(), "只有游戏小窗时前台应为空，实际 " + r.package);
+    check(r.is_pkg_only_freeform("com.tencent.tmgp.sgame"), "游戏仅小窗时 is_pkg_only_freeform");
+    check(!r.is_pkg_only_freeform("com.tencent.mm"), "未出现的包不是 only-freeform");
+  }
+
   if (g_fail == 0) std::printf("foreground_tests: OK\n");
   else std::printf("foreground_tests: %d FAILED\n", g_fail);
   return g_fail == 0 ? 0 : 1;

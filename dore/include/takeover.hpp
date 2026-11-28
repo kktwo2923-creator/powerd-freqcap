@@ -48,6 +48,11 @@ struct TakeoverDecision {
   const char* reason = "";  // 静态字符串，仅供日志与单测
 };
 
+// 窗口整体上移（含 min 将高于当前 max）时先写 max 再写 min，避免 write_min_freq 被拒。
+inline bool takeover_write_max_first(const TakeoverDecision& d, const TakeoverRequest& r) {
+  return d.write_max && (d.max > r.cur_max || (d.write_min && d.min > r.cur_max));
+}
+
 class FreqTakeover {
  public:
   void configure(const TakeoverParams& p) { params_ = p; }

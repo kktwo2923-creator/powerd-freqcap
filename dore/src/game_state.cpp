@@ -1,4 +1,5 @@
 #include "game_state.hpp"
+#include "mod_path.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -20,7 +21,24 @@ void DryRunFasBackend::stop(){running_=false;package_.clear();last_frame_ms_=-1;
 bool DryRunFasBackend::has_recent_frame(long now,long timeout)const{return running_&&last_frame_ms_>=0&&now>=last_frame_ms_&&now-last_frame_ms_<=timeout;}
 FasProcessBackend::FasProcessBackend(std::string b,std::string r,bool d):bin_path_(std::move(b)),run_dir_(std::move(r)),dry_run_(d){}
 FasProcessBackend::~FasProcessBackend(){stop();}
-bool FasProcessBackend::start(const std::string&p){if(running())return true;package_=p;if(dry_run_){running_=true;Logger::instance().info("FAS(dry-run) start bin="+bin_path_+" package="+p);return true;}if(run_dir_.empty()||access(bin_path_.c_str(),X_OK)!=0){running_=false;return false;}if(mkdir(run_dir_.c_str(),0755)!=0&&errno!=EEXIST)return false;std::ofstream(run_dir_+"/fas-games.toml")<<generate_fas_games_toml({package_});
+namespace {
+bool mkdir_p(const std::string& path, mode_t mode = 0755) {
+  if (path.empty()) return false;
+  std::string cur;
+  for (size_t i = 0; i <= path.size(); ++i) {
+    if (i == path.size() || path[i] == '/') {
+      if (!cur.empty() && cur != "/") {
+        if (::mkdir(cur.c_str(), mode) != 0 && errno != EEXIST) return false;
+      }
+    }
+    if (i < path.size()) cur += path[i];
+  }
+  struct stat st{};
+  return ::stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+}  // namespace
+
+bool FasProcessBackend::start(const std::string&p){if(running())return true;package_=p;if(dry_run_){running_=true;Logger::instance().info("FAS(dry-run) start bin="+bin_path_+" package="+p);return true;}if(run_dir_.empty()||access(bin_path_.c_str(),X_OK)!=0){running_=false;return false;}if(!mkdir_p(run_dir_,0755))return false;std::ofstream(run_dir_+"/fas-games.toml")<<generate_fas_games_toml({package_});
 pid_t child=fork();if(child<0)return false;if(child==0){setsid();int fd=open("/dev/null",O_RDWR);if(fd>=0){dup2(fd,0);dup2(fd,1);dup2(fd,2);if(fd>2)close(fd);}execl(bin_path_.c_str(),bin_path_.c_str(),"run",(run_dir_+"/fas-games.toml").c_str(),(char*)nullptr);_exit(127);}pid_=child;stamp_valid_=false;last_stamp_=-1;stamp_ms_=0;std::ofstream(run_dir_+"/fas.pid")<<pid_<<'\n';std::ofstream(run_dir_+"/fas.cmd")<<fas_run_command(run_dir_+"/fas-games.toml")<<'\n';return true;}
 void FasProcessBackend::stop(){if(dry_run_){pid_=-1;running_=false;package_.clear();return;}if(pid_<=0)return;int st=0;kill(pid_,SIGTERM);for(int i=0;i<50;i++){pid_t r=waitpid(pid_,&st,WNOHANG);if(r==pid_|| (r<0&&errno==ECHILD)){pid_=-1;break;}usleep(20000);}if(pid_>0){kill(pid_,SIGKILL);waitpid(pid_,&st,0);pid_=-1;}unlink((run_dir_+"/fas.pid").c_str());package_.clear();}
 void FasProcessBackend::reconfigure(const std::string&b,const std::string&r,bool d){stop();bin_path_=b;run_dir_=r;dry_run_=d;pid_=-1;running_=false;package_.clear();stamp_valid_=false;last_stamp_=-1;stamp_ms_=0;}
@@ -50,6 +68,6 @@ bool FasProcessBackend::has_recent_frame(long now,long timeout)const{
 std::vector<std::string> parse_games_csv(const std::string&v){std::vector<std::string>o;std::stringstream s(v);std::string x;while(std::getline(s,x,',')){x=trim(x);if(!x.empty())o.push_back(x);}return o;}
 std::vector<std::string> read_games_file(const std::string&p){std::vector<std::string>o;std::ifstream f(p);std::string x;while(std::getline(f,x)){x=trim(x);if(!x.empty()&&x[0]!='#')o.push_back(x);}return o;}
 GameStateMachine::GameStateMachine(GameTakeover t,long g,long n,FasBackend*b):takeover_(t),exit_grace_ms_(std::max(0L,g)),no_frame_timeout_ms_(std::max(0L,n)),backend_(b){}
-void GameStateMachine::set_games(const std::vector<std::string>&g){games_.clear();for(const auto&x:g)if(!x.empty())games_.insert(x);} bool GameStateMachine::is_game_package(const std::string&p)const{return games_.count(p)>0;}
-void GameStateMachine::update(const std::string&fg,bool fengchi,long now){bool game=is_game_package(fg);if(state_==GameState::kNormal&&game){package_=fg;state_=GameState::kGameEnter;}else if(state_==GameState::kGameEnter){bool fas=takeover_==GameTakeover::kFas||(takeover_==GameTakeover::kAuto&&!fengchi);if(fas&&backend_&&backend_->start(package_))state_=GameState::kGameFas;else state_=GameState::kGameSystem;}else if(state_==GameState::kGameFas){if(!game){if(backend_)backend_->stop();state_=GameState::kGameExitGrace;grace_deadline_ms_=now+exit_grace_ms_;}else if(!backend_||!backend_->running()||!backend_->has_recent_frame(now,no_frame_timeout_ms_)){if(backend_)backend_->stop();state_=GameState::kGameSystem;}}else if(state_==GameState::kGameSystem&&!game){state_=GameState::kGameExitGrace;grace_deadline_ms_=now+exit_grace_ms_;}else if(state_==GameState::kGameExitGrace){if(game){package_=fg;state_=GameState::kGameEnter;}else if(now>=grace_deadline_ms_){state_=GameState::kNormal;package_.clear();grace_deadline_ms_=-1;}}}
+void GameStateMachine::set_games(const std::vector<std::string>&g){games_.clear();for(const auto&x:g){const auto n=strip_pkg_process_suffix(x);if(!n.empty())games_.insert(n);}} bool GameStateMachine::is_game_package(const std::string&p)const{return games_.count(strip_pkg_process_suffix(p))>0;}
+void GameStateMachine::update(const std::string&fg,bool fengchi,long now){const std::string fg_n=strip_pkg_process_suffix(fg);bool game=is_game_package(fg_n);if(state_==GameState::kNormal&&game){package_=fg_n;state_=GameState::kGameEnter;}else if(state_==GameState::kGameEnter){bool fas=takeover_==GameTakeover::kFas||(takeover_==GameTakeover::kAuto&&!fengchi);if(fas&&backend_&&backend_->start(package_))state_=GameState::kGameFas;else state_=GameState::kGameSystem;}else if(state_==GameState::kGameFas){if(!game){if(backend_)backend_->stop();state_=GameState::kGameExitGrace;grace_deadline_ms_=now+exit_grace_ms_;}else if(!backend_||!backend_->running()||!backend_->has_recent_frame(now,no_frame_timeout_ms_)){if(backend_)backend_->stop();state_=GameState::kGameSystem;}}else if(state_==GameState::kGameSystem&&!game){state_=GameState::kGameExitGrace;grace_deadline_ms_=now+exit_grace_ms_;}else if(state_==GameState::kGameExitGrace){if(game){package_=fg_n;state_=GameState::kGameEnter;}else if(now>=grace_deadline_ms_){state_=GameState::kNormal;package_.clear();grace_deadline_ms_=-1;}}}
 }

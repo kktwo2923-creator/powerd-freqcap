@@ -35,6 +35,7 @@
 #include "baseline_init.hpp"
 #include "foreground_watcher.hpp"
 #include "games_json.hpp"
+#include "games_union.hpp"
 #include "scene_limiter.hpp"
 #include "scene_like_controller.hpp"
 #include "thread_util.hpp"
@@ -47,6 +48,7 @@
 #include "sampler.hpp"
 #include "soc_profile.hpp"
 #include "takeover.hpp"
+#include "mod_path.hpp"
 #include "thermal_trend.hpp"
 #include "wakeup.hpp"
 
@@ -448,6 +450,7 @@ static void configure_foreground_watcher(const powerd::ConfigLoader& cfg) {
   std::set<std::string> ignore = powerd::parse_pkg_set(cfg.get_str("FG_IGNORE_PKGS", ""));
   ignore.insert("android");
   ignore.insert("com.android.systemui");
+  ignore.insert("com.oplus.games");
   g_fg_watcher.set_ignore(ignore);
 
   std::set<std::string> ime = powerd::default_ime_packages();
@@ -799,6 +802,18 @@ static void apply_soc_soft_limit(const powerd::SocProfile& prof,
   }
 }
 
+namespace {
+bool is_kin_module_active() {
+  const char* env = std::getenv("POWERD_KIN_MODULE_DIR");
+  const std::string dir = (env && *env) ? std::string(env) : std::string("/data/adb/modules/Kin");
+  struct stat st {};
+  if (::stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+  if (::access((dir + "/disable").c_str(), F_OK) == 0) return false;
+  if (::access((dir + "/remove").c_str(), F_OK) == 0) return false;
+  return true;
+}
+}  // namespace
+
 int main(int argc, char** argv) {
   using namespace powerd;
 
@@ -996,6 +1011,18 @@ int main(int argc, char** argv) {
     return pos == std::string::npos ? std::string(".") : config_path.substr(0, pos);
   }();
 
+  // 与 Kin 互斥：启动前检测，避免两边争写 CPU/GPU 频率（在任何 sysfs / 原值账本之前）
+  if (is_kin_module_active()) {
+    Logger::instance().error("检测到已启用的 Kin 调度模块，为避免频率争写拒绝启动；请禁用或卸载 Kin");
+    if (daemon_mode) {
+      DaemonState st;
+      st.state = "conflict";
+      daemon.publish(st);
+      daemon.release_lock();
+    }
+    return 1;
+  }
+
   // run/ 目录：app_fg / status / *_min.saved / gov.saved 都写这里。
   // 模块包自带这个目录，但手工跑或换目录时缺了会让这些文件静默写失败。
   {
@@ -1026,8 +1053,7 @@ int main(int argc, char** argv) {
   powerd::Wakeup wakeup;
   {
     if (!config_path.empty()) wakeup.watch_file(config_path, powerd::Wakeup::kConfig);
-    std::string gf = cfg.get_str("GAMES_FILE", "games.txt");
-    if (!gf.empty() && gf.front() != '/') gf = mod_dir + "/" + gf;
+    std::string gf = powerd::resolve_mod_path(mod_dir, cfg.get_str("GAMES_FILE", "games.txt"));
     wakeup.watch_file(gf, powerd::Wakeup::kGames);
     wakeup.watch_file(mod_dir + "/games.json", powerd::Wakeup::kGames);
     wakeup.watch_file(mod_dir + "/run/app_state", powerd::Wakeup::kAppFg);
@@ -1125,7 +1151,7 @@ int main(int argc, char** argv) {
     games = parse_games_csv(cfg.get_str("GAMES", ""));
   } else {
     std::string games_file = cfg.get_str("GAMES_FILE", "games.txt");
-    if (!games_file.empty()) games = read_games_file(games_file);
+    if (!games_file.empty()) games = read_games_file(powerd::resolve_mod_path(mod_dir, games_file));
   }
   Logger::instance().info("游戏名单加载成功：" + std::to_string(games.size()) + " 项");
 
@@ -1418,9 +1444,12 @@ int main(int argc, char** argv) {
   }
   scene.init_policies(policies);
 
-  FasProcessBackend fas_backend(cfg.get_str("FAS_BIN", "fas-rs"), cfg.get_str("FAS_RUN_DIR", "/run/powerd-fas"), dry_run || cfg.get_bool("FAS_DRY_RUN", true));
+  FasProcessBackend fas_backend(cfg.get_str("FAS_BIN", "fas-rs"), powerd::resolve_mod_path(mod_dir, cfg.get_str("FAS_RUN_DIR", "run/fas")), dry_run || cfg.get_bool("FAS_DRY_RUN", true));
   GameStateMachine gsm(takeover, exit_grace_ms, no_frame_timeout_ms, &fas_backend);
-  gsm.set_games(games);
+  auto apply_games_union = [&]() {
+    gsm.set_games(powerd::union_games_with_overrides(games, game_overrides));
+  };
+  apply_games_union();
   Logger::instance().info(std::string("GAME_TAKEOVER=") +
                           (takeover == GameTakeover::kAuto ? "auto"
                            : takeover == GameTakeover::kSystem ? "system" : "fas") +
@@ -1517,7 +1546,7 @@ int main(int argc, char** argv) {
   const std::string schedstat_path = cfg.get_str("POWERD_SCHEDSTAT", "/proc/schedstat");
 
   // FAS 帧率观测 + FAS Scene 风格控制器（game_fas 态下接管限频决策）
-  FasFpsObserver fas_fps(cfg.get_str("FAS_RUN_DIR", "/run/powerd-fas"));
+  FasFpsObserver fas_fps(powerd::resolve_mod_path(mod_dir, cfg.get_str("FAS_RUN_DIR", "run/fas")));
   // FAS util 反馈：目标进程最重线程利用率（对齐 fas-rs cpu_common::process_monitor）。
   // 整簇 /proc/stat 负载不能当 util 用：8 核平均会把主线程的 80% 摊成 10%，
   // util 门限 min(cur×util/0.5) 会把频率一路压到底。
@@ -2134,6 +2163,7 @@ int main(int argc, char** argv) {
       apply_scene_p1(scene_params);
       configure_foreground_watcher(cfg);
       load_game_overrides();
+      apply_games_union();
       thermal_trend.configure(static_cast<int>(cfg.get_long("THERMAL_PREDICT_SEC", 15)),
                               cfg.get_double("THERMAL_PREDICT_MAX_C", 8.0),
                               cfg.get_double("THERMAL_LOAD_BIAS_C", 2.0),
@@ -2183,7 +2213,7 @@ int main(int argc, char** argv) {
       }
       {
         const std::string nb = cfg.get_str("FAS_BIN", fas_backend.bin_path());
-        const std::string nr = cfg.get_str("FAS_RUN_DIR", fas_backend.run_dir());
+        const std::string nr = powerd::resolve_mod_path(mod_dir, cfg.get_str("FAS_RUN_DIR", fas_backend.run_dir()));
         const bool nd = dry_run || cfg.get_bool("FAS_DRY_RUN", true);
         if (nb != fas_backend.bin_path() || nr != fas_backend.run_dir() ||
             nd != fas_backend.dry_run()) {
@@ -2196,6 +2226,22 @@ int main(int argc, char** argv) {
     }
 
     long t0 = now_ms();
+    {
+      static long last_kin_check_ms = 0;
+      if (last_kin_check_ms == 0 || t0 - last_kin_check_ms >= 10000) {
+        last_kin_check_ms = t0;
+        if (is_kin_module_active()) {
+          Logger::instance().warn("检测到已启用的 Kin 调度模块，为避免频率争写将退出并还原");
+          if (daemon_mode) {
+            DaemonState st;
+            st.state = "conflict";
+            daemon.publish(st);
+          }
+          g_stop.store(true);
+          break;
+        }
+      }
+    }
     round_util = 0.0;   // 非 FAS 态没有 util 观测，不要发布上一轮的陈旧值
     // 外部上报（App / 伴生守护）优先：能拿到 screen/charging 就不 fork dumpsys，
     // 这也是 AZenith「单写入方 + 伴生守护」思路在我们这套单进程架构里的落点。
@@ -2347,10 +2393,11 @@ int main(int argc, char** argv) {
       }
       scene.update_load(*load_src, t0);
     }
-    // Scene：freeform（小窗/PiP）可见时立即停 FAS —— 小窗挂机不算"在玩游戏"
-    if (cfg.get_bool("FG_FREEFORM_GUARD", true) && g_fg_watcher.result().freeform_visible) {
-      game_foreground.clear();
-    }
+    // 仅当游戏本身只在小窗时保留 game_foreground（解锁语义），只暂停本模块 FAS
+    const bool game_only_freeform =
+        cfg.get_bool("FG_FREEFORM_GUARD", true) &&
+        !game_foreground.empty() &&
+        g_fg_watcher.result().is_pkg_only_freeform(game_foreground);
     scene.observe(foreground, t0);
     // 风驰检测必须每轮做（进程扫描有缓存），而不是只在入场那一帧：
     //  - GameStateMachine 的 auto 分支要用真实检测结果，不能拿 POWERD_FENGCHI_ACTIVE
@@ -2363,22 +2410,30 @@ int main(int argc, char** argv) {
     gsm.update(game_foreground, fengchi_now, t0);
     // games.txt 热加载：改名单不用重启守护（与 v1.2.5 行为一致）
     static long games_mtime = 0;
+    static long games_json_mtime = 0;
     static long games_check_ts = 0;
     if (g_games_reload.exchange(false)) {
       // inotify 已确认文件变了：绕过 5 秒节流，立刻重读
       games_mtime = 0;
+      games_json_mtime = 0;
       games_check_ts = 0;
     }
     if (t0 - games_check_ts > 5000) {
       games_check_ts = t0;
       struct stat gst {};
-      const std::string gp = mod_dir + "/games.txt";
-      if (::stat(gp.c_str(), &gst) == 0 && static_cast<long>(gst.st_mtime) != games_mtime) {
-        games_mtime = static_cast<long>(gst.st_mtime);
-        const auto list = read_games_file(gp);
-        gsm.set_games(list);
-        load_game_overrides();   // games.json 与 games.txt 一起热更新
-        Logger::instance().info("游戏名单已重新加载：" + std::to_string(list.size()) + " 项");
+      struct stat jst {};
+      const std::string gp = powerd::resolve_mod_path(mod_dir, cfg.get_str("GAMES_FILE", "games.txt"));
+      const std::string gj = mod_dir + "/games.json";
+      long gm = 0, jm = 0;
+      if (::stat(gp.c_str(), &gst) == 0) gm = static_cast<long>(gst.st_mtime);
+      if (::stat(gj.c_str(), &jst) == 0) jm = static_cast<long>(jst.st_mtime);
+      if (gm != games_mtime || jm != games_json_mtime) {
+        games_mtime = gm;
+        games_json_mtime = jm;
+        games = read_games_file(gp);
+        load_game_overrides();
+        apply_games_union();
+        Logger::instance().info("游戏名单已重新加载：" + std::to_string(games.size()) + " 项");
       }
     }
 
@@ -2484,6 +2539,8 @@ int main(int argc, char** argv) {
     // 1.2.3 的语义是"接管方（系统调度 / FAS）先拿到满频，再自己往下调"，
     // 所以这里不看 takeover 类型，先写满，再交给后续规划。
     static bool prev_game = false;
+    static bool gpu_unlock_pending = false;
+    static int gpu_unlock_retries = 0;
     // 游戏态是否已交给外部接管方（系统调度 / 外部 fas-rs / 风驰）。
     // 必须每轮重算：入场那一帧 gsm 的状态一定是 kGameEnter，不可能等于 kGameSystem；
     // 只在入场赋值会让 system 接管整局都不生效，planner 每轮把 max 顶回硬件最高。
@@ -2522,13 +2579,17 @@ int main(int argc, char** argv) {
           unlocked++;
         }
       }
+      bool gpu_unlocked_ok = false;
       if (gpu.valid && gpu.hardware_max > 0) {
-        const long cur = read_long_file(gpu.max_path, 0);
-        if (cur > 0 && cur != gpu.hardware_max) gpu_exec.apply(gpu.hardware_max, cur);
+        const long cur_hz = read_gpu_max_hz(gpu);
+        gpu_unlocked_ok = (cur_hz > 0 && cur_hz == gpu.hardware_max) ||
+                          gpu_exec.apply(gpu.hardware_max, cur_hz);
+        gpu_unlock_pending = !gpu_unlocked_ok;
+        gpu_unlock_retries = 0;
       }
       Logger::instance().info("进入游戏态：" + gsm.package() + " · 已解锁 " +
                               std::to_string(unlocked) + " 个 CPU policy 到硬件最高频" +
-                              (gpu.valid ? "，GPU 上限已放开" : ""));
+                              (gpu.valid ? (gpu_unlocked_ok ? "，GPU 上限已放开" : "，GPU 上限解锁失败（将重试）") : ""));
       // 节点放权：把 CPU/GPU/调速器节点写权限交给系统（perfd/fpsgo/ged 才能真正接管）
       if (!dry_run) {
         int loosed = 0;
@@ -2538,7 +2599,7 @@ int main(int argc, char** argv) {
           }
         }
         if (gpu.valid) {
-          for (const std::string& n : {gpu.max_path, gpu.base_path + "/min_gpuclk",
+          for (const std::string& n : {gpu.max_path, gpu.min_path, gpu.base_path + "/min_gpuclk",
                                        gpu.base_path + "/max_pwrlevel",
                                        gpu.base_path + "/min_pwrlevel"}) {
             if (!n.empty() && loosen_node_perm(n, &game_perms)) ++loosed;
@@ -2622,7 +2683,7 @@ int main(int argc, char** argv) {
     }
 
     aux.set_suspended(game_active);
-    fas_ctrl.set_suspended(!fas_active);
+    fas_ctrl.set_suspended(!fas_active || game_only_freeform);
     if (!sampler.sample(proc_stat_path)) {
       // Android SELinux/容器策略可能拒绝 /proc/stat；不要把失败采样当作 0% 负载。
       Logger::instance().log_throttled(LogLevel::kWarn, "sampler_fail", 60000,
@@ -2818,6 +2879,27 @@ int main(int argc, char** argv) {
       inputs.push_back(input);
     }
 
+    if (game_active && gpu.valid && gpu_unlock_pending) {
+      const long cur_hz = read_gpu_max_hz(gpu);
+      const bool ok = (cur_hz > 0 && cur_hz == gpu.hardware_max) ||
+                      gpu_exec.apply(gpu.hardware_max, cur_hz);
+      if (ok) {
+        gpu_unlock_pending = false;
+        gpu_unlock_retries = 0;
+        Logger::instance().info("GPU 上限已放开");
+      } else {
+        ++gpu_unlock_retries;
+        if (gpu_unlock_retries >= 5) {
+          gpu_unlock_pending = false;
+          Logger::instance().warn("GPU 上限解锁失败（已重试 5 次）");
+        }
+      }
+    }
+    if (!game_active) {
+      gpu_unlock_pending = false;
+      gpu_unlock_retries = 0;
+    }
+
     // GPU 目标：常态 = GPU_PCT 封顶；游戏态 = 硬件最高频（解锁，与 CPU 一致）。
     // 不控制调速器：整个游戏态不写 scaling_governor，交回系统调度器决定。
     if (gpu.valid && !game_handed_over) {
@@ -2833,9 +2915,9 @@ int main(int argc, char** argv) {
       static long gpu_last_cfg = 0;
       const bool cfg_changed = gpu_last_cfg != 0 && gpu_target != 0 && gpu_target != gpu_last_cfg;
       if (gpu_target > 0 && !(gpu_ceil_only && game_active)) {
-        const long cur_gpu = read_long_file(gpu.max_path, 0);
-        const bool need = cfg_changed || (gpu_ceil_only ? (cur_gpu > 0 && cur_gpu > gpu_target)
-                                                        : (cur_gpu > 0 && cur_gpu != gpu_target));
+        const long cur_gpu = read_gpu_max_hz(gpu);
+        const bool need = cfg_changed || (gpu_ceil_only ? (cur_gpu == 0 || cur_gpu > gpu_target)
+                                                        : (cur_gpu != gpu_target));
         if (need) gpu_exec.apply(gpu_target, cur_gpu);
         if (cfg_changed) {
           Logger::instance().info("GPU 上限按新配置写入 " + std::to_string(gpu_target / 1000000) +
@@ -2910,14 +2992,25 @@ int main(int argc, char** argv) {
             }
           }
           const TakeoverDecision dec = freq_takeover.decide(req);
-          if (dec.write_min && exec_.write_min_freq(pl.policy, dec.min, req.cur_min)) {
-            auto& sv = takeover_min_saved[pl.policy];
-            if (sv.first == 0 && req.cur_min > 0) sv.second = req.cur_min;   // 接管前的原值
-            sv.first = dec.min;
-            save_takeover_min();
-          }
-          if (dec.write_max && exec_.write_max_freq(pl.policy, dec.max, cur)) {
-            for (auto& p : policies) if (p.name == pl.policy) p.current_max = dec.max;
+          auto do_write_min = [&]() {
+            if (dec.write_min && exec_.write_min_freq(pl.policy, dec.min, req.cur_min)) {
+              auto& sv = takeover_min_saved[pl.policy];
+              if (sv.first == 0 && req.cur_min > 0) sv.second = req.cur_min;   // 接管前的原值
+              sv.first = dec.min;
+              save_takeover_min();
+            }
+          };
+          auto do_write_max = [&]() {
+            if (dec.write_max && exec_.write_max_freq(pl.policy, dec.max, cur)) {
+              for (auto& p : policies) if (p.name == pl.policy) p.current_max = dec.max;
+            }
+          };
+          if (takeover_write_max_first(dec, req)) {
+            do_write_max();
+            do_write_min();
+          } else {
+            do_write_min();
+            do_write_max();
           }
           static std::map<std::string, std::string> last_reason;
           if ((dec.write_min || dec.write_max) && last_reason[pl.policy] != dec.reason) {

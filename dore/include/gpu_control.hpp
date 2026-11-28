@@ -33,6 +33,9 @@ struct GpuDevice {
 // 发现 GPU 设备；找不到返回 valid=false
 GpuDevice discover_gpu_device();
 
+// 读取 gpu.max_path 并统一换成 Hz（失败或 raw<=0 返回 0）。
+long read_gpu_max_hz(const GpuDevice& gpu);
+
 // 按百分比计算 GPU 上限（向下吸附到可用频点）
 long gpu_cap_for_pct(const GpuDevice& gpu, int pct);
 

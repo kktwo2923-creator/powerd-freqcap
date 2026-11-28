@@ -170,7 +170,7 @@ void ConfigLoader::load_defaults() {
   kv_["GAMES_FILE"] = "games.txt";
   kv_["GAMES"] = "";
   kv_["FAS_BIN"] = "fas-rs";
-  kv_["FAS_RUN_DIR"] = "/run/powerd-fas";
+  kv_["FAS_RUN_DIR"] = "run/fas";
   kv_["FAS_GAME_CAP_PCT"] = "100";
   kv_["FAS_DRY_RUN"] = "1";
   kv_["FAS_TARGET_FPS"] = "0";
@@ -229,7 +229,7 @@ void ConfigLoader::load_defaults() {
   kv_["BASELINE_INIT_ALLOW_SYS"] = "0";
   kv_["BASELINE_INIT_RESTORE"] = "1";
   // ---- P2：前台/窗口栈侦测（daemon 自己读，不依赖无障碍）----
-  kv_["FG_IGNORE_PKGS"] = "";
+  kv_["FG_IGNORE_PKGS"] = "com.oplus.games";
   kv_["FG_IME_PKGS"] = "";
   kv_["FG_FREEFORM_GUARD"] = "1";
   kv_["FG_MIN_AREA_PCT"] = "35";

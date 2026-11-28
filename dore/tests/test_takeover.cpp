@@ -282,6 +282,46 @@ int main() {
     check(!d2.write_max && !d2.write_min, "max-only：上限到位后 hold");
   }
 
+  // ---- critical + gov_unsafe：也要记 max_writes（P2-5）----
+  {
+    FreqTakeover t;
+    TakeoverParams p;
+    p.enabled = true;
+    p.write_min = true;
+    t.configure(p);
+    auto r = base_req();
+    r.critical = true;
+    r.gov_unsafe = true;
+    r.cur_max = 4608000;
+    r.target_max = 2611200;
+    const long before = t.max_writes();
+    const auto d = t.decide(r);
+    check(d.write_max && !d.write_min, "critical+gov_unsafe 只写 max");
+    check(t.max_writes() == before + 1, "critical+gov_unsafe 应 ++max_writes_");
+  }
+
+  // ---- 窗口上移时先写 max（P2-6）----
+  {
+    TakeoverDecision d;
+    d.write_max = true;
+    d.write_min = true;
+    d.max = 3000000;
+    d.min = 2000000;
+    TakeoverRequest r;
+    r.cur_max = 1500000;
+    check(takeover_write_max_first(d, r), "max 高于 cur_max 应先写 max");
+    r.cur_max = 2500000;
+    d.max = 2500000;
+    d.min = 2600000;
+    check(takeover_write_max_first(d, r), "min 将高于 cur_max 应先写 max");
+    r.cur_max = 3000000;
+    d.max = 2500000;
+    d.min = 1000000;
+    check(!takeover_write_max_first(d, r), "窗口下移应先写 min");
+    d.write_max = false;
+    check(!takeover_write_max_first(d, r), "不写 max 时不必先写 max");
+  }
+
   if (g_fail == 0) std::printf("test_takeover: ALL PASS\n");
   return g_fail == 0 ? 0 : 1;
 }

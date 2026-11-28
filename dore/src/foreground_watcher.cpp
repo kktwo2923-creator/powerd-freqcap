@@ -230,24 +230,29 @@ ForegroundResult select_foreground(std::vector<WindowInfo> windows, int screen_w
   const int small_pct = std::max(0, std::min(100, min_area_pct));
   const int land_pct = std::max(0, std::min(100, landscape_min_pct));
 
-  // 1) 分类：输入法 / 小窗 / 系统窗口
+  // 1) 分类：输入法 / 小窗 / 系统窗口（匹配与集合一律用剥离 ':' 后的包名）
   for (auto& w : windows) {
     if (w.pkg.empty()) continue;
-    if (!w.is_ime && (ime_pkgs.count(w.pkg) != 0 || contains_ci(w.pkg, "inputmethod"))) {
+    const std::string np = strip_pkg_process_suffix(w.pkg);
+    if (!w.is_ime && (ime_pkgs.count(np) != 0 || ime_pkgs.count(w.pkg) != 0 ||
+                      contains_ci(np, "inputmethod"))) {
       w.is_ime = true;
     }
     if (w.is_ime) {
       r.ime_visible = true;
       continue;
     }
-    if (ignore_pkgs.count(w.pkg) != 0) continue;
-    const bool system_pkg = (w.pkg == "android" || w.pkg == "com.android.systemui");
+    if (ignore_pkgs.count(np) != 0 || ignore_pkgs.count(w.pkg) != 0) continue;
+    const bool system_pkg = (np == "android" || np == "com.android.systemui");
     if (system_pkg) continue;
     // 小窗：显式标记，或几何明显小于屏幕（输入法/系统窗口已排除在外）
     const bool small = w.visible && w.has_frame && screen_area > 0 &&
                        w.area() * 100 < screen_area * small_pct;
     if (w.freeform_flag || small) {
-      if (w.visible) r.freeform_visible = true;
+      if (w.visible) {
+        r.freeform_visible = true;
+        if (!np.empty()) r.freeform_pkgs.insert(np);
+      }
       w.freeform_flag = true;   // 标记后不参与前台竞争
     }
   }
@@ -256,14 +261,16 @@ ForegroundResult select_foreground(std::vector<WindowInfo> windows, int screen_w
   std::vector<const WindowInfo*> cands;
   for (const auto& w : windows) {
     if (w.pkg.empty() || w.is_ime || w.freeform_flag) continue;
-    if (ignore_pkgs.count(w.pkg) != 0) continue;
-    if (w.pkg == "android" || w.pkg == "com.android.systemui") continue;
+    const std::string np = strip_pkg_process_suffix(w.pkg);
+    if (ignore_pkgs.count(np) != 0 || ignore_pkgs.count(w.pkg) != 0) continue;
+    if (np == "android" || np == "com.android.systemui") continue;
     if (!w.visible || w.obscured) continue;
     if (w.has_frame && screen_area > 0 && w.area() * 100 < screen_area * land_pct) {
       // 面积不够半屏：横屏下直接淘汰；竖屏下也先排除（它已经被判成小窗）
       if (r.landscape) continue;
     }
     cands.push_back(&w);
+    if (!np.empty()) r.fullscreen_pkgs.insert(np);
   }
   if (cands.empty()) return r;
 
@@ -288,7 +295,7 @@ ForegroundResult select_foreground(std::vector<WindowInfo> windows, int screen_w
     }
     if (best) r.focused_used = false;
   }
-  if (best) r.package = best->pkg;
+  if (best) r.package = strip_pkg_process_suffix(best->pkg);
   return r;
 }
 

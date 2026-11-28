@@ -55,6 +55,7 @@ TakeoverDecision FreqTakeover::decide(const TakeoverRequest& r) {
     if (r.gov_unsafe) {
       d.write_min = false;
       d.reason = d.write_max ? "max-only(gov)" : "gov-unsafe";
+      if (d.write_max) ++max_writes_;
       return d;
     }
     d.write_min = !(r.cur_min > 0 && r.cur_min == max);

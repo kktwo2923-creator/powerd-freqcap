@@ -140,6 +140,18 @@ int main() {
     assert(gsm.state() == GameState::kNormal);
   }
 
+  // --- 场景 9：games.txt / 前台带 :process 后缀仍识别为游戏 ---
+  {
+    DryRunFasBackend backend(true);
+    GameStateMachine gsm(GameTakeover::kAuto, 3000, 10000, &backend);
+    gsm.set_games({"com.example.game1:ui", "com.example.game2"});
+    assert(gsm.is_game_package("com.example.game1"));
+    assert(gsm.is_game_package("com.example.game1:push"));
+    gsm.update("com.example.game1:ui", false, 1000);
+    assert(gsm.state() == GameState::kGameEnter);
+    assert(gsm.package() == "com.example.game1");
+  }
+
   std::cout << "all game state tests passed\n";
   return 0;
 }

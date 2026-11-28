@@ -260,6 +260,13 @@ bool GpuCapExecutor::write(long value, long current) {
   return true;
 }
 
+long read_gpu_max_hz(const GpuDevice& gpu) {
+  if (gpu.max_path.empty()) return 0;
+  const long raw = read_long_file(gpu.max_path, 0);
+  if (raw <= 0) return 0;
+  return gpu.max_is_mhz ? raw * 1000000L : raw;
+}
+
 bool GpuCapExecutor::apply(long cap_hz, long current_hz) { return write(cap_hz, current_hz); }
 
 bool GpuCapExecutor::restore(long original_hz) { return write(original_hz, 0); }

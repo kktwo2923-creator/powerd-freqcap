@@ -12,6 +12,8 @@
 // 前两步可以完全离线单测。
 #pragma once
 
+#include "mod_path.hpp"
+
 #include <set>
 #include <string>
 #include <vector>
@@ -46,6 +48,13 @@ struct ForegroundResult {
   bool focused_used = false;       // 是否用了"焦点优先"规则（诊断用）
   int screen_w = 0;
   int screen_h = 0;
+  std::set<std::string> freeform_pkgs;     // 可见且被判为小窗/PiP 的归一化包名
+  std::set<std::string> fullscreen_pkgs;   // 进入候选的非小窗归一化包名
+  // 当且仅当归一化后的 pkg 属于小窗集合且不属于全屏集合
+  bool is_pkg_only_freeform(const std::string& pkg) const {
+    const std::string n = strip_pkg_process_suffix(pkg);
+    return !n.empty() && freeform_pkgs.count(n) != 0 && fullscreen_pkgs.count(n) == 0;
+  }
 };
 
 // 从一行里抠包名（u0 com.pkg/.Act / com.pkg/com.pkg.Act）
