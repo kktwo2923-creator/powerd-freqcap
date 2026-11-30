@@ -1,0 +1,12 @@
+# 自动生成：socpk.com /api/chips（骁龙 8 Elite）
+# 簇（socpk 标称）：Oryon L (v2) 4.32GHz / Oryon M (v2) 3.53GHz
+# 甜点档只用百分比：中间/性能簇上限 72%、prime 簇下限 40%（依据 8E5 限频模块实测）
+[soc]
+soc = "SM8750"
+aliases = ["SM8750", "sun"]
+
+[cluster.mid]
+soft_limit_pct = 72
+
+[cluster.prime]
+floor_pct = 40

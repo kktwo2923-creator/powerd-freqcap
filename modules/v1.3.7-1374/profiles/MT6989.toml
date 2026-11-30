@@ -1,0 +1,12 @@
+# 自动生成：socpk.com /api/chips（天玑 9300）
+# 簇（socpk 标称）：Cortex-X4 3.25GHz / Cortex-X4 2.85GHz / Cortex-A720 2.0GHz
+# 甜点档只用百分比：中间/性能簇上限 72%、prime 簇下限 40%（依据 8E5 限频模块实测）
+[soc]
+soc = "MT6989"
+aliases = ["MT6989"]
+
+[cluster.mid]
+soft_limit_pct = 72
+
+[cluster.prime]
+floor_pct = 40

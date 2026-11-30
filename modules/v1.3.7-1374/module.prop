@@ -1,0 +1,7 @@
+id=powerd_freqcap
+name=自适配动态限频
+versionCode=1374
+version=v1.3.7
+author=Ktwo
+description=自适配多SoC频率管理 v1.3.7（1374）：前台检测 v2 —— 守护内不再执行 dumpsys（游戏全屏时 WindowManager binder 进 D 态会永久堵死主循环），改为 run/app_state 推送 + top-app cpuset + 进程存活三层零 fork 来源；新增 FG_BACKEND / FG_PUSH_TTL_MS / FG_CPUSET_TTL_MS / FG_LASTGOOD_SEC / FG_STICKY。其余同 v1.3.6fix3。内置 APP 1.0.10（113）。
+updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap
