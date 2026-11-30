@@ -35,6 +35,7 @@
 #include "adaptive_band.hpp"
 #include "baseline_init.hpp"
 #include "foreground_watcher.hpp"
+#include "foreground_cpuset.hpp"
 #include "games_json.hpp"
 #include "games_union.hpp"
 #include "scene_limiter.hpp"
@@ -392,6 +393,9 @@ static bool fengchi_active_now(const std::vector<powerd::CpuPolicy>& policies,
 // App/脚本引擎读同一份文件；本进程是唯一写入方（原 fgd 守护已合并进来）。
 // 本进程最后一次写 run/app_fg 的墙钟秒：用来区分「App 写的」和「自己写的」。
 static long g_app_fg_own_write_ts = 0;
+// 外部推送（run/app_state）的新鲜窗口：超过即回落到本地检测。
+// Kin 用 3×2s 心跳 = 6000ms；这里做成可配，默认一致。
+static long g_fg_push_ttl_ms = 6000;
 
 static void write_app_fg(const std::string& dir, const std::string& pkg, bool sleeping) {
   if (dir.empty() || pkg.empty()) return;
@@ -440,7 +444,10 @@ static bool parse_app_state_file(const std::string& path, bool require_external,
   }
   if (pkg.empty() || pkg == "-") return false;
   const long now = static_cast<long>(::time(nullptr));
-  if (now < ts || now - ts > 5) return false;   // 过期数据比没有更危险
+  // 过期数据比没有更危险：超过推送 TTL（默认 6000ms，向上取整到秒）就作废，
+  // 回落到 cpuset / last_good。App 心跳要快于此值。
+  const long ttl_s = std::max(1L, (g_fg_push_ttl_ms + 999) / 1000);
+  if (now < ts || now - ts > ttl_s) return false;
   if (require_external) {
     // 旧通道 run/app_fg 本进程每轮也会写：只有 mtime 晚于自己最后一次写入
     // 才承认是外部写的，否则读回来的就是自己上一轮的值（前台包会冻结）。
@@ -475,6 +482,8 @@ static AppStateFile read_app_state(const std::string& dir) {
 //   2. 把结果写 run/app_fg，App / 脚本引擎 / 本进程读同一份；
 //   3. freeform（小窗/PiP）可见时，游戏态判定要让路（Scene 直接停 FAS）。
 static powerd::ForegroundWatcher g_fg_watcher;
+// cpuset 快路径使用的忽略名单（与窗口栈 watcher 同一个 FG_IGNORE_PKGS）
+static std::set<std::string> g_fg_ignore_pkgs;
 
 static void configure_foreground_watcher(const powerd::ConfigLoader& cfg) {
   std::set<std::string> ignore = powerd::parse_pkg_set(cfg.get_str("FG_IGNORE_PKGS", ""));
@@ -482,6 +491,8 @@ static void configure_foreground_watcher(const powerd::ConfigLoader& cfg) {
   ignore.insert("com.android.systemui");
   ignore.insert("com.oplus.games");
   g_fg_watcher.set_ignore(ignore);
+  g_fg_ignore_pkgs = ignore;
+  g_fg_push_ttl_ms = std::max(1000L, cfg.get_long("FG_PUSH_TTL_MS", 6000));
 
   std::set<std::string> ime = powerd::default_ime_packages();
   for (const auto& p : powerd::parse_pkg_set(cfg.get_str("FG_IME_PKGS", ""))) ime.insert(p);
@@ -500,6 +511,58 @@ static std::string detect_foreground_full() {
   if (!g_fg_watcher.refresh()) return "";
   g_fg_dump_ok_ms = now_ms();
   return g_fg_watcher.result().package;
+}
+
+// ── 前台检测 v2（对齐 Kin v1.1b / 261129）────────────────────────────────
+// 优先级：① 推送 run/app_state（App 上报，TTL=g_fg_push_ttl_ms）
+//         → ② top-app cpuset 快路径（零 fork，FG_CPUSET_TTL_MS 缓存）
+//         → ③ last_good + 进程存活（扫 /proc）
+//         → ④ dumpsys 窗口栈（仅 FG_BACKEND=dumpsys 显式开启）
+// dumpsys 在游戏全屏时会让 WindowManager binder 进 D 态，timeout 打不断、
+// pclose 回收不了，旧实现每 1~2 秒 fork 一次，正是 Kin 判死的那个坑。
+static powerd::TopAppCache g_fg_cpuset;
+static std::string g_fg_last_good;
+static long g_fg_last_good_ms = 0;
+static std::string g_fg_src = "none";
+
+static bool fg_dumpsys_enabled(const powerd::ConfigLoader& cfg) {
+  return cfg.get_str("FG_BACKEND", "auto") == "dumpsys" ||
+         cfg.get_bool("FG_DUMPSYS", false);
+}
+
+static std::string detect_foreground_v2(const powerd::ConfigLoader& cfg, long now,
+                                        long probe_interval_ms) {
+  // ① cpuset 快路径（不 fork；空结果也缓存，避免读空时扫全表）
+  powerd::CpusetPaths paths;
+  const long ttl = std::max(0L, cfg.get_long("FG_CPUSET_TTL_MS", 300));
+  std::string pkg;
+  if (g_fg_cpuset.get(paths, g_fg_ignore_pkgs, now, ttl, &pkg)) {
+    g_fg_last_good = pkg;
+    g_fg_last_good_ms = now;
+    g_fg_src = "cpuset";
+    return pkg;
+  }
+  // ② last_good + 进程存活：窗口至少覆盖一拍，cpuset 偶发读空时不再抖动
+  const long sec = std::max(0L, cfg.get_long("FG_LASTGOOD_SEC", 2));
+  if (sec > 0 && !g_fg_last_good.empty()) {
+    const long window = std::max(sec * 1000, probe_interval_ms + 500);
+    if (now - g_fg_last_good_ms <= window && powerd::package_running(g_fg_last_good)) {
+      g_fg_src = "last_good";
+      return g_fg_last_good;
+    }
+  }
+  // ③ dumpsys 仅在显式开启时兜底（特殊 ROM 的逃生门）
+  if (fg_dumpsys_enabled(cfg)) {
+    const std::string fg = detect_foreground_full();
+    if (!fg.empty()) {
+      g_fg_last_good = fg;
+      g_fg_last_good_ms = now;
+      g_fg_src = "dumpsys";
+    }
+    return fg;
+  }
+  g_fg_src = "none";
+  return {};
 }
 
 // ── CPU 温度（AUX_TEMP_C 用）─────────────────────────────────────────────
@@ -2419,17 +2482,22 @@ int main(int argc, char** argv) {
       static std::string last_fg;
       static long last_fg_ts = 0;
       static long last_probe_ts = 0;
-      // dumpsys window 一次几百 ms ~ 2s：每轮都跑会把主循环拖成忙循环，
-      // 还把 system_server 压住。前台包名 1 秒粒度足够（场景驻留本来就是秒级）。
-      // 游戏态放宽探测间隔：dumpsys window 一次几百 ms，正打在游戏的
-      // system_server 事务上；离开游戏晚 1 秒发现，有 GAME_EXIT_GRACE_SEC 兜着。
-      const long fg_probe_ms = std::max(200L, cfg.get_long("FG_PROBE_MS", 1000));
-      const long fg_probe_game_ms =
-          std::max(fg_probe_ms, cfg.get_long("FG_PROBE_GAME_MS", 2000));
+      // 前台检测 v2：cpuset 快路径零 fork（几百微秒），FG_PROBE_MS 只是下限节流；
+      // dumpsys 模式（显式开启）一次几百 ms，仍按旧的 1~2 秒跑。
+      const bool use_dumpsys = fg_dumpsys_enabled(cfg);
+      // 两套间隔：dumpsys 一次几百 ms（FG_PROBE_MS/FG_PROBE_GAME_MS），
+      // cpuset 快路径零 fork（FG_CPUSET_PROBE_MS/FG_CPUSET_GAME_PROBE_MS）。
+      const long fg_probe_ms = use_dumpsys
+          ? std::max(200L, cfg.get_long("FG_PROBE_MS", 1000))
+          : std::max(120L, cfg.get_long("FG_CPUSET_PROBE_MS", 300));
+      const long fg_probe_game_ms = use_dumpsys
+          ? std::max(fg_probe_ms, cfg.get_long("FG_PROBE_GAME_MS", 2000))
+          : std::max(fg_probe_ms, cfg.get_long("FG_CPUSET_GAME_PROBE_MS", 600));
       long probe_interval =
           gsm.state() != GameState::kNormal ? fg_probe_game_ms : fg_probe_ms;
-      // dumpsys 连续失败（ROM 限制/超时）：指数退避到 8s，别每轮 fork 一次
-      if (g_fg_fail_streak > 0) {
+      // dumpsys 连续失败（ROM 限制/超时）：指数退避到 8s。
+      // cpuset 模式没有这个失败面（读失败只是返回空），g_fg_fail_streak 恒 0。
+      if (use_dumpsys && g_fg_fail_streak > 0) {
         const int shift = std::min(g_fg_fail_streak, 3);
         probe_interval *= (1 << shift);
         if (probe_interval > 8000) probe_interval = 8000;
@@ -2438,16 +2506,21 @@ int main(int argc, char** argv) {
       if (g_probe_now.exchange(false) || t0 - last_probe_ts >= probe_interval) {
         last_probe_ts = t0;
         if (app_state.valid && app_state.sleeping == 0 && !app_state.pkg.empty()) {
-          // 外部上报新鲜：直接用，完全跳过 dumpsys
+          // 外部上报新鲜（TTL=g_fg_push_ttl_ms）：绝对信任，跳过所有本地检测
           fg = app_state.pkg;
           g_fg_fail_streak = 0;
+          g_fg_src = "push";
+          g_fg_last_good = fg;
+          g_fg_last_good_ms = t0;
         } else {
           const long ok_before = g_fg_dump_ok_ms;
-          fg = detect_foreground_full();
-          if (g_fg_dump_ok_ms == ok_before) {
-            if (g_fg_fail_streak < 3) ++g_fg_fail_streak;
-          } else {
-            g_fg_fail_streak = 0;
+          fg = detect_foreground_v2(cfg, t0, probe_interval);
+          if (use_dumpsys) {
+            if (g_fg_dump_ok_ms == ok_before) {
+              if (g_fg_fail_streak < 3) ++g_fg_fail_streak;
+            } else {
+              g_fg_fail_streak = 0;
+            }
           }
         }
       }
@@ -2457,7 +2530,7 @@ int main(int argc, char** argv) {
         foreground = fg;
         write_app_fg(mod_dir, fg, false);
       } else if (t0 - last_fg_ts <= 6000) {
-        foreground = last_fg;   // 瞬时 dumpsys 空结果，保留 6 秒防闪断
+        foreground = last_fg;   // 瞬时检测空结果，保留 6 秒防闪断
       } else {
         last_fg.clear();
       }
@@ -2466,7 +2539,9 @@ int main(int argc, char** argv) {
       static std::string logged_fg;
       if (foreground != logged_fg) {
         logged_fg = foreground;
-        Logger::instance().info("前台应用: " + (foreground.empty() ? std::string("(空)") : foreground));
+        Logger::instance().info(
+            "前台应用: " + (foreground.empty() ? std::string("(空)") : foreground) +
+            " (src=" + g_fg_src + ")");
       }
     }
     // 焦点包名不是游戏时，再用两个兜底判据确认「游戏是不是还在」：
@@ -2505,7 +2580,8 @@ int main(int argc, char** argv) {
         game_seen = true;
       }
     }
-    if (!game_seen && game_keep_visible && gsm.state() != GameState::kNormal && !g_screen_off) {
+    if (!game_seen && game_keep_visible && gsm.state() != GameState::kNormal && !g_screen_off &&
+        fg_dumpsys_enabled(cfg)) {
       // 兜底：个别 ROM 的 oom 策略把「小窗里的游戏」也算感知级，用可见窗口再确认一次
       static long vis_check_ts = 0;
       static std::string vis_hit;
@@ -2532,7 +2608,7 @@ int main(int argc, char** argv) {
     }
     // 仅当游戏本身只在小窗时保留 game_foreground（解锁语义），只暂停本模块 FAS
     const bool game_only_freeform =
-        cfg.get_bool("FG_FREEFORM_GUARD", true) &&
+        cfg.get_bool("FG_FREEFORM_GUARD", true) && fg_dumpsys_enabled(cfg) &&
         !game_foreground.empty() &&
         g_fg_watcher.result().is_pkg_only_freeform(game_foreground);
     scene.observe(foreground, t0);

@@ -8,10 +8,16 @@
 //   5. 系统窗口（systemui / android）参与竞争。
 // 这些都靠纯函数 select_foreground() 覆盖，不需要真机。
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <unistd.h>
 
 #include "foreground_watcher.hpp"
+#include "foreground_cpuset.hpp"
 
 using namespace powerd;
 
@@ -222,6 +228,120 @@ int main() {
     check(r.package.empty(), "只有游戏小窗时前台应为空，实际 " + r.package);
     check(r.is_pkg_only_freeform("com.tencent.tmgp.sgame"), "游戏仅小窗时 is_pkg_only_freeform");
     check(!r.is_pkg_only_freeform("com.tencent.mm"), "未出现的包不是 only-freeform");
+  }
+
+
+  // ---- 12) 前台检测 v2：cpuset 快路径 + 进程存活（Kin v1.1b）----
+  {
+    namespace fs = std::filesystem;
+    const fs::path root =
+        fs::temp_directory_path() / ("powerd_fg_" + std::to_string(::getpid()));
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root / "proc", ec);
+    fs::create_directories(root / "cpuset", ec);
+    CpusetPaths paths;
+    paths.procs = (root / "cpuset" / "cgroup.procs").string();
+    paths.tasks = (root / "cpuset" / "tasks").string();
+    paths.proc_root = (root / "proc").string();
+
+    auto add_proc = [&](int pid, const std::string& name) {
+      const fs::path d = root / "proc" / std::to_string(pid);
+      fs::create_directories(d, ec);
+      std::ofstream f((d / "cmdline").string(), std::ios::binary | std::ios::trunc);
+      f.write(name.data(), static_cast<std::streamsize>(name.size()));
+      f.put('\0');
+    };
+    auto set_pids = [&](const std::vector<int>& pids, bool tasks) {
+      std::ofstream f(tasks ? paths.tasks : paths.procs, std::ios::trunc);
+      for (int p : pids) f << p << '\n';
+    };
+    const std::set<std::string> ignore = {"com.oplus.games"};
+
+    // 12.1 空 cpuset
+    {
+      const auto r = scan_top_app(paths, ignore);
+      check(r.best.empty() && !r.saw_black, "空 cpuset 不应给出前台");
+    }
+    // 12.2 单个应用
+    add_proc(101, "com.tencent.tmgp.sgame");
+    set_pids({101}, false);
+    {
+      const auto r = scan_top_app(paths, ignore);
+      check(r.best == "com.tencent.tmgp.sgame",
+            "cgroup.procs 单进程应选中，实际 " + r.best);
+    }
+    // 12.3 剥 :子进程后缀
+    add_proc(102, "com.tencent.tmgp.sgame:unity");
+    set_pids({102}, false);
+    {
+      const auto r = scan_top_app(paths, ignore);
+      check(r.best == "com.tencent.tmgp.sgame", ":unity 应剥掉，实际 " + r.best);
+    }
+    // 12.4 桌面在 top-app + 游戏 → 跳过黑名单
+    add_proc(103, "com.oppo.launcher");
+    add_proc(104, "com.miHoYo.Yuanshen");
+    set_pids({103, 104}, false);
+    {
+      const auto r = scan_top_app(paths, ignore);
+      check(r.best == "com.miHoYo.Yuanshen", "桌面应被黑名单跳过，实际 " + r.best);
+      check(r.saw_black, "应标记看到过黑名单");
+    }
+    // 12.5 只有桌面 → 无前台
+    set_pids({103}, false);
+    {
+      const auto r = scan_top_app(paths, ignore);
+      check(r.best.empty() && r.saw_black, "只有桌面时不应给前台");
+    }
+    // 12.6 cgroup.procs 空时回退 tasks
+    set_pids({}, false);
+    set_pids({104}, true);
+    {
+      const auto r = scan_top_app(paths, ignore);
+      check(r.best == "com.miHoYo.Yuanshen",
+            "cgroup.procs 空时应回退 tasks，实际 " + r.best);
+    }
+    // 12.7 want_found（小窗/分屏判据）
+    {
+      const auto r = scan_top_app(paths, ignore, "com.miHoYo.Yuanshen");
+      check(r.want_found, "want 在 top-app 时应报告 found");
+      const auto r2 = scan_top_app(paths, ignore, "com.absent.app");
+      check(!r2.want_found, "want 不在 top-app 时不应误报");
+    }
+    // 12.8 package_running
+    {
+      check(package_running("com.miHoYo.Yuanshen", paths.proc_root), "存活进程应命中");
+      check(!package_running("com.absent.app", paths.proc_root), "不存在的包不应命中");
+      check(!package_running("", paths.proc_root), "空包名不应命中");
+    }
+    // 12.9 缓存：TTL 内不重扫（空结果也缓存），过期后重扫
+    {
+      TopAppCache cache;
+      std::string out;
+      const bool hit1 = cache.get(paths, ignore, 1000, 300, &out);
+      check(hit1 && out == "com.miHoYo.Yuanshen", "首次扫描应命中，实际 " + out);
+      set_pids({103}, false);   // 改成只有桌面
+      set_pids({}, true);       // tasks 也要清掉（12.6 留下的 104）
+      const bool hit2 = cache.get(paths, ignore, 1100, 300, &out);
+      check(hit2 && out == "com.miHoYo.Yuanshen", "TTL 内应沿用缓存，实际 " + out);
+      const bool hit3 = cache.get(paths, ignore, 1400, 300, &out);
+      check(!hit3, "TTL 过期后应重扫并看到空结果");
+      bool saw_black = false;
+      cache.get(paths, ignore, 1500, 300, &out, &saw_black);
+      check(saw_black, "缓存也应记住黑名单标记");
+    }
+    // 12.10 包名/黑名单纯函数
+    {
+      check(valid_package_name("com.a.b"), "合法包名应通过");
+      check(!valid_package_name("nodot"), "无点号应拒绝");
+      check(!valid_package_name("a/b"), "斜杠应拒绝");
+      check(!valid_package_name(""), "空串应拒绝");
+      check(foreground_blacklisted("com.oppo.launcher"), "桌面应进黑名单");
+      check(foreground_blacklisted("com.baidu.input_huawei"), "input_ 前缀应进黑名单");
+      check(foreground_blacklisted("com.android.systemui"), "systemui 应进黑名单");
+      check(!foreground_blacklisted("com.miHoYo.Yuanshen"), "游戏不应进黑名单");
+    }
+    fs::remove_all(root, ec);
   }
 
   if (g_fail == 0) std::printf("foreground_tests: OK\n");

@@ -155,6 +155,8 @@ void ConfigLoader::load_defaults() {
   // 前台探测间隔（ms）：游戏态放宽可以减少对 system_server 的打扰
   kv_["FG_PROBE_MS"] = "1000";
   kv_["FG_PROBE_GAME_MS"] = "2000";
+  kv_["FG_CPUSET_PROBE_MS"] = "300";
+  kv_["FG_CPUSET_GAME_PROBE_MS"] = "600";
   // 熄屏且非游戏时的采样周期（ms）：放慢采样省电，亮屏/进游戏立刻恢复
   kv_["IDLE_SAMPLE_MS"] = "5000";
   // 游戏态兜底判定：小窗/分屏/画中画下焦点被抢走，但游戏窗口仍可见或进程还在后台跑，
@@ -229,9 +231,17 @@ void ConfigLoader::load_defaults() {
   kv_["BASELINE_INIT_ALLOW_SYS"] = "0";
   kv_["BASELINE_INIT_RESTORE"] = "1";
   // ---- P2：前台/窗口栈侦测（daemon 自己读，不依赖无障碍）----
+  // v2（对齐 Kin v1.1b）：默认不再执行 dumpsys —— 游戏全屏时 WindowManager
+  // 的 binder 会进 D 态，timeout/pclose 都救不了，会把主循环永久堵死。
+  // 前台来源改为：推送 run/app_state → top-app cpuset → last_good 存活。
+  kv_["FG_BACKEND"] = "auto";       // auto/cpuset = 不跑 dumpsys；dumpsys = 显式开启
+  kv_["FG_DUMPSYS"] = "0";          // 兼容旧配置的逃生门，1 等价 FG_BACKEND=dumpsys
+  kv_["FG_PUSH_TTL_MS"] = "6000";   // App 推送有效期（3×2s 心跳）
+  kv_["FG_CPUSET_TTL_MS"] = "300";  // cpuset 快路径缓存（空结果也缓存）
+  kv_["FG_LASTGOOD_SEC"] = "2";     // cpuset 读空时用上一个前台，要求进程存活
   kv_["FG_IGNORE_PKGS"] = "com.oplus.games";
   kv_["FG_IME_PKGS"] = "";
-  kv_["FG_FREEFORM_GUARD"] = "0";   // 与随包 powerd.conf 一致；1=小窗时暂停 FAS
+  kv_["FG_FREEFORM_GUARD"] = "0";   // 与随包 powerd.conf 一致；1=小窗时暂停 FAS（需 dumpsys）
   kv_["FG_MIN_AREA_PCT"] = "35";
   kv_["FG_LANDSCAPE_MIN_PCT"] = "50";
   // ---- P5：AUX 动态调频（min/max 联动 + 速率限制）----

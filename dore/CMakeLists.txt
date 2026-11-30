@@ -13,6 +13,7 @@ set(POWERD_CORE_SOURCES
   src/scene_like_controller.cpp
   src/thread_util.cpp
   src/foreground_watcher.cpp
+  src/foreground_cpuset.cpp
   src/baseline_init.cpp
   src/adaptive_band.cpp
   src/scene_limiter.cpp
@@ -43,6 +44,7 @@ add_library(powerd_core_lib STATIC
   src/scene_like_controller.cpp
   src/thread_util.cpp
   src/foreground_watcher.cpp
+  src/foreground_cpuset.cpp
   src/baseline_init.cpp
   src/adaptive_band.cpp
   src/scene_limiter.cpp
