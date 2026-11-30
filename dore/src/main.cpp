@@ -521,6 +521,7 @@ static std::string detect_foreground_full() {
 // dumpsys 在游戏全屏时会让 WindowManager binder 进 D 态，timeout 打不断、
 // pclose 回收不了，旧实现每 1~2 秒 fork 一次，正是 Kin 判死的那个坑。
 static powerd::TopAppCache g_fg_cpuset;
+static powerd::PresenceCache g_fg_presence;
 static std::string g_fg_last_good;
 static long g_fg_last_good_ms = 0;
 static std::string g_fg_src = "none";
@@ -546,7 +547,8 @@ static std::string detect_foreground_v2(const powerd::ConfigLoader& cfg, long no
   const long sec = std::max(0L, cfg.get_long("FG_LASTGOOD_SEC", 2));
   if (sec > 0 && !g_fg_last_good.empty()) {
     const long window = std::max(sec * 1000, probe_interval_ms + 500);
-    if (now - g_fg_last_good_ms <= window && powerd::package_running(g_fg_last_good)) {
+    if (now - g_fg_last_good_ms <= window &&
+        g_fg_presence.alive(g_fg_last_good, "/proc", now, 2000)) {
       g_fg_src = "last_good";
       return g_fg_last_good;
     }

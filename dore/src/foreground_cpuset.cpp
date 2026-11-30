@@ -134,6 +134,24 @@ bool package_running(std::string_view pkg, const std::string& proc_root) {
   return found;
 }
 
+bool PresenceCache::alive(std::string_view pkg, const std::string& proc_root, long now_ms,
+                           long ttl_ms) {
+  if (pkg.empty()) return false;
+  if (ready_ && pkg_ == pkg && now_ms - at_ms_ >= 0 && now_ms - at_ms_ < ttl_ms) return val_;
+  val_ = package_running(pkg, proc_root);
+  pkg_.assign(pkg.data(), pkg.size());
+  ready_ = true;
+  at_ms_ = now_ms;
+  return val_;
+}
+
+void PresenceCache::invalidate() {
+  pkg_.clear();
+  val_ = false;
+  ready_ = false;
+  at_ms_ = 0;
+}
+
 bool TopAppCache::get(const CpusetPaths& paths, const std::set<std::string>& ignore,
                       long now_ms, long ttl_ms, std::string* out, bool* saw_black) {
   if (ready_ && now_ms - at_ms_ >= 0 && now_ms - at_ms_ < ttl_ms) {

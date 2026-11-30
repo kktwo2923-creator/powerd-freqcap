@@ -341,6 +341,18 @@ int main() {
       check(foreground_blacklisted("com.android.systemui"), "systemui 应进黑名单");
       check(!foreground_blacklisted("com.miHoYo.Yuanshen"), "游戏不应进黑名单");
     }
+    // 12.11 PresenceCache：TTL 内不重扫 /proc
+    {
+      PresenceCache pc;
+      check(pc.alive("com.miHoYo.Yuanshen", paths.proc_root, 1000, 2000),
+            "存活缓存首次应命中");
+      std::error_code ec2;
+      fs::remove_all(root / "proc" / "104", ec2);   // 进程"退出"
+      check(pc.alive("com.miHoYo.Yuanshen", paths.proc_root, 2000, 2000),
+            "TTL 内应沿用缓存（不重扫）");
+      check(!pc.alive("com.miHoYo.Yuanshen", paths.proc_root, 4000, 2000),
+            "TTL 过期后重扫应判不在");
+    }
     fs::remove_all(root, ec);
   }
 

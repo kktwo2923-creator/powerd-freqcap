@@ -44,6 +44,19 @@ TopAppScan scan_top_app(const CpusetPaths& paths,
 // 包名是否还有进程在跑（主进程或 :子进程任一命中）。
 bool package_running(std::string_view pkg, const std::string& proc_root = "/proc");
 
+// 进程存活缓存（对齐 Kin PresenceCache）：同一包名在 ttl 内不重复扫 /proc。
+class PresenceCache {
+ public:
+  bool alive(std::string_view pkg, const std::string& proc_root, long now_ms, long ttl_ms);
+  void invalidate();
+
+ private:
+  std::string pkg_;
+  bool val_ = false;
+  bool ready_ = false;
+  long at_ms_ = 0;
+};
+
 // 带缓存的 cpuset 快路径：ttl_ms=300 时同一拍内不重复扫（空结果也缓存，
 // 避免 cpuset 读空时每轮扫全表）。
 class TopAppCache {
