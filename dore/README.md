@@ -25,9 +25,15 @@ The process adapter invokes `fas-rs run <run-dir>/fas-games.toml` and emits the 
 `powerd` 默认不再执行 `dumpsys`：游戏全屏时 WindowManager 的 binder 会进 D 态，
 `timeout` 打不断、`pclose` 回收不了，会把主循环永久堵死。前台改为三层零 fork 来源：
 
-1. `run/app_state` 推送（App 上报，`FG_PUSH_TTL_MS` 内绝对信任，跳过所有本地检测）；
-2. `/dev/cpuset/top-app` 直读（`cgroup.procs` → `tasks` → `/proc/<pid>/cmdline`，
-   `FG_CPUSET_TTL_MS` 缓存，空结果也缓存；桌面/输入法/systemui/无障碍进黑名单）；
+1. `run/app_state` 推送（App 上报，`FG_PUSH_TTL_MS` 内生效；只接受 root 属主文件，
+   包名必须合法，`sleeping` / `screen` / `charging` 只认合法枚举，否则整份作废）；
+2. cpuset 直读（`cgroup.procs` → `tasks` → `/proc/<pid>/cmdline`，
+   `FG_CPUSET_TTL_MS` 缓存，空结果也缓存；桌面/输入法/systemui/无障碍进黑名单）。
+   路径默认自动探测 `/dev/cpuset/top-app` → `/sys/fs/cgroup/top-app` → foreground 组，
+   可用 `FG_CPUSET_DIR` / `FG_CPUSET_PROCS` / `FG_CPUSET_TASKS` / `FG_PROC_ROOT` 覆盖。
+   **候选判定**：只有一个非黑名单包才直接采用；多个包（分屏/小窗/切换过渡）时，
+   只有当前跟踪的 `want` 仍在 top-app 才取 `want`，否则标记 ambiguous 并回落，
+   绝不按 PID 文件顺序猜；
 3. `last_good` + 进程存活（`FG_LASTGOOD_SEC` 窗口，扫 `/proc/<pid>/cmdline`）。
 
 `FG_BACKEND=dumpsys`（或 `FG_DUMPSYS=1`）是特殊 ROM 的逃生门；只有它开启时，

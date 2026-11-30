@@ -151,14 +151,20 @@ game_active() {
 }
 
 # 30 分钟内有闹钟就不收口（Doze 会把闹钟广播压到维护窗口）
+# 只认时钟类应用（alarmclock/deskclock）的 Alarm{} 行，取 origWhen（墙钟时间）；
+# 旧实现匹配所有 when= 字段：when 可能是 elapsed realtime，与 NOW 的 epoch 不同基准，
+# 且会命中非闹钟 alarm，导致「永远有闹钟」或「闹钟快响却不拦」。
 alarm_soon() {
   timeout 8 dumpsys alarm 2>/dev/null | tr -d '\r' | awk -v now="$NOW" -v win="$ALARM_GUARD" '
-    /when=/ {
-      while (match($0, /when=[0-9]+/)) {
-        t = substr($0, RSTART + 5, RLENGTH - 5) + 0
-        if (t > now && t - now <= win) { found = 1; exit }
-        $0 = substr($0, RSTART + RLENGTH)
-      }
+    /Alarm\{/ {
+      if ($0 !~ /alarmclock|deskclock|AlarmClock/) next
+      if (!match($0, /origWhen[ =][0-9]+/)) next
+      s = substr($0, RSTART, RLENGTH)
+      sub(/^origWhen[ =]/, "", s)
+      t = s + 0
+      # 有的 ROM 打毫秒、有的打秒
+      if (t > 100000000000) t = t / 1000
+      if (t > now && t - now <= win) { found = 1; exit }
     }
     END { exit(found ? 0 : 1) }'
 }

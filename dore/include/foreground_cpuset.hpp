@@ -33,9 +33,17 @@ struct TopAppScan {
   std::string best;          // 选出的前台包名（"" = 没有可用候选）
   bool want_found = false;   // want 是否出现在 top-app（即使随后被黑名单过滤）
   bool saw_black = false;    // top-app 里只有黑名单进程
+  // true = top-app 里有多个不同包且无法确定谁是前台（分屏/小窗/切换过渡）。
+  // 此时 best 为空（want 命中时除外），调用方应回落到 last_good / 推送 / dumpsys，
+  // 绝不能按 PID 文件顺序猜一个。
+  bool ambiguous = false;
 };
 
-// 扫 cpuset，best = 最后一个非黑名单包（与 Kin 一致：后面的覆盖前面的）。
+// 扫 cpuset。候选判定：
+//   * 只有一个非黑名单包 → best = 它；
+//   * 多个不同包 → 若 want 在候选中（小窗/分屏时游戏仍在 top-app）→ best = want，
+//     否则 ambiguous = true、best 为空，交给上层回落；
+//   * 只有黑名单包 → best 为空、saw_black = true。
 // want 非空时额外报告它是否还在 top-app（小窗/分屏判据）。
 TopAppScan scan_top_app(const CpusetPaths& paths,
                         const std::set<std::string>& ignore,
@@ -62,7 +70,8 @@ class PresenceCache {
 class TopAppCache {
  public:
   bool get(const CpusetPaths& paths, const std::set<std::string>& ignore,
-           long now_ms, long ttl_ms, std::string* out, bool* saw_black = nullptr);
+           long now_ms, long ttl_ms, std::string* out, bool* saw_black = nullptr,
+           bool* ambiguous = nullptr, const std::string& want = std::string());
   void invalidate();
   bool has_value() const { return ready_; }
   const std::string& value() const { return pkg_; }
@@ -72,6 +81,7 @@ class TopAppCache {
   long at_ms_ = 0;
   std::string pkg_;
   bool saw_black_ = false;
+  bool ambiguous_ = false;
 };
 
 }  // namespace powerd

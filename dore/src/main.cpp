@@ -421,15 +421,28 @@ struct AppStateFile {
 };
 
 // 解析一个上报文件；require_external=true 时用 mtime 排除本进程自己写的那份。
+// 安全边界：run/ 目录可被同机进程写入，app_state 是 root 守护的「绝对信任」输入，
+// 必须校验文件属主、包名合法性和枚举字段；任何一项不合法就整份作废。
 static bool parse_app_state_file(const std::string& path, bool require_external,
                                  AppStateFile* out) {
+  struct stat st {};
+  if (::stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return false;
+  // 只接受 root（守护自身 / App 经 su 写入）拥有的文件
+  if (st.st_uid != 0 && st.st_uid != static_cast<uid_t>(::geteuid())) return false;
   std::ifstream f(path);
   if (!f) return false;
   long ts = 0;
   std::string pkg;
-  int sleeping = 0;
   if (!(f >> ts >> pkg)) return false;
-  f >> sleeping;
+  // 包名白名单校验：拒绝 "-"、路径、控制字符等伪造值
+  if (!powerd::valid_package_name(pkg)) return false;
+  std::string sleep_s;
+  int sleeping = 0;
+  if (f >> sleep_s) {
+    if (sleep_s == "1") sleeping = 1;
+    else if (sleep_s == "0") sleeping = 0;
+    else return false;   // 非法 sleeping：整份上报作废
+  }
   std::string src;
   f >> src;
   int screen = -1, charging = -1;
@@ -439,8 +452,15 @@ static bool parse_app_state_file(const std::string& path, bool require_external,
     if (eq == std::string::npos) continue;
     const std::string k = tok.substr(0, eq);
     const std::string v = tok.substr(eq + 1);
-    if (k == "screen") screen = (v == "off" || v == "0") ? 1 : 0;
-    else if (k == "charging") charging = (v == "1" || v == "true") ? 1 : 0;
+    if (k == "screen") {
+      if (v == "off" || v == "0") screen = 1;
+      else if (v == "on" || v == "1") screen = 0;
+      else screen = -1;   // 未知值不参与决策
+    } else if (k == "charging") {
+      if (v == "1" || v == "true") charging = 1;
+      else if (v == "0" || v == "false") charging = 0;
+      else charging = -1;
+    }
   }
   if (pkg.empty() || pkg == "-") return false;
   const long now = static_cast<long>(::time(nullptr));
@@ -484,6 +504,55 @@ static AppStateFile read_app_state(const std::string& dir) {
 static powerd::ForegroundWatcher g_fg_watcher;
 // cpuset 快路径使用的忽略名单（与窗口栈 watcher 同一个 FG_IGNORE_PKGS）
 static std::set<std::string> g_fg_ignore_pkgs;
+// cpuset 路径：默认自动探测（/dev/cpuset → /sys/fs/cgroup），特殊 ROM 可用
+// FG_CPUSET_DIR / FG_CPUSET_PROCS / FG_CPUSET_TASKS / FG_PROC_ROOT 覆盖。
+// 旧实现硬编码 /dev/cpuset/top-app，cgroup v2 或厂商改挂载点时前台检测会永远读空。
+static powerd::CpusetPaths g_fg_paths;
+static bool g_fg_cpuset_ok = true;
+
+static bool path_readable(const std::string& p) {
+  std::ifstream f(p);
+  return static_cast<bool>(f);
+}
+
+static void configure_cpuset_paths(const powerd::ConfigLoader& cfg) {
+  powerd::CpusetPaths p;
+  p.proc_root = cfg.get_str("FG_PROC_ROOT", "/proc");
+  const std::string dir = cfg.get_str("FG_CPUSET_DIR", "");
+  const std::string procs = cfg.get_str("FG_CPUSET_PROCS", "");
+  const std::string tasks = cfg.get_str("FG_CPUSET_TASKS", "");
+  if (!dir.empty()) {
+    p.procs = dir + "/cgroup.procs";
+    p.tasks = dir + "/tasks";
+  }
+  if (!procs.empty()) p.procs = procs;
+  if (!tasks.empty()) p.tasks = tasks;
+  if (dir.empty() && procs.empty() && tasks.empty()) {
+    static const char* kDirs[] = {
+        "/dev/cpuset/top-app",        // Android 旧 cpuset（大多数机型）
+        "/sys/fs/cgroup/top-app",     // 部分 ROM 把 cpuset 挂到 cgroup 根
+        "/dev/cpuset/foreground",     // 没有 top-app 的机型
+        "/sys/fs/cgroup/foreground",
+    };
+    for (const char* d : kDirs) {
+      const std::string base = d;
+      if (path_readable(base + "/cgroup.procs") || path_readable(base + "/tasks")) {
+        p.procs = base + "/cgroup.procs";
+        p.tasks = base + "/tasks";
+        break;
+      }
+    }
+  }
+  g_fg_paths = p;
+  g_fg_cpuset_ok = (!p.procs.empty() && path_readable(p.procs)) ||
+                   (!p.tasks.empty() && path_readable(p.tasks));
+  if (!g_fg_cpuset_ok) {
+    powerd::Logger::instance().log_throttled(
+        powerd::LogLevel::kWarn, "fg_cpuset_missing", 300000,
+        "cpuset 路径不可用（" + p.procs + " / " + p.tasks +
+            "）：前台检测回落到推送/last_good；特殊 ROM 可设 FG_CPUSET_DIR 或 FG_BACKEND=dumpsys");
+  }
+}
 
 static void configure_foreground_watcher(const powerd::ConfigLoader& cfg) {
   std::set<std::string> ignore = powerd::parse_pkg_set(cfg.get_str("FG_IGNORE_PKGS", ""));
@@ -499,6 +568,7 @@ static void configure_foreground_watcher(const powerd::ConfigLoader& cfg) {
   g_fg_watcher.set_ime(ime);
   g_fg_watcher.set_area_pct(static_cast<int>(cfg.get_long("FG_MIN_AREA_PCT", 35)));
   g_fg_watcher.set_landscape_pct(static_cast<int>(cfg.get_long("FG_LANDSCAPE_MIN_PCT", 50)));
+  configure_cpuset_paths(cfg);
 }
 
 // 上一次 dumpsys window 成功解析的时刻（steady ms）：给「可见游戏窗口」兜底复用同一份结果
@@ -534,10 +604,13 @@ static bool fg_dumpsys_enabled(const powerd::ConfigLoader& cfg) {
 static std::string detect_foreground_v2(const powerd::ConfigLoader& cfg, long now,
                                         long probe_interval_ms) {
   // ① cpuset 快路径（不 fork；空结果也缓存，避免读空时扫全表）
-  powerd::CpusetPaths paths;
   const long ttl = std::max(0L, cfg.get_long("FG_CPUSET_TTL_MS", 300));
   std::string pkg;
-  if (g_fg_cpuset.get(paths, g_fg_ignore_pkgs, now, ttl, &pkg)) {
+  bool ambiguous = false;
+  // want 传 last_good：分屏/小窗时若当前跟踪的应用仍在 top-app，优先保持它，
+  // 避免「游戏 + 小窗」被判成普通应用而退出游戏态。
+  if (g_fg_cpuset.get(g_fg_paths, g_fg_ignore_pkgs, now, ttl, &pkg, nullptr, &ambiguous,
+                      g_fg_last_good)) {
     g_fg_last_good = pkg;
     g_fg_last_good_ms = now;
     g_fg_src = "cpuset";
@@ -548,8 +621,8 @@ static std::string detect_foreground_v2(const powerd::ConfigLoader& cfg, long no
   if (sec > 0 && !g_fg_last_good.empty()) {
     const long window = std::max(sec * 1000, probe_interval_ms + 500);
     if (now - g_fg_last_good_ms <= window &&
-        g_fg_presence.alive(g_fg_last_good, "/proc", now, 2000)) {
-      g_fg_src = "last_good";
+        g_fg_presence.alive(g_fg_last_good, g_fg_paths.proc_root, now, 2000)) {
+      g_fg_src = ambiguous ? "last_good(ambiguous)" : "last_good";
       return g_fg_last_good;
     }
   }
@@ -796,6 +869,91 @@ static void restore_perm_journal(const std::string& file) {
   if (ok > 0) powerd::Logger::instance().info("游戏放权已收回（恢复 " + std::to_string(ok) + " 个节点权限）");
 }
 
+
+// ── GPU 原值账本：崩溃 / 升级强杀后按它还原 max/min/pwrlevel ──────────────
+// 格式（TAB 分隔）：<kind>\t<path>\t<raw_value>，kind = max|min|pwrlevel
+// 与 CPU 的 powerd.conf.originals 同思路：没有账本就只能拿「当前值」猜原值，
+// 而当前值可能已被自己压过，会形成越用越低的 ratchet。
+static void save_gpu_journal(const std::string& file, const std::string& max_path,
+                             long max_raw, const std::string& min_path, long min_raw,
+                             const std::string& pwr_path, long pwr_level) {
+  if (file.empty()) return;
+  std::ofstream f(file, std::ios::trunc);
+  if (!f) return;
+  if (!pwr_path.empty() && pwr_level >= 0) {
+    f << "pwrlevel\t" << pwr_path << '\t' << pwr_level << '\n';
+  }
+  if (!min_path.empty() && min_raw > 0) f << "min\t" << min_path << '\t' << min_raw << '\n';
+  if (!max_path.empty() && max_raw > 0) f << "max\t" << max_path << '\t' << max_raw << '\n';
+}
+
+static void restore_gpu_journal(const std::string& file) {
+  std::ifstream f(file);
+  if (!f) return;
+  std::string max_p, min_p, pwr_p;
+  long max_v = 0, min_v = 0, pwr_v = -1;
+  std::string line;
+  while (std::getline(f, line)) {
+    const size_t t1 = line.find('\t');
+    if (t1 == std::string::npos) continue;
+    const size_t t2 = line.find('\t', t1 + 1);
+    if (t2 == std::string::npos) continue;
+    const std::string kind = line.substr(0, t1);
+    const std::string path = line.substr(t1 + 1, t2 - t1 - 1);
+    const long v = std::atol(line.substr(t2 + 1).c_str());
+    if (kind == "max") { max_p = path; max_v = v; }
+    else if (kind == "min") { min_p = path; min_v = v; }
+    else if (kind == "pwrlevel") { pwr_p = path; pwr_v = v; }
+  }
+  f.close();
+  int n = 0;
+  auto wr = [&](const std::string& p, long v) {
+    if (p.empty() || v < 0) return;
+    if (write_sysfs_node(p, std::to_string(v), nullptr)) ++n;
+  };
+  if (pwr_v >= 0) wr(pwr_p, pwr_v);   // 先放开档位，后面写频率才不会被 clamp
+  if (max_v > 0 && !min_p.empty()) {
+    const long cur_min = powerd::read_long_file(min_p, 0);
+    if (cur_min > 0 && cur_min > max_v) wr(min_p, max_v);   // min>max 会被内核拒绝
+  }
+  if (max_v > 0) wr(max_p, max_v);
+  if (min_v > 0) wr(min_p, min_v);
+  ::unlink(file.c_str());
+  if (n > 0) powerd::Logger::instance().warn("按 GPU 账本还原 " + std::to_string(n) + " 个节点");
+}
+
+// ── 通用「路径 + 值」账本（调速器参数）：TAB 分隔，值可含空格 ──────────────
+static void save_kv_journal(const std::string& file,
+                            const std::vector<std::pair<std::string, std::string>>& kv) {
+  if (file.empty()) return;
+  std::ofstream f(file, std::ios::trunc);
+  if (!f) return;
+  for (const auto& p : kv) {
+    if (p.first.empty() || p.second.empty()) continue;
+    f << p.first << '\t' << p.second << '\n';
+  }
+}
+
+static void restore_kv_journal(const std::string& file, const char* tag) {
+  std::ifstream f(file);
+  if (!f) return;
+  std::string line;
+  int n = 0;
+  while (std::getline(f, line)) {
+    const size_t tab = line.find('\t');
+    if (tab == std::string::npos) continue;
+    const std::string path = line.substr(0, tab);
+    const std::string val = line.substr(tab + 1);
+    if (path.empty() || val.empty()) continue;
+    if (write_sysfs_node(path, val, nullptr)) ++n;
+  }
+  f.close();
+  ::unlink(file.c_str());
+  if (n > 0) {
+    powerd::Logger::instance().warn(std::string("按账本还原") + tag + " " +
+                                    std::to_string(n) + " 项");
+  }
+}
 
 // 平台默认调速器：骁龙 = walt，天玑 = sug / sugov；用该 policy 的可用列表校验后再写
 static std::string platform_default_gov(const std::string& base_path) {
@@ -1097,7 +1255,10 @@ int main(int argc, char** argv) {
   // LIMIT_MODE=off：只监控不写设备。
   // 旧版这个键在引擎里没有任何语义（只有 shell 层看它决定要不要拉起守护），
   // 手改 conf 成 off 后重启守护仍会照常限频，用户看到的是"关不掉"。
-  if (cfg.get_str("LIMIT_MODE", "basic") == "off" && !dry_run) {
+  // dry_run 在启动时被固化进执行器/GPU 控制器，运行中无法安全翻转：
+  // SIGHUP 检测到 off 状态变化时干净退出，由看门狗按新配置重新拉起（见重载段）。
+  const bool limit_off_at_start = cfg.get_str("LIMIT_MODE", "basic") == "off";
+  if (limit_off_at_start && !dry_run) {
     dry_run = true;
     Logger::instance().warn("LIMIT_MODE=off：本次运行只监控，不写任何 sysfs");
   }
@@ -1134,6 +1295,12 @@ int main(int argc, char** argv) {
       if (fd >= 0) ::close(fd);
     }
   }
+
+  // 上次异常退出留下的 GPU / 调速器参数账本：先还原再重新探测原值。
+  // 不还原就直接读节点，会把上次的限频值当成「原值」记下来（ratchet）。
+  restore_gpu_journal(mod_dir + "/run/gpu.saved");
+  restore_kv_journal(mod_dir + "/run/gov_param.saved", "调速器参数");
+  restore_kv_journal(mod_dir + "/run/gov_tune.saved", "GOV_P_* 参数");
 
   // 日志文件：用于体积控制（超过 1MB 自动裁剪到最近 256KB）
   {
@@ -1427,6 +1594,23 @@ int main(int argc, char** argv) {
     if (raw_min > 0) gpu_original_min = gpu.min_is_mhz ? raw_min * 1000000 : raw_min;
   }
   gpu.original_min = gpu_original_min;
+  // GPU 原值账本：被 SIGKILL / 升级强杀时，卸载脚本或下次启动按它还原。
+  // 只记「节点路径 + 原始 raw 值」，卸载脚本不需要理解 MHz/Hz 单位。
+  if (!dry_run && gpu.valid) {
+    const long max_raw = gpu_original > 0
+                             ? (gpu.max_is_mhz ? std::max<long>(1, gpu_original / 1000000)
+                                               : gpu_original)
+                             : 0;
+    const long min_raw = gpu_original_min > 0
+                             ? (gpu.min_is_mhz ? std::max<long>(1, gpu_original_min / 1000000)
+                                               : gpu_original_min)
+                             : 0;
+    const long pwr = gpu.max_pwrlevel_path.empty()
+                         ? -1
+                         : read_long_file(gpu.max_pwrlevel_path, -1);
+    save_gpu_journal(mod_dir + "/run/gpu.saved", gpu.max_path, max_raw, gpu.min_path,
+                     min_raw, gpu.max_pwrlevel_path, pwr);
+  }
   GpuCapExecutor gpu_exec(dry_run, gpu);
   // GPU 下限巡检：厂商 perfd/fpsgo 会把 min_clock 抬起来（GPU 一直跑高频），
   // 常见于「明明封了上限但还是烫」。v1.2.5 有这个，C++ 版一直缺。
@@ -2153,6 +2337,9 @@ int main(int argc, char** argv) {
     }
   };
   apply_gov_tune();
+  if (!dry_run && !gov_tune_backup.empty()) {
+    save_kv_journal(mod_dir + "/run/gov_tune.saved", gov_tune_backup);
+  }
 
   // ── SoC 基线里的调速器参数（日常档：target_loads / hispeed_freq / *rate_limit_us）──
   if (soc_prof.loaded && cfg.get_bool("PROFILE_GOV_PARAMS", true) && !dry_run) {
@@ -2198,6 +2385,10 @@ int main(int argc, char** argv) {
     if (applied_p > 0) {
       Logger::instance().info("SoC 基线已写入调速器参数 " + std::to_string(applied_p) + " 项");
     }
+  }
+  // 调速器参数账本：被 SIGKILL 时下次启动 / 卸载脚本按它还原
+  if (!dry_run && !gov_param_backup.empty()) {
+    save_kv_journal(mod_dir + "/run/gov_param.saved", gov_param_backup);
   }
 
 
@@ -2273,6 +2464,18 @@ int main(int argc, char** argv) {
         std::string err;
         cfg.load_file(config_path, &err);
       }
+      // LIMIT_MODE 的 off 语义决定 dry_run，而 dry_run 已在启动时固化到执行器 /
+      // GPU 控制器 / 权限放权路径里，运行中翻转会留下「一半写、一半不写」的状态。
+      // 干净退出（退出路径会还原全部频率/权限/GPU），由看门狗按新配置重新拉起：
+      // off 时看门狗本就不拉起，正好停住；off→非 off 则自动重建写入上下文。
+      const bool off_now = cfg.get_str("LIMIT_MODE", "basic") == "off";
+      if (off_now != limit_off_at_start) {
+        Logger::instance().warn(std::string("LIMIT_MODE 切换为 ") +
+                                (off_now ? "off（只监控）" : "非 off") +
+                                "：重启守护以重建写入上下文");
+        g_stop.store(true);
+        break;
+      }
       ap.enabled = cfg.get_bool("AUX_ENABLED", ap.enabled);
       ap.up = static_cast<int>(cfg.get_long("AUX_UP", ap.up));
       ap.down = static_cast<int>(cfg.get_long("AUX_DOWN", ap.down));
@@ -2315,9 +2518,11 @@ int main(int argc, char** argv) {
         }
         gov_tune_backup.clear();
         gov_tune_desired.clear();
+        ::unlink((mod_dir + "/run/gov_tune.saved").c_str());
         Logger::instance().info("内核参数调整已关闭：GOV_P_* 已还原");
       } else if (!gov_tune_was && gov_tune) {
         apply_gov_tune();
+        if (!dry_run) save_kv_journal(mod_dir + "/run/gov_tune.saved", gov_tune_backup);
       }
 
       configure_smart();
@@ -3503,6 +3708,8 @@ int main(int argc, char** argv) {
         Logger::instance().info("GPU 下限已恢复 " + std::to_string(gpu_original_min));
       }
     }
+    // 正常退出已把 GPU 原值写回节点，账本可以删；留到下次启动会重复还原一次
+    ::unlink((mod_dir + "/run/gpu.saved").c_str());
     for (const auto& kvp : gov_param_backup) {
       std::ofstream rf(kvp.first);
       if (rf) { rf << kvp.second << '\n'; }
@@ -3515,6 +3722,8 @@ int main(int argc, char** argv) {
     if (gov_restored > 0) {
       Logger::instance().info("内核参数已恢复 " + std::to_string(gov_restored) + " 项");
     }
+    ::unlink((mod_dir + "/run/gov_param.saved").c_str());
+    ::unlink((mod_dir + "/run/gov_tune.saved").c_str());
     for (const auto& g : gov_original) {
       const std::string node = cpufreq_root + "/" + g.first + "/scaling_governor";
       if (write_sysfs_node(node, g.second, nullptr)) {

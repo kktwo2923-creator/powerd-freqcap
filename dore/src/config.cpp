@@ -239,6 +239,12 @@ void ConfigLoader::load_defaults() {
   kv_["FG_PUSH_TTL_MS"] = "6000";   // App 推送有效期（3×2s 心跳）
   kv_["FG_CPUSET_TTL_MS"] = "300";  // cpuset 快路径缓存（空结果也缓存）
   kv_["FG_LASTGOOD_SEC"] = "2";     // cpuset 读空时用上一个前台，要求进程存活
+  // cpuset 路径：空 = 自动探测（/dev/cpuset/top-app → /sys/fs/cgroup/top-app →
+  // foreground 组）。特殊 ROM / 测试可显式指定，避免硬编码路径读空后误判无前台。
+  kv_["FG_CPUSET_DIR"] = "";
+  kv_["FG_CPUSET_PROCS"] = "";
+  kv_["FG_CPUSET_TASKS"] = "";
+  kv_["FG_PROC_ROOT"] = "/proc";
   kv_["FG_IGNORE_PKGS"] = "com.oplus.games";
   kv_["FG_IME_PKGS"] = "";
   kv_["FG_FREEFORM_GUARD"] = "0";   // 与随包 powerd.conf 一致；1=小窗时暂停 FAS（需 dumpsys）

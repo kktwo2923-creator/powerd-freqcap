@@ -353,6 +353,31 @@ int main() {
       check(!pc.alive("com.miHoYo.Yuanshen", paths.proc_root, 4000, 2000),
             "TTL 过期后重扫应判不在");
     }
+    // 12.12 多个包同时在 top-app：不允许按 PID 顺序猜（分屏/小窗/切换过渡）
+    add_proc(107, "com.tencent.mm");
+    add_proc(108, "com.miHoYo.Yuanshen");
+    set_pids({107, 108}, false);
+    set_pids({}, true);
+    {
+      const auto r = scan_top_app(paths, ignore);
+      check(r.best.empty() && r.ambiguous, "多候选且无 want 时应 ambiguous、不猜");
+    }
+    {
+      const auto r = scan_top_app(paths, ignore, "com.miHoYo.Yuanshen");
+      check(r.best == "com.miHoYo.Yuanshen" && !r.ambiguous,
+            "want 在多候选中时应优先返回 want，实际 " + r.best);
+    }
+    {
+      const auto r = scan_top_app(paths, ignore, "com.absent.app");
+      check(r.best.empty() && r.ambiguous, "want 不在多候选中时应 ambiguous");
+    }
+    {
+      TopAppCache cache;
+      std::string out;
+      bool amb = false;
+      const bool hit = cache.get(paths, ignore, 5000, 300, &out, nullptr, &amb);
+      check(!hit && amb, "缓存也应把 ambiguous 传给调用方");
+    }
     fs::remove_all(root, ec);
   }
 

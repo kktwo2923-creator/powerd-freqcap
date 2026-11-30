@@ -59,8 +59,16 @@ if [ "${1:-}" = "watchdog" ]; then
       [ -z "$st" ] && return 0
       [ "$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null)" = "$st" ] && return 0
     fi
-    pid=$(pidof powerd 2>/dev/null | awk '{print $1}')
-    case "$pid" in ''|*[!0-9]*) ;; *) [ -d "/proc/$pid" ] && return 0 ;; esac
+    # 兜底：只认「本模块绝对路径 + --daemon/--restart」的进程。
+    # 旧实现用 pidof powerd：系统里任何同名进程都会让看门狗误判「还在跑」，
+    # 本模块崩溃后反而永远不拉起。
+    for _p in /proc/[0-9]*; do
+      [ -r "$_p/cmdline" ] || continue
+      _c=$(tr '\0' ' ' < "$_p/cmdline" 2>/dev/null)
+      case "$_c" in
+        *"$MODDIR/bin/powerd"*--daemon*|*"$MODDIR/bin/powerd"*--restart*) return 0 ;;
+      esac
+    done
     [ -f "$RUN_DIR/status" ] || return 1
     mt=$(stat -c %Y "$RUN_DIR/status" 2>/dev/null)
     case "$mt" in ''|*[!0-9]*) return 1 ;; esac

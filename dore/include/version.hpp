@@ -2,5 +2,5 @@
 // 只改这一处，--help 与日志就不会再出现「代码 1.3.6、二进制自称 1.2.6」的错位。
 #pragma once
 
-#define POWERD_VERSION "v1.3.7"
-#define POWERD_VERSION_CODE 1374
+#define POWERD_VERSION "v1.3.8"
+#define POWERD_VERSION_CODE 1375

@@ -119,7 +119,20 @@ rm -rf "$MODPATH/powerd.lock" "$MODPATH/pause" 2>/dev/null
 rm -f "$MODPATH/state" 2>/dev/null
 # 账本 powerd.conf.originals 绝对不要删：里面是上次异常退出时被封顶的 CPU 原始频率，
 # 新守护启动时会按它还原。删掉就等于把频率永久留在封顶值上（旧版这里删过）。
+# run/ 同理：里面是 min / GPU / governor / 节点权限 / 深睡的恢复账本。
+# 只清临时状态，账本从旧模块目录带过来；否则升级时 SIGKILL 旧守护后就永久丢失恢复依据。
 rm -rf "$MODPATH/run" 2>/dev/null
+mkdir -p "$MODPATH/run" 2>/dev/null
+if [ -n "$OLD_DIR" ] && [ -d "$OLD_DIR/run" ]; then
+  _kept=0
+  for _f in aux_min.saved fas_min.saved takeover_min.saved gov.saved gpu.saved \
+            gov_param.saved gov_tune.saved game_perms.saved ds_snap.conf; do
+    if [ -f "$OLD_DIR/run/$_f" ]; then
+      cp -f "$OLD_DIR/run/$_f" "$MODPATH/run/$_f" 2>/dev/null && _kept=$((_kept + 1))
+    fi
+  done
+  [ "$_kept" -gt 0 ] && ui_print "  已保留 $_kept 个异常退出恢复账本（min/GPU/调速器/权限）"
+fi
 # 3) 旧版本遗留的可执行/脚本（新包里已不存在对应功能）
 rm -f "$MODPATH/bin/powerd-core" "$MODPATH/bin/powerd-core-android-arm64" 2>/dev/null
 rm -f "$MODPATH/system/bin/chkfreq.sh" "$MODPATH/system/bin/cpu_gpu_probe.sh" 2>/dev/null
@@ -251,6 +264,8 @@ if [ -f "$APP_APK" ]; then
     ui_print "  ! 当前刷入环境没有 pm，APP 将在开机后自动安装"
   fi
 fi
-ui_print "  已安装 powerd v1.3.2（ARM64）"
+_pver=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null | tr -d ' \r' | head -1)
+[ -n "$_pver" ] || _pver="unknown"
+ui_print "  已安装 powerd $_pver（ARM64）"
 
 ui_print "  日志: $MODPATH/powerd.log"

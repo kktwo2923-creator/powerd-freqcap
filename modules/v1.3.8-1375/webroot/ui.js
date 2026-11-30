@@ -526,9 +526,14 @@
       { h: '运行方式', it: [
         I('LIMIT_MODE', '限频模式', 'seg', { o: [['off', '关闭'], ['basic', '基础'], ['advanced', '进阶'], ['scene', '接管']], cap: 'scene', d: '基础=只压上限；进阶=加辅助调速与场景联动；接管=每簇 min 与 max 都归引擎（即「动态调频」）' }),
         I('ENGINE', '运行引擎', 'seg', { o: [['bin', '二进制'], ['sh', '脚本']], d: '二进制功能全、更省电；脚本兼容性更好' }),
+        I('FG_BACKEND', '前台检测后端', 'seg', { o: [['auto', '自动'], ['cpuset', 'cpuset'], ['dumpsys', 'dumpsys']], d: '自动 = 推送 + cpuset + 进程存活（零 fork）；dumpsys 仅特殊 ROM 逃生用，游戏全屏可能卡死主循环' }),
         I('INTERVAL', '采样间隔', 'num', { u: '秒', d: '守护每轮采样的间隔，2~60' }),
         I('CPU_GOVERNOR', 'CPU 调速器', 'txt', { d: '留空=不改系统调速器；只接受本机支持的名字' }),
         I('LOG_FILE', '日志文件', 'txt', { d: '必须位于模块目录内' })
+      ] },
+      { h: '前台检测（高级）', it: [
+        I('FG_PUSH_TTL_MS', '推送有效期', 'num', { u: 'ms', d: 'App 心跳必须快于此值；默认 6000' }),
+        I('FG_LASTGOOD_SEC', 'last_good 窗口', 'num', { u: '秒', d: 'cpuset 读空时沿用上一个前台的时长；0 = 关闭' })
       ] },
       { h: '日用封顶', it: [
         I('CPU_PCT_BIG', '大核封顶', 'pct'), I('CPU_PCT_MID2', '中大核封顶', 'pct'),

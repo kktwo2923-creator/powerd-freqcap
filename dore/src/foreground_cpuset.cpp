@@ -94,6 +94,7 @@ bool foreground_blacklisted(std::string_view p) {
 TopAppScan scan_top_app(const CpusetPaths& paths, const std::set<std::string>& ignore,
                         const std::string& want) {
   TopAppScan r;
+  std::set<std::string> candidates;
   const std::string* sources[2] = {&paths.procs, &paths.tasks};
   for (const std::string* src : sources) {
     if (src->empty()) continue;
@@ -110,9 +111,23 @@ TopAppScan scan_top_app(const CpusetPaths& paths, const std::set<std::string>& i
         r.saw_black = true;
         continue;
       }
-      r.best = name;  // 与 Kin 一致：后面的覆盖前面的
+      candidates.insert(name);   // 去重：同一应用的 :子进程只算一个候选
     }
-    if (!r.best.empty()) return r;  // cgroup.procs 有结果就不再看 tasks
+    if (!candidates.empty()) break;  // cgroup.procs 有结果就不再看 tasks
+  }
+  if (candidates.size() == 1) {
+    r.best = *candidates.begin();
+  } else if (candidates.size() > 1) {
+    // 多个不同包同时在 top-app：分屏 / 小窗 / 应用切换过渡。
+    // 旧实现按 PID 文件顺序取「最后一个」，等于随机猜 —— 游戏被误判成普通应用
+    // 会错过接管，普通应用被误判成游戏会一直解锁频率。这里只承认确定的情况：
+    //   * want（当前跟踪的游戏）仍在 top-app → 说明游戏可见（可能带小窗），取 want；
+    //   * 否则标记 ambiguous，由上层回落 last_good / 推送 / dumpsys，不猜。
+    if (!want.empty() && candidates.count(want) != 0) {
+      r.best = want;
+    } else {
+      r.ambiguous = true;
+    }
   }
   return r;
 }
@@ -153,19 +168,23 @@ void PresenceCache::invalidate() {
 }
 
 bool TopAppCache::get(const CpusetPaths& paths, const std::set<std::string>& ignore,
-                      long now_ms, long ttl_ms, std::string* out, bool* saw_black) {
+                      long now_ms, long ttl_ms, std::string* out, bool* saw_black,
+                      bool* ambiguous, const std::string& want) {
   if (ready_ && now_ms - at_ms_ >= 0 && now_ms - at_ms_ < ttl_ms) {
     if (out != nullptr) *out = pkg_;
     if (saw_black != nullptr) *saw_black = saw_black_;
+    if (ambiguous != nullptr) *ambiguous = ambiguous_;
     return !pkg_.empty();
   }
-  const TopAppScan s = scan_top_app(paths, ignore);
+  const TopAppScan s = scan_top_app(paths, ignore, want);
   ready_ = true;
   at_ms_ = now_ms;
   pkg_ = s.best;
   saw_black_ = s.saw_black;
+  ambiguous_ = s.ambiguous;
   if (out != nullptr) *out = pkg_;
   if (saw_black != nullptr) *saw_black = saw_black_;
+  if (ambiguous != nullptr) *ambiguous = ambiguous_;
   return !pkg_.empty();
 }
 
@@ -174,6 +193,7 @@ void TopAppCache::invalidate() {
   at_ms_ = 0;
   pkg_.clear();
   saw_black_ = false;
+  ambiguous_ = false;
 }
 
 }  // namespace powerd
