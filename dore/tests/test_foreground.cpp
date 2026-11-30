@@ -378,6 +378,15 @@ int main() {
       const bool hit = cache.get(paths, ignore, 5000, 300, &out, nullptr, &amb);
       check(!hit && amb, "缓存也应把 ambiguous 传给调用方");
     }
+    // 12.13 cpuset 列表被截断：不能把部分结果当唯一候选
+    {
+      std::ofstream f(paths.procs, std::ios::trunc);
+      for (int i = 0; i < 12000; ++i) f << "111111\n";   // ~84KB > 64KB 上限
+      f.close();
+      set_pids({}, true);
+      const auto r = scan_top_app(paths, ignore);
+      check(r.ambiguous && r.best.empty(), "截断的 cpuset 列表应标记 ambiguous、不给 best");
+    }
     fs::remove_all(root, ec);
   }
 

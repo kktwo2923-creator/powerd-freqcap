@@ -15,6 +15,21 @@ RUN_DIR="$MODDIR/run"
 CR=$(printf '\r')
 LOG_FILE="$MODDIR/powerd.log"
 
+# 只认本模块的守护进程：cmdline 必须含 <模块>/bin/powerd 且带 --daemon/--restart。
+# 不能用 pidof powerd：系统里任何同名进程都会被误判成守护（状态误报，重启时甚至误杀）。
+_pd_pid_by_cmdline() {
+  local p c
+  for p in /proc/[0-9]*; do
+    [ -r "$p/cmdline" ] || continue
+    c=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null)
+    case "$c" in
+      *"$MODDIR/bin/powerd"*--daemon*|*"$MODDIR/bin/powerd"*--restart*)
+        printf '%s' "${p#/proc/}"; return 0 ;;
+    esac
+  done
+  return 1
+}
+
 # ---- status 快速路径：在解析全部函数前直接返回，避免每次轮询付出整脚本解析开销 ----
 if [ "$1" = "status" ]; then
   mkdir -p "$RUN_DIR" 2>/dev/null; : > "$RUN_DIR/ui_seen" 2>/dev/null
@@ -37,10 +52,10 @@ if [ "$1" = "status" ]; then
   # 兜底一：lock 的 pid 不在了（模块热更新清了目录 / PID 被复用 / 上次 lock 写失败），
   # 但守护其实还在跑。只认 lock 会把「在跑」误报成「未运行」。
   if [ "$_alive" = 0 ]; then
-    _p2=$(pidof powerd 2>/dev/null | awk '{print $1}')
+    _p2=$(_pd_pid_by_cmdline)
     case "$_p2" in
       ''|*[!0-9]*) ;;
-      *) [ -d "/proc/$_p2" ] && { _pid="$_p2"; _alive=1; } ;;
+      *) _pid="$_p2"; _alive=1 ;;
     esac
   fi
   # 兜底二：hidepid=invisible / 非 root 调用方看不到 /proc/<pid> 时，用 run/status 心跳：
@@ -1722,12 +1737,9 @@ _daemon_alive() {
     fi
     [ "$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null)" = "$st" ] && return 0
   fi
-  # lock 失效（pid 死了 / PID 被复用 / 目录被清）：pidof 兜底
-  pid=$(pidof powerd 2>/dev/null | awk '{print $1}')
-  case "$pid" in
-    ''|*[!0-9]*) ;;
-    *) [ -d "/proc/$pid" ] && return 0 ;;
-  esac
+  # lock 失效（pid 死了 / PID 被复用 / 目录被清）：按模块绝对路径 + --daemon 的 cmdline 兜底
+  pid=$(_pd_pid_by_cmdline)
+  [ -n "$pid" ] && return 0
   # 看不到进程（hidepid / 非 root）时用 run/status 心跳兜底
   if [ -f "$RUN_DIR/status" ]; then
     mt=$(stat -c %Y "$RUN_DIR/status" 2>/dev/null)
@@ -1789,17 +1801,9 @@ _daemon_pid() {
       return 0
     fi
   fi
-  # 回落一：二进制引擎，进程名就是 powerd
-  pid=$(pidof powerd 2>/dev/null | awk '{print $1}')
-  case "$pid" in
-    ''|*[!0-9]*) ;;
-    *) [ -d "/proc/$pid" ] && { printf '%s' "$pid"; return 0; } ;;
-  esac
-  # 回落二：脚本引擎的进程名是 sh，按 cmdline 认（与 _daemon_alive 口径一致）
-  for p in $(pidof sh 2>/dev/null); do
-    cmd=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)
-    case "$cmd" in *shell/powerd.sh*) printf '%s' "$p"; return 0 ;; esac
-  done
+  # 回落：只认本模块绝对路径 + --daemon/--restart 的 cmdline（与 _daemon_alive 同口径）
+  pid=$(_pd_pid_by_cmdline)
+  [ -n "$pid" ] && { printf '%s' "$pid"; return 0; }
   printf '%s' ""
 }
 

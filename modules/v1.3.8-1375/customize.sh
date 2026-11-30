@@ -91,7 +91,7 @@ for _p in /proc/[0-9]*; do
   [ -r "$_p/cmdline" ] || continue
   _c=$(tr '\000' ' ' < "$_p/cmdline" 2>/dev/null)
   case "$_c" in
-    *powerd_freqcap/powerd.sh*|*powerd_freqcap/bin/powerd*|*powerd_freqcap/bin/powerd-core*|*powerd_freqcap/shell/powerd.sh*)
+    *powerd_freqcap/powerd.sh*|*powerd_freqcap/bin/powerd*|*powerd_freqcap/bin/powerd-core*|*powerd_freqcap/shell/powerd.sh*|*powerd_freqcap/deep_sleep.sh*)
       _pid=${_p#/proc/}
       [ "$_pid" = "$$" ] && continue
       _old_pids="$_old_pids $_pid"

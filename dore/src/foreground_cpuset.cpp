@@ -21,6 +21,23 @@ std::string read_text_limited(const std::string& path, size_t cap) {
   return s;
 }
 
+// 同 read_text_limited，但报告是否因 cap 被截断。
+// cpuset 列表被截断意味着后面可能还有前台应用，不能把已读到的部分当成完整候选集。
+std::string read_text_capped(const std::string& path, size_t cap, bool* truncated) {
+  if (truncated != nullptr) *truncated = false;
+  std::ifstream f(path, std::ios::binary);
+  if (!f) return {};
+  std::string s(cap, '\0');
+  f.read(&s[0], static_cast<std::streamsize>(cap));
+  const size_t got = static_cast<size_t>(f.gcount());
+  s.resize(got);
+  if (truncated != nullptr && got == cap) {
+    char extra = 0;
+    if (f.get(extra)) *truncated = true;
+  }
+  return s;
+}
+
 // cmdline 首段 → 进程名；剥路径前缀与 :子进程后缀。
 std::string proc_name(const std::string& cmdline) {
   const size_t nul = cmdline.find('\0');
@@ -98,7 +115,14 @@ TopAppScan scan_top_app(const CpusetPaths& paths, const std::set<std::string>& i
   const std::string* sources[2] = {&paths.procs, &paths.tasks};
   for (const std::string* src : sources) {
     if (src->empty()) continue;
-    const std::string text = read_text_limited(*src, 8192);
+    bool truncated = false;
+    // 64KB 足够容纳数千个 PID；真被截断说明列表异常大，截断处可能正是前台应用，
+    // 此时不能把已读到的部分当唯一候选（会误判），标记 ambiguous 交给上层回落。
+    const std::string text = read_text_capped(*src, 65536, &truncated);
+    if (truncated) {
+      r.ambiguous = true;
+      break;
+    }
     if (text.empty()) continue;
     for (const int pid : parse_pids(text)) {
       const std::string cmd =

@@ -455,11 +455,11 @@ static bool parse_app_state_file(const std::string& path, bool require_external,
     if (k == "screen") {
       if (v == "off" || v == "0") screen = 1;
       else if (v == "on" || v == "1") screen = 0;
-      else screen = -1;   // 未知值不参与决策
+      else return false;   // 非法枚举：按「整份上报不可信」作废
     } else if (k == "charging") {
       if (v == "1" || v == "true") charging = 1;
       else if (v == "0" || v == "false") charging = 0;
-      else charging = -1;
+      else return false;
     }
   }
   if (pkg.empty() || pkg == "-") return false;
@@ -844,10 +844,10 @@ static void save_perm_journal(const std::string& file, const std::vector<PermOp>
   }
 }
 
-static void restore_perm_journal(const std::string& file) {
+static bool restore_perm_journal(const std::string& file) {
   std::ifstream f(file);
-  if (!f) return;
-  int ok = 0;
+  if (!f) return true;
+  int ok = 0, fail = 0;
   std::string line;
   while (std::getline(f, line)) {
     std::istringstream iss(line);
@@ -863,10 +863,18 @@ static void restore_perm_journal(const std::string& file) {
       }
     }
     if (::chmod(path.c_str(), mode) == 0) ++ok;
+    else ++fail;
   }
   f.close();
-  ::unlink(file.c_str());
+  if (fail == 0) {
+    ::unlink(file.c_str());
+  } else {
+    powerd::Logger::instance().log_throttled(
+        powerd::LogLevel::kWarn, "perm_journal_keep", 300000,
+        "节点权限账本有 " + std::to_string(fail) + " 项恢复失败，保留待下次重试");
+  }
   if (ok > 0) powerd::Logger::instance().info("游戏放权已收回（恢复 " + std::to_string(ok) + " 个节点权限）");
+  return fail == 0;
 }
 
 
@@ -887,9 +895,9 @@ static void save_gpu_journal(const std::string& file, const std::string& max_pat
   if (!max_path.empty() && max_raw > 0) f << "max\t" << max_path << '\t' << max_raw << '\n';
 }
 
-static void restore_gpu_journal(const std::string& file) {
+static bool restore_gpu_journal(const std::string& file) {
   std::ifstream f(file);
-  if (!f) return;
+  if (!f) return true;
   std::string max_p, min_p, pwr_p;
   long max_v = 0, min_v = 0, pwr_v = -1;
   std::string line;
@@ -906,10 +914,11 @@ static void restore_gpu_journal(const std::string& file) {
     else if (kind == "pwrlevel") { pwr_p = path; pwr_v = v; }
   }
   f.close();
-  int n = 0;
+  int n = 0, fail = 0;
   auto wr = [&](const std::string& p, long v) {
     if (p.empty() || v < 0) return;
     if (write_sysfs_node(p, std::to_string(v), nullptr)) ++n;
+    else ++fail;
   };
   if (pwr_v >= 0) wr(pwr_p, pwr_v);   // 先放开档位，后面写频率才不会被 clamp
   if (max_v > 0 && !min_p.empty()) {
@@ -918,8 +927,16 @@ static void restore_gpu_journal(const std::string& file) {
   }
   if (max_v > 0) wr(max_p, max_v);
   if (min_v > 0) wr(min_p, min_v);
-  ::unlink(file.c_str());
+  if (fail == 0) {
+    ::unlink(file.c_str());
+  } else {
+    // 节点不存在 / 只读 / 驱动未就绪：账本必须留到下次重试，删了就永久丢失恢复依据
+    powerd::Logger::instance().log_throttled(
+        powerd::LogLevel::kWarn, "gpu_journal_keep", 300000,
+        "GPU 账本有 " + std::to_string(fail) + " 项恢复失败，保留待下次重试");
+  }
   if (n > 0) powerd::Logger::instance().warn("按 GPU 账本还原 " + std::to_string(n) + " 个节点");
+  return fail == 0;
 }
 
 // ── 通用「路径 + 值」账本（调速器参数）：TAB 分隔，值可含空格 ──────────────
@@ -934,11 +951,11 @@ static void save_kv_journal(const std::string& file,
   }
 }
 
-static void restore_kv_journal(const std::string& file, const char* tag) {
+static bool restore_kv_journal(const std::string& file, const char* tag) {
   std::ifstream f(file);
-  if (!f) return;
+  if (!f) return true;
   std::string line;
-  int n = 0;
+  int n = 0, fail = 0;
   while (std::getline(f, line)) {
     const size_t tab = line.find('\t');
     if (tab == std::string::npos) continue;
@@ -946,13 +963,21 @@ static void restore_kv_journal(const std::string& file, const char* tag) {
     const std::string val = line.substr(tab + 1);
     if (path.empty() || val.empty()) continue;
     if (write_sysfs_node(path, val, nullptr)) ++n;
+    else ++fail;
   }
   f.close();
-  ::unlink(file.c_str());
+  if (fail == 0) {
+    ::unlink(file.c_str());
+  } else {
+    powerd::Logger::instance().log_throttled(
+        powerd::LogLevel::kWarn, std::string("kv_journal_keep_") + tag, 300000,
+        std::string("账本") + tag + "有 " + std::to_string(fail) + " 项恢复失败，保留待下次重试");
+  }
   if (n > 0) {
     powerd::Logger::instance().warn(std::string("按账本还原") + tag + " " +
                                     std::to_string(n) + " 项");
   }
+  return fail == 0;
 }
 
 // 平台默认调速器：骁龙 = walt，天玑 = sug / sugov；用该 policy 的可用列表校验后再写
@@ -1298,9 +1323,11 @@ int main(int argc, char** argv) {
 
   // 上次异常退出留下的 GPU / 调速器参数账本：先还原再重新探测原值。
   // 不还原就直接读节点，会把上次的限频值当成「原值」记下来（ratchet）。
-  restore_gpu_journal(mod_dir + "/run/gpu.saved");
-  restore_kv_journal(mod_dir + "/run/gov_param.saved", "调速器参数");
-  restore_kv_journal(mod_dir + "/run/gov_tune.saved", "GOV_P_* 参数");
+  const bool gpu_journal_ok = restore_gpu_journal(mod_dir + "/run/gpu.saved");
+  const bool gov_param_journal_ok =
+      restore_kv_journal(mod_dir + "/run/gov_param.saved", "调速器参数");
+  const bool gov_tune_journal_ok =
+      restore_kv_journal(mod_dir + "/run/gov_tune.saved", "GOV_P_* 参数");
 
   // 日志文件：用于体积控制（超过 1MB 自动裁剪到最近 256KB）
   {
@@ -1596,7 +1623,7 @@ int main(int argc, char** argv) {
   gpu.original_min = gpu_original_min;
   // GPU 原值账本：被 SIGKILL / 升级强杀时，卸载脚本或下次启动按它还原。
   // 只记「节点路径 + 原始 raw 值」，卸载脚本不需要理解 MHz/Hz 单位。
-  if (!dry_run && gpu.valid) {
+  if (!dry_run && gpu.valid && gpu_journal_ok) {
     const long max_raw = gpu_original > 0
                              ? (gpu.max_is_mhz ? std::max<long>(1, gpu_original / 1000000)
                                                : gpu_original)
@@ -1919,22 +1946,28 @@ int main(int argc, char** argv) {
   std::string min_locked_policy;
   std::map<std::string, long> fas_min_orig;   // 关键簇锁定前的 min（用于还原）
   auto unlock_min_lock = [&]() {
-    if (!min_locked_policy.empty()) ::unlink(fas_min_journal.c_str());
     if (min_locked_policy.empty()) return;
     const std::string pol = min_locked_policy;
     long restore = 0;
     const auto oi = fas_min_orig.find(pol);
     if (oi != fas_min_orig.end()) restore = oi->second;
+    bool ok = false;
     for (const auto& p : policies) {
       if (p.name != pol) continue;
       if (restore <= 0) {
         restore = p.hardware_min;
         if (restore <= 0 && !p.freqs.empty()) restore = p.freqs.back();
       }
-      if (restore > 0) exec_.restore_min_freq(p.name, restore);
+      if (restore > 0) ok = exec_.restore_min_freq(p.name, restore);
       Logger::instance().info("FAS 释放 min 锁定 " + p.name + " -> " +
                               std::to_string(restore));
       break;
+    }
+    if (ok) {
+      ::unlink(fas_min_journal.c_str());
+    } else {
+      Logger::instance().log_throttled(LogLevel::kWarn, "fas_min_release_keep", 300000,
+          "FAS min 释放失败，保留账本待下次重试");
     }
     fas_min_orig.erase(pol);
     min_locked_policy.clear();
@@ -1962,6 +1995,7 @@ int main(int argc, char** argv) {
     if (jf) jf << body;
   };
   auto restore_aux_min = [&]() {
+    int fail = 0;
     for (const auto& kv : aux_min_policies) {
       // governor 安全门：powersave/userspace 下 min 就是实际频率，往下压 min
       // 等于把频率钉到最低（8E5 模块 v1.2.0 事故），这里宁可不还原。
@@ -1981,11 +2015,18 @@ int main(int argc, char** argv) {
       const long cur = read_long_file(scaling_min_freq_path(kv.first, cpufreq_root), 0);
       // 只收回自己写的值：被厂商/FAS 改过就说明不该我们管了
       if (cur <= 0 || cur != kv.second) continue;
-      exec_.restore_min_freq(kv.first, orig);
+      if (!exec_.restore_min_freq(kv.first, orig)) ++fail;
     }
     aux_min_policies.clear();
     aux_min_orig.clear();
-    if (!dry_run) ::unlink(aux_min_journal.c_str());
+    if (!dry_run) {
+      if (fail == 0) {
+        ::unlink(aux_min_journal.c_str());
+      } else {
+        Logger::instance().log_throttled(LogLevel::kWarn, "aux_min_release_keep", 300000,
+            "AUX 下限释放失败 " + std::to_string(fail) + " 项，保留账本待下次重试");
+      }
+    }
   };
   // ---- 频率接管（LIMIT_MODE=scene）：每簇 min/max 都归引擎 ----
   // 术语：这才是「动态调频」；AUX（辅助调速器）只搬上限。
@@ -2036,6 +2077,7 @@ int main(int argc, char** argv) {
     return false;
   };
   auto restore_takeover_min = [&]() {
+    int fail = 0;
     for (const auto& kv : takeover_min_saved) {
       const long written = kv.second.first;
       const long restore = kv.second.second;
@@ -2049,11 +2091,20 @@ int main(int argc, char** argv) {
       if (write_sysfs_node(node, std::to_string(restore), &werr)) {
         Logger::instance().info("频率接管窗口已还原 " + kv.first + " min -> " +
                                 std::to_string(restore));
+      } else {
+        ++fail;
       }
     }
     takeover_min_saved.clear();
     freq_takeover.reset();
-    if (!dry_run) ::unlink(takeover_min_journal.c_str());
+    if (!dry_run) {
+      if (fail == 0) {
+        ::unlink(takeover_min_journal.c_str());
+      } else {
+        Logger::instance().log_throttled(LogLevel::kWarn, "takeover_release_keep", 300000,
+            "接管窗口释放失败 " + std::to_string(fail) + " 项，保留账本待下次重试");
+      }
+    }
   };
 
   ConfigLikeAdapter cfg_like(cfg);
@@ -2070,20 +2121,29 @@ int main(int argc, char** argv) {
     std::ifstream jf(gov_journal0);
     if (jf) {
       std::string line;
+      int fail = 0;
       while (std::getline(jf, line)) {
         std::istringstream iss(line);
         std::string pol, oldg, newg;
         if (!(iss >> pol >> oldg >> newg)) continue;
         const std::string node = cpufreq_root + "/" + pol + "/scaling_governor";
         const std::string cur = read_text_file(node, "");
-        if (cur.empty() || cur != newg) continue;
+        if (cur.empty()) { ++fail; continue; }      // 节点未就绪：保留重试
+        if (cur != newg) continue;                  // 已被用户/系统改过，视为已处理
         int werr = 0;
         if (write_sysfs_node(node, oldg, &werr)) {
           Logger::instance().info("检测到上次未正常退出，调速器已还原 " + pol + " -> " + oldg);
+        } else {
+          ++fail;
         }
       }
       jf.close();
-      ::unlink(gov_journal0.c_str());
+      if (fail == 0) {
+        ::unlink(gov_journal0.c_str());
+      } else {
+        Logger::instance().log_throttled(LogLevel::kWarn, "gov_journal_keep", 300000,
+            "调速器账本有 " + std::to_string(fail) + " 项恢复失败，保留待下次重试");
+      }
     }
   }
 
@@ -2093,6 +2153,7 @@ int main(int argc, char** argv) {
     std::ifstream mj(fas_min_journal);
     if (mj) {
       std::string line;
+      int fail = 0;
       while (std::getline(mj, line)) {
         std::istringstream iss(line);
         std::string pol;
@@ -2101,15 +2162,23 @@ int main(int argc, char** argv) {
         if (locked <= 0 || restore <= 0) continue;
         const std::string node = cpufreq_root + "/" + pol + "/scaling_min_freq";
         const long cur = read_long_file(node, 0);
+        if (cur <= 0) { ++fail; continue; }   // 节点未就绪：保留重试
         if (cur != locked) continue;   // 已经不是我们写的值，别动
         int werr = 0;
         if (write_sysfs_node(node, std::to_string(restore), &werr)) {
           Logger::instance().info("检测到上次未正常退出，min 锁定已还原 " + pol + " -> " +
                                   std::to_string(restore));
+        } else {
+          ++fail;
         }
       }
       mj.close();
-      ::unlink(fas_min_journal.c_str());
+      if (fail == 0) {
+        ::unlink(fas_min_journal.c_str());
+      } else {
+        Logger::instance().log_throttled(LogLevel::kWarn, "fas_min_journal_keep", 300000,
+            "FAS min 账本有 " + std::to_string(fail) + " 项恢复失败，保留待下次重试");
+      }
     }
   }
 
@@ -2118,6 +2187,7 @@ int main(int argc, char** argv) {
     std::ifstream aj(aux_min_journal);
     if (aj) {
       std::string line;
+      int fail = 0;
       while (std::getline(aj, line)) {
         std::istringstream iss(line);
         std::string pol;
@@ -2125,15 +2195,24 @@ int main(int argc, char** argv) {
         if (!(iss >> pol >> locked >> restore)) continue;
         if (locked <= 0 || restore <= 0) continue;
         const std::string node = cpufreq_root + "/" + pol + "/scaling_min_freq";
-        if (read_long_file(node, 0) != locked) continue;   // 已被系统改过，别动
+        const long cur = read_long_file(node, 0);
+        if (cur <= 0) { ++fail; continue; }
+        if (cur != locked) continue;   // 已被系统改过，别动
         int werr = 0;
         if (write_sysfs_node(node, std::to_string(restore), &werr)) {
           Logger::instance().info("检测到上次未正常退出，AUX 下限已还原 " + pol + " -> " +
                                   std::to_string(restore));
+        } else {
+          ++fail;
         }
       }
       aj.close();
-      ::unlink(aux_min_journal.c_str());
+      if (fail == 0) {
+        ::unlink(aux_min_journal.c_str());
+      } else {
+        Logger::instance().log_throttled(LogLevel::kWarn, "aux_min_journal_keep", 300000,
+            "AUX 下限账本有 " + std::to_string(fail) + " 项恢复失败，保留待下次重试");
+      }
     }
   }
 
@@ -2142,6 +2221,7 @@ int main(int argc, char** argv) {
     std::ifstream tj(takeover_min_journal);
     if (tj) {
       std::string line;
+      int fail = 0;
       while (std::getline(tj, line)) {
         std::istringstream iss(line);
         std::string pol;
@@ -2149,15 +2229,24 @@ int main(int argc, char** argv) {
         if (!(iss >> pol >> written >> restore)) continue;
         if (written <= 0 || restore <= 0) continue;
         const std::string node = cpufreq_root + "/" + pol + "/scaling_min_freq";
-        if (read_long_file(node, 0) != written) continue;
+        const long cur = read_long_file(node, 0);
+        if (cur <= 0) { ++fail; continue; }
+        if (cur != written) continue;
         int werr = 0;
         if (write_sysfs_node(node, std::to_string(restore), &werr)) {
           Logger::instance().info("检测到上次未正常退出，接管窗口已还原 " + pol + " -> " +
                                   std::to_string(restore));
+        } else {
+          ++fail;
         }
       }
       tj.close();
-      ::unlink(takeover_min_journal.c_str());
+      if (fail == 0) {
+        ::unlink(takeover_min_journal.c_str());
+      } else {
+        Logger::instance().log_throttled(LogLevel::kWarn, "takeover_journal_keep", 300000,
+            "接管窗口账本有 " + std::to_string(fail) + " 项恢复失败，保留待下次重试");
+      }
     }
   }
 
@@ -2337,7 +2426,7 @@ int main(int argc, char** argv) {
     }
   };
   apply_gov_tune();
-  if (!dry_run && !gov_tune_backup.empty()) {
+  if (!dry_run && gov_tune_journal_ok && !gov_tune_backup.empty()) {
     save_kv_journal(mod_dir + "/run/gov_tune.saved", gov_tune_backup);
   }
 
@@ -2387,7 +2476,7 @@ int main(int argc, char** argv) {
     }
   }
   // 调速器参数账本：被 SIGKILL 时下次启动 / 卸载脚本按它还原
-  if (!dry_run && !gov_param_backup.empty()) {
+  if (!dry_run && gov_param_journal_ok && !gov_param_backup.empty()) {
     save_kv_journal(mod_dir + "/run/gov_param.saved", gov_param_backup);
   }
 
@@ -2522,7 +2611,9 @@ int main(int argc, char** argv) {
         Logger::instance().info("内核参数调整已关闭：GOV_P_* 已还原");
       } else if (!gov_tune_was && gov_tune) {
         apply_gov_tune();
-        if (!dry_run) save_kv_journal(mod_dir + "/run/gov_tune.saved", gov_tune_backup);
+        if (!dry_run && gov_tune_journal_ok) {
+          save_kv_journal(mod_dir + "/run/gov_tune.saved", gov_tune_backup);
+        }
       }
 
       configure_smart();
@@ -3692,8 +3783,9 @@ int main(int argc, char** argv) {
     restore_takeover_min();   // 频率接管：min 窗口还原成进入前的值
     // 账本保留：它是进入模块前的原始上限，卸载/下次启动还要用它，
     // 删掉就得靠"当前值"重新猜，等于把 ratchet 装回去。
+    bool gpu_restore_ok = true;
     if (gpu.valid && gpu_original > 0) {
-      gpu_exec.restore(gpu_original);
+      gpu_restore_ok = gpu_exec.restore(gpu_original) && gpu_restore_ok;
       Logger::instance().info("GPU 上限已恢复 " + std::to_string(gpu_original));
     }
     // 下限也恢复成启动时读到的原值：热更新/停止后不要留下被压过的下限，
@@ -3705,25 +3797,44 @@ int main(int argc, char** argv) {
       std::ofstream mo(gpu.min_path);
       if (mo) {
         mo << raw_min << '\n';
-        Logger::instance().info("GPU 下限已恢复 " + std::to_string(gpu_original_min));
+        if (mo) {
+          Logger::instance().info("GPU 下限已恢复 " + std::to_string(gpu_original_min));
+        } else {
+          gpu_restore_ok = false;
+        }
+      } else {
+        gpu_restore_ok = false;
       }
     }
-    // 正常退出已把 GPU 原值写回节点，账本可以删；留到下次启动会重复还原一次
-    ::unlink((mod_dir + "/run/gpu.saved").c_str());
+    // 只有全部写回成功才删账本；失败时保留，下次启动/卸载继续重试
+    if (gpu_restore_ok) {
+      ::unlink((mod_dir + "/run/gpu.saved").c_str());
+    } else {
+      Logger::instance().log_throttled(LogLevel::kWarn, "gpu_restore_keep", 300000,
+          "GPU 恢复失败，保留 run/gpu.saved 待下次重试");
+    }
+    int gov_fail = 0;
     for (const auto& kvp : gov_param_backup) {
       std::ofstream rf(kvp.first);
-      if (rf) { rf << kvp.second << '\n'; }
+      if (rf) { rf << kvp.second << '\n'; if (!rf) ++gov_fail; }
+      else ++gov_fail;
     }
     for (const auto& kvp : gov_tune_backup) {
       std::ofstream rf(kvp.first);
-      if (rf) { rf << kvp.second << '\n'; }
+      if (rf) { rf << kvp.second << '\n'; if (!rf) ++gov_fail; }
+      else ++gov_fail;
     }
     const size_t gov_restored = gov_param_backup.size() + gov_tune_backup.size();
     if (gov_restored > 0) {
       Logger::instance().info("内核参数已恢复 " + std::to_string(gov_restored) + " 项");
     }
-    ::unlink((mod_dir + "/run/gov_param.saved").c_str());
-    ::unlink((mod_dir + "/run/gov_tune.saved").c_str());
+    if (gov_fail == 0) {
+      ::unlink((mod_dir + "/run/gov_param.saved").c_str());
+      ::unlink((mod_dir + "/run/gov_tune.saved").c_str());
+    } else {
+      Logger::instance().log_throttled(LogLevel::kWarn, "gov_restore_keep", 300000,
+          "调速器参数恢复失败 " + std::to_string(gov_fail) + " 项，保留账本待下次重试");
+    }
     for (const auto& g : gov_original) {
       const std::string node = cpufreq_root + "/" + g.first + "/scaling_governor";
       if (write_sysfs_node(node, g.second, nullptr)) {
