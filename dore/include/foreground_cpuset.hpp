@@ -23,8 +23,11 @@ struct CpusetPaths {
   std::string proc_root = "/proc";
 };
 
-// Kin validPackageName：至少含一个点，只允许 [A-Za-z0-9._]，长度 1..255。
+// Each dotted segment starts with an ASCII letter; total length <= 255.
 bool valid_package_name(std::string_view p);
+
+// Kin's topapp.txt contains one package name. Only actual file writes renew its TTL.
+std::string read_fresh_topapp(const std::string& path, long long wall_ms, long ttl_ms);
 
 // 桌面 / 输入法 / systemui / 无障碍 / phone 不算「前台应用」。
 bool foreground_blacklisted(std::string_view p);

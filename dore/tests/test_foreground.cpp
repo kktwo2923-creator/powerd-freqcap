@@ -12,6 +12,9 @@
 #include <string>
 #include <vector>
 #include <filesystem>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <ctime>
 #include <fstream>
 #include <set>
 #include <unistd.h>
@@ -287,11 +290,12 @@ int main() {
       check(r.best == "com.miHoYo.Yuanshen", "桌面应被黑名单跳过，实际 " + r.best);
       check(r.saw_black, "应标记看到过黑名单");
     }
-    // 12.5 只有桌面 → 无前台
+    // 12.5 只有桌面 → Kin 语义：返回包名，由调用方按黑名单处理
     set_pids({103}, false);
     {
       const auto r = scan_top_app(paths, ignore);
-      check(r.best.empty() && r.saw_black, "只有桌面时不应给前台");
+      check(r.best == "com.oppo.launcher" && r.saw_black,
+            "Kin 语义下桌面照常返回，由上层黑名单过滤");
     }
     // 12.6 cgroup.procs 空时回退 tasks
     set_pids({}, false);
@@ -325,7 +329,8 @@ int main() {
       const bool hit2 = cache.get(paths, ignore, 1100, 300, &out);
       check(hit2 && out == "com.miHoYo.Yuanshen", "TTL 内应沿用缓存，实际 " + out);
       const bool hit3 = cache.get(paths, ignore, 1400, 300, &out);
-      check(!hit3, "TTL 过期后应重扫并看到空结果");
+      check(hit3 && out == "com.oppo.launcher",
+            "TTL 过期后应重扫，Kin 语义下返回桌面包名");
       bool saw_black = false;
       cache.get(paths, ignore, 1500, 300, &out, &saw_black);
       check(saw_black, "缓存也应记住黑名单标记");
@@ -333,9 +338,15 @@ int main() {
     // 12.10 包名/黑名单纯函数
     {
       check(valid_package_name("com.a.b"), "合法包名应通过");
-      check(!valid_package_name("nodot"), "无点号应拒绝");
+      check(valid_package_name("nodot"), "Kin 不要求点号，纯字母应通过");
       check(!valid_package_name("a/b"), "斜杠应拒绝");
       check(!valid_package_name(""), "空串应拒绝");
+      check(!valid_package_name(".com.a"), "段首为点应拒绝");
+      check(!valid_package_name("com..a"), "空段应拒绝");
+      check(!valid_package_name("com.1a"), "段首数字应拒绝");
+      check(!valid_package_name("com.a-1"), "连字符应拒绝");
+      check(!valid_package_name("com._x1"), "段首下划线应拒绝");
+      check(valid_package_name("a.b_c.D1"), "字母开头段应通过");
       check(foreground_blacklisted("com.oppo.launcher"), "桌面应进黑名单");
       check(foreground_blacklisted("com.baidu.input_huawei"), "input_ 前缀应进黑名单");
       check(foreground_blacklisted("com.android.systemui"), "systemui 应进黑名单");
@@ -353,30 +364,64 @@ int main() {
       check(!pc.alive("com.miHoYo.Yuanshen", paths.proc_root, 4000, 2000),
             "TTL 过期后重扫应判不在");
     }
-    // 12.12 多个包同时在 top-app：不允许按 PID 顺序猜（分屏/小窗/切换过渡）
+    // 12.12 多个包同时在 top-app：Kin getTopAppFast 取最后一个合法包名
     add_proc(107, "com.tencent.mm");
     add_proc(108, "com.miHoYo.Yuanshen");
     set_pids({107, 108}, false);
     set_pids({}, true);
     {
       const auto r = scan_top_app(paths, ignore);
-      check(r.best.empty() && r.ambiguous, "多候选且无 want 时应 ambiguous、不猜");
+      check(r.best == "com.miHoYo.Yuanshen" && !r.ambiguous,
+            "Kin 语义取列表中最后一个包，实际 " + r.best);
     }
     {
       const auto r = scan_top_app(paths, ignore, "com.miHoYo.Yuanshen");
-      check(r.best == "com.miHoYo.Yuanshen" && !r.ambiguous,
-            "want 在多候选中时应优先返回 want，实际 " + r.best);
+      check(r.want_found, "want 在列表中时应报告 found");
     }
     {
       const auto r = scan_top_app(paths, ignore, "com.absent.app");
-      check(r.best.empty() && r.ambiguous, "want 不在多候选中时应 ambiguous");
+      check(!r.want_found, "want 不在列表中时不应误报");
     }
     {
       TopAppCache cache;
       std::string out;
       bool amb = false;
       const bool hit = cache.get(paths, ignore, 5000, 300, &out, nullptr, &amb);
-      check(!hit && amb, "缓存也应把 ambiguous 传给调用方");
+      check(hit && out == "com.miHoYo.Yuanshen" && !amb,
+            "缓存结果应与实时扫描一致");
+    }
+    // 12.14 Kin 推送文件：只认真实写入的 mtime，陈旧/半截/非法内容一律不用
+    {
+      namespace fs2 = std::filesystem;
+      const fs2::path tf = root / "topapp.txt";
+      const long long now = 1790000000000LL;
+      auto write_with_age = [&](const std::string& text, long age_sec) {
+        std::ofstream f(tf.string(), std::ios::trunc | std::ios::binary);
+        f << text;
+        f.close();
+        struct timespec times[2];
+        times[0].tv_sec = static_cast<time_t>((now / 1000) - age_sec);
+        times[0].tv_nsec = 0;
+        times[1] = times[0];
+        ::utimensat(AT_FDCWD, tf.c_str(), times, 0);
+      };
+      write_with_age("com.tencent.tmgp.sgame\n", 1);
+      check(read_fresh_topapp(tf.string(), now, 6000) == "com.tencent.tmgp.sgame",
+            "新鲜推送应被采用");
+      write_with_age("com.tencent.tmgp.sgame", 60);
+      check(read_fresh_topapp(tf.string(), now, 6000).empty(), "过期推送必须作废");
+      write_with_age("com.tencent.tmgp.sgame:unity", 1);
+      check(read_fresh_topapp(tf.string(), now, 6000) == "com.tencent.tmgp.sgame",
+            "推送里的进程后缀应剥离");
+      write_with_age("com.ten", 1);
+      // 截断名与合法包名无法区分；App 端用 tmp+mv 原子替换来避免写一半，
+      // 这里只保证读到的必须是合法包名、且内容为空的文件被拒绝。
+      check(read_fresh_topapp(tf.string(), now, 6000) == "com.ten",
+            "合法短包名按原样接受（截断由写入端原子替换保证）");
+      write_with_age("", 1);
+      check(read_fresh_topapp(tf.string(), now, 6000).empty(), "空文件必须拒绝");
+      std::error_code ec3;
+      fs2::remove(tf, ec3);
     }
     // 12.13 cpuset 列表被截断：不能把部分结果当唯一候选
     {

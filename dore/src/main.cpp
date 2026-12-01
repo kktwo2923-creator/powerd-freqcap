@@ -12,6 +12,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <map>
 #include <thread>
@@ -396,6 +397,44 @@ static long g_app_fg_own_write_ts = 0;
 // 外部推送（run/app_state）的新鲜窗口：超过即回落到本地检测。
 // Kin 用 3×2s 心跳 = 6000ms；这里做成可配，默认一致。
 static long g_fg_push_ttl_ms = 6000;
+// Kin 的权威前台来源：App 无障碍服务写入的 topapp.txt。
+// 两个路径是同一 FUSE 挂载的两个视图，优先 /sdcard，读不到再试 /storage。
+// 新鲜度按文件 mtime 判定（只认真实写入），避免无障碍被杀后旧值被永久当成新鲜。
+// 本模块自己的无障碍推送（freqcap App 写入），优先级高于 Kin 的同名文件：
+// 两者都装了时用本模块自己的，避免互相覆盖；只有装了 Kin 时退回读 Kin 的。
+static constexpr const char* kOwnTopAppPath = "/sdcard/Android/FreqCap/topapp.txt";
+static constexpr const char* kOwnStorageTopAppPath = "/storage/emulated/0/Android/FreqCap/topapp.txt";
+static constexpr const char* kKinTopAppPath = "/sdcard/Android/Kin/topapp.txt";
+static constexpr const char* kKinStorageTopAppPath = "/storage/emulated/0/Android/Kin/topapp.txt";
+
+static long long wall_ms_now() {
+  struct timespec ts {};
+  if (::clock_gettime(CLOCK_REALTIME, &ts) != 0) return static_cast<long long>(::time(nullptr)) * 1000;
+  return static_cast<long long>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+}
+
+static std::string read_kin_pushed(long ttl_ms) {
+  const long long now = wall_ms_now();
+  static const char* kPaths[] = {
+      kOwnTopAppPath,
+      kOwnStorageTopAppPath,
+      kKinTopAppPath,
+      kKinStorageTopAppPath,
+  };
+  for (const char* path : kPaths) {
+    const std::string pkg = powerd::read_fresh_topapp(path, now, ttl_ms);
+    if (!pkg.empty()) return pkg;
+  }
+  return {};
+}
+
+static bool kin_blacklisted_pkg(const std::string& pkg,
+                                const std::set<std::string>& ignore) {
+  const std::string p = powerd::strip_pkg_process_suffix(pkg);
+  if (p.empty() || p == "android" || p == "com.android.systemui") return true;
+  if (ignore.count(p) != 0 || powerd::foreground_blacklisted(p)) return true;
+  return false;
+}
 
 static void write_app_fg(const std::string& dir, const std::string& pkg, bool sleeping) {
   if (dir.empty() || pkg.empty()) return;
@@ -602,41 +641,75 @@ static bool fg_dumpsys_enabled(const powerd::ConfigLoader& cfg) {
 }
 
 static std::string detect_foreground_v2(const powerd::ConfigLoader& cfg, long now,
-                                        long probe_interval_ms) {
-  // ① cpuset 快路径（不 fork；空结果也缓存，避免读空时扫全表）
+                                        long probe_interval_ms,
+                                        const std::set<std::string>& games) {
+  // ① Kin 无障碍推送 = 最高优先级；不做 cpuset 二次校验。
+  // 这正是 Kin 修复小窗/分屏误判的关键：top-app 可能变成小窗包，但推送仍是主应用。
+  const long push_ttl = std::max(1000L, cfg.get_long("FG_PUSH_TTL_MS", 6000));
+  const std::string pushed = read_kin_pushed(push_ttl);
+  if (!pushed.empty()) {
+    if (!kin_blacklisted_pkg(pushed, g_fg_ignore_pkgs)) {
+      g_fg_last_good = pushed;
+      g_fg_last_good_ms = now;
+      g_fg_src = "kin_accessibility";
+      return pushed;
+    }
+    // Kin 规则：推送是桌面/输入法时不直接捞任意 top-app；只允许一个已知游戏
+    // 被 cpuset 证实仍在 top-app，防止输入法/桌面成为游戏前台，也防止后台残留误启。
+    std::string pkg;
+    bool ambiguous = false;
+    g_fg_cpuset.get(g_fg_paths, g_fg_ignore_pkgs, now,
+                    std::max(0L, cfg.get_long("FG_CPUSET_TTL_MS", 300)), &pkg,
+                    nullptr, &ambiguous, {});
+    if (!ambiguous && !pkg.empty() && games.count(pkg) != 0) {
+      g_fg_last_good = pkg;
+      g_fg_last_good_ms = now;
+      g_fg_src = "kin_blacklist_cpuset_game";
+      return pkg;
+    }
+    g_fg_src = "kin_accessibility_blacklist";
+    return {};
+  }
+
+  // ② 无障碍推送不可用时，严格对齐 Kin getTopAppFast：cpuset 快路径，空结果也缓存。
+  // Kin 在这里把黑名单包名也照原样返回（只换 src），由上层判断"桌面/idle"；
+  // 直接返回空会让上层分不清「真的没前台」和「前台是输入法」，也会让日志看不到真相。
   const long ttl = std::max(0L, cfg.get_long("FG_CPUSET_TTL_MS", 300));
   std::string pkg;
   bool ambiguous = false;
-  // want 传 last_good：分屏/小窗时若当前跟踪的应用仍在 top-app，优先保持它，
-  // 避免「游戏 + 小窗」被判成普通应用而退出游戏态。
-  if (g_fg_cpuset.get(g_fg_paths, g_fg_ignore_pkgs, now, ttl, &pkg, nullptr, &ambiguous,
-                      g_fg_last_good)) {
+  if (g_fg_cpuset.get(g_fg_paths, g_fg_ignore_pkgs, now, ttl, &pkg, nullptr, &ambiguous, {})) {
+    if (kin_blacklisted_pkg(pkg, g_fg_ignore_pkgs)) {
+      g_fg_src = "kin_top_app_cpuset_blacklist";
+      return pkg;
+    }
     g_fg_last_good = pkg;
     g_fg_last_good_ms = now;
-    g_fg_src = "cpuset";
+    g_fg_src = "kin_top_app_cpuset";
     return pkg;
   }
-  // ② last_good + 进程存活：窗口至少覆盖一拍，cpuset 偶发读空时不再抖动
+
+  // ③ Kin last_good_alive：只有上一轮的非黑名单包仍在 /proc 才沿用。
   const long sec = std::max(0L, cfg.get_long("FG_LASTGOOD_SEC", 2));
   if (sec > 0 && !g_fg_last_good.empty()) {
     const long window = std::max(sec * 1000, probe_interval_ms + 500);
     if (now - g_fg_last_good_ms <= window &&
         g_fg_presence.alive(g_fg_last_good, g_fg_paths.proc_root, now, 2000)) {
-      g_fg_src = ambiguous ? "last_good(ambiguous)" : "last_good";
+      g_fg_src = "kin_last_good_alive";
       return g_fg_last_good;
     }
   }
-  // ③ dumpsys 仅在显式开启时兜底（特殊 ROM 的逃生门）
+
+  // ④ dumpsys 只保留显式逃生门，不进入默认 Kin 热路径。
   if (fg_dumpsys_enabled(cfg)) {
     const std::string fg = detect_foreground_full();
     if (!fg.empty()) {
       g_fg_last_good = fg;
       g_fg_last_good_ms = now;
-      g_fg_src = "dumpsys";
+      g_fg_src = "dumpsys_escape";
     }
     return fg;
   }
-  g_fg_src = "none";
+  g_fg_src = ambiguous ? "kin_ambiguous" : "kin_unknown";
   return {};
 }
 
@@ -2803,16 +2876,21 @@ int main(int argc, char** argv) {
       std::string fg;
       if (g_probe_now.exchange(false) || t0 - last_probe_ts >= probe_interval) {
         last_probe_ts = t0;
-        if (app_state.valid && app_state.sleeping == 0 && !app_state.pkg.empty()) {
-          // 外部上报新鲜（TTL=g_fg_push_ttl_ms）：绝对信任，跳过所有本地检测
-          fg = app_state.pkg;
-          g_fg_fail_streak = 0;
-          g_fg_src = "push";
-          g_fg_last_good = fg;
-          g_fg_last_good_ms = t0;
-        } else {
+        // Kin 优先级：无障碍 topapp.txt > run/app_state > cpuset > last_good。
+        // app_state 只是兼容旧 App 的附加通道，不能盖过 Kin 的权威推送。
+        {
           const long ok_before = g_fg_dump_ok_ms;
-          fg = detect_foreground_v2(cfg, t0, probe_interval);
+          // 游戏名单每次重载后重建一次集合（仅在前台探测时用，避免每拍构造）
+          static std::set<std::string> game_set;
+          static size_t game_set_sig = 0;
+          size_t sig = games.size();
+          for (const auto& g : games) sig = sig * 131 + std::hash<std::string>{}(g);
+          if (sig != game_set_sig) {
+            game_set.clear();
+            for (const auto& g : games) game_set.insert(g);
+            game_set_sig = sig;
+          }
+          fg = detect_foreground_v2(cfg, t0, probe_interval, game_set);
           if (use_dumpsys) {
             if (g_fg_dump_ok_ms == ok_before) {
               if (g_fg_fail_streak < 3) ++g_fg_fail_streak;
@@ -2820,6 +2898,14 @@ int main(int argc, char** argv) {
               g_fg_fail_streak = 0;
             }
           }
+        }
+        if (fg.empty() && app_state.valid && app_state.sleeping == 0 &&
+            !app_state.pkg.empty()) {
+          fg = app_state.pkg;
+          g_fg_fail_streak = 0;
+          g_fg_src = "app_state";
+          g_fg_last_good = fg;
+          g_fg_last_good_ms = t0;
         }
       }
       if (!fg.empty()) {

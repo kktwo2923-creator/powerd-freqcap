@@ -1,7 +1,0 @@
-id=powerd_freqcap
-name=自适配动态限频
-versionCode=1375
-version=v1.3.8
-author=Ktwo
-description=自适配多SoC频率管理 v1.3.8（1375）：审核修复 —— 前台 cpuset 改候选集合判定（多包不猜）、cpuset 路径自动探测、app_state 属主/包名/枚举校验、LIMIT_MODE 热切换干净重启；恢复账本改为「失败保留、成功才删」（GPU/调速器/参数/权限/min），升级保留全部账本并停止旧深睡进程，卸载补齐 GPU/调速器/参数还原，深睡闹钟按 origWhen 只认时钟应用，看门狗/WebUI 不再用全局 pidof 识别守护。其余同 v1.3.7。内置 APP 1.0.10（113）。
-updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap

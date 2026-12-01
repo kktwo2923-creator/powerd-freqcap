@@ -7,7 +7,11 @@
 
 #include <fstream>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
+
+#include "mod_path.hpp"
 
 namespace powerd {
 namespace {
@@ -40,10 +44,10 @@ std::string read_text_capped(const std::string& path, size_t cap, bool* truncate
 
 // cmdline 首段 → 进程名；剥路径前缀与 :子进程后缀。
 std::string proc_name(const std::string& cmdline) {
+  // Kin 261129 只接受 Android 应用命令行（包名含点且不含路径）。
+  // 不剥离 '/'：/system/bin/foo 不能被误认成应用包名。
   const size_t nul = cmdline.find('\0');
   std::string argv0 = nul == std::string::npos ? cmdline : cmdline.substr(0, nul);
-  const size_t slash = argv0.find_last_of('/');
-  if (slash != std::string::npos) argv0 = argv0.substr(slash + 1);
   const size_t colon = argv0.find(':');
   if (colon != std::string::npos) argv0 = argv0.substr(0, colon);
   return argv0;
@@ -67,16 +71,51 @@ std::vector<int> parse_pids(const std::string& text) {
 }  // namespace
 
 bool valid_package_name(std::string_view p) {
+  // Match Kin PackageName.hpp: every dotted segment must begin with a letter.
+  // This rejects ReadOnly packages and junk injected into topapp.txt.
   if (p.empty() || p.size() > 255) return false;
-  bool dot = false;
+  bool at_segment_start = true;
   for (const char c : p) {
     if (c == '.') {
-      dot = true;
-    } else if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) {
+      if (at_segment_start) return false;
+      at_segment_start = true;
+      continue;
+    }
+    const bool letter =
+        (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    if (!letter &&
+        (at_segment_start || (c != '_' && !(c >= '0' && c <= '9')))) {
       return false;
     }
+    at_segment_start = false;
   }
-  return dot;
+  return !at_segment_start;
+}
+
+std::string read_fresh_topapp(const std::string& path, long long wall_ms, long ttl_ms) {
+  struct stat st {};
+  size_t tries = 0;
+  // Kin writes through FUSE; a rename can briefly expose an empty inode.
+  // Retry a few times rather than rejecting a fresh report for one sample.
+  while (::stat(path.c_str(), &st) != 0 && tries < 2) {
+    ++tries;
+    ::usleep(20000);
+  }
+  if (!S_ISREG(st.st_mode)) return {};
+  const long long stamp_ms = static_cast<long long>(st.st_mtime) * 1000LL;
+  if (stamp_ms <= 0 || wall_ms < stamp_ms || wall_ms - stamp_ms > ttl_ms) return {};
+  std::ifstream f(path);
+  std::string value;
+  if (!f || !std::getline(f, value)) return {};
+  while (!value.empty() && static_cast<unsigned char>(value.back()) <= ' ') value.pop_back();
+  size_t begin = 0;
+  while (begin < value.size() && static_cast<unsigned char>(value[begin]) <= ' ') ++begin;
+  value = value.substr(begin);
+  // 先剥 ":子进程" 再校验：App 端可能推 pkg:process，Kin 的校验会直接拒掉，
+  // 这里宽松一点按主包名处理，避免整条推送被丢弃。
+  value = strip_pkg_process_suffix(value);
+  if (!valid_package_name(value)) return {};
+  return value;
 }
 
 bool foreground_blacklisted(std::string_view p) {
@@ -111,47 +150,33 @@ bool foreground_blacklisted(std::string_view p) {
 TopAppScan scan_top_app(const CpusetPaths& paths, const std::set<std::string>& ignore,
                         const std::string& want) {
   TopAppScan r;
-  std::set<std::string> candidates;
   const std::string* sources[2] = {&paths.procs, &paths.tasks};
   for (const std::string* src : sources) {
     if (src->empty()) continue;
     bool truncated = false;
-    // 64KB 足够容纳数千个 PID；真被截断说明列表异常大，截断处可能正是前台应用，
-    // 此时不能把已读到的部分当唯一候选（会误判），标记 ambiguous 交给上层回落。
+    // Kin v1.1b 的语义：按 cgroup.procs 优先、tasks 兜底，取列表中最后一个
+    // 合法 Android 应用包名。系统服务带路径或不含点，会自然被排除；输入法/桌面
+    // 先返回给上层，再由 blacklist 规则决定是否回退 last_good，不能在这里猜多窗口。
     const std::string text = read_text_capped(*src, 65536, &truncated);
     if (truncated) {
+      // 列表不完整时不能把部分结果当作 Kin 的“最后一个”，交给上层回退。
       r.ambiguous = true;
-      break;
+      return r;
     }
     if (text.empty()) continue;
+    bool saw_valid = false;
     for (const int pid : parse_pids(text)) {
       const std::string cmd =
           read_text_limited(paths.proc_root + "/" + std::to_string(pid) + "/cmdline", 256);
       if (cmd.empty()) continue;
       const std::string name = proc_name(cmd);
       if (!valid_package_name(name)) continue;
+      saw_valid = true;
       if (!want.empty() && name == want) r.want_found = true;
-      if (foreground_blacklisted(name) || ignore.count(name) != 0) {
-        r.saw_black = true;
-        continue;
-      }
-      candidates.insert(name);   // 去重：同一应用的 :子进程只算一个候选
+      if (foreground_blacklisted(name) || ignore.count(name) != 0) r.saw_black = true;
+      r.best = name;  // 与 Kin Utils::getTopAppFast 一致：后面的合法包覆盖前面的
     }
-    if (!candidates.empty()) break;  // cgroup.procs 有结果就不再看 tasks
-  }
-  if (candidates.size() == 1) {
-    r.best = *candidates.begin();
-  } else if (candidates.size() > 1) {
-    // 多个不同包同时在 top-app：分屏 / 小窗 / 应用切换过渡。
-    // 旧实现按 PID 文件顺序取「最后一个」，等于随机猜 —— 游戏被误判成普通应用
-    // 会错过接管，普通应用被误判成游戏会一直解锁频率。这里只承认确定的情况：
-    //   * want（当前跟踪的游戏）仍在 top-app → 说明游戏可见（可能带小窗），取 want；
-    //   * 否则标记 ambiguous，由上层回落 last_good / 推送 / dumpsys，不猜。
-    if (!want.empty() && candidates.count(want) != 0) {
-      r.best = want;
-    } else {
-      r.ambiguous = true;
-    }
+    if (saw_valid) return r;
   }
   return r;
 }
