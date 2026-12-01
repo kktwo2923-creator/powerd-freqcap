@@ -3,4 +3,4 @@
 #pragma once
 
 #define POWERD_VERSION "v1.3.9"
-#define POWERD_VERSION_CODE 1376
+#define POWERD_VERSION_CODE 1377

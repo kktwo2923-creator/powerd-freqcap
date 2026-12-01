@@ -133,7 +133,14 @@ if [ -f "$MODDIR/run/gpu.saved" ]; then
   _path_ok "$_gmin_p" && _num "$_gmin_v" && [ "$_gmin_v" -gt 0 ] && printf '%s\n' "$_gmin_v" > "$_gmin_p" 2>/dev/null
 fi
 
-# 6) 游戏放权账本：<path> <octal_mode> <uid>:<gid>
+# 6) 前台检测组件（本模块自带的无障碍服务）
+if command -v pm >/dev/null 2>&1; then
+  pm uninstall com.ktwo.freqcap.a11y >/dev/null 2>&1
+fi
+rm -f /sdcard/Android/FreqCap/topapp.txt /sdcard/Android/FreqCap/topapp.txt.tmp 2>/dev/null
+rmdir /sdcard/Android/FreqCap 2>/dev/null
+
+# 7) 游戏放权账本：<path> <octal_mode> <uid>:<gid>
 _game_perms="$MODDIR/run/game_perms.saved"
 if [ -f "$_game_perms" ]; then
   while read -r _path _mode _ug; do

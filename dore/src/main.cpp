@@ -413,7 +413,7 @@ static long long wall_ms_now() {
   return static_cast<long long>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
 }
 
-static std::string read_kin_pushed(long ttl_ms) {
+static std::string read_a11y_pushed(long ttl_ms) {
   const long long now = wall_ms_now();
   static const char* kPaths[] = {
       kOwnTopAppPath,
@@ -428,7 +428,7 @@ static std::string read_kin_pushed(long ttl_ms) {
   return {};
 }
 
-static bool kin_blacklisted_pkg(const std::string& pkg,
+static bool a11y_blacklisted_pkg(const std::string& pkg,
                                 const std::set<std::string>& ignore) {
   const std::string p = powerd::strip_pkg_process_suffix(pkg);
   if (p.empty() || p == "android" || p == "com.android.systemui") return true;
@@ -643,18 +643,18 @@ static bool fg_dumpsys_enabled(const powerd::ConfigLoader& cfg) {
 static std::string detect_foreground_v2(const powerd::ConfigLoader& cfg, long now,
                                         long probe_interval_ms,
                                         const std::set<std::string>& games) {
-  // ① Kin 无障碍推送 = 最高优先级；不做 cpuset 二次校验。
-  // 这正是 Kin 修复小窗/分屏误判的关键：top-app 可能变成小窗包，但推送仍是主应用。
+  // ① 无障碍组件推送 = 最高优先级；不做 cpuset 二次校验。
+  // 这正是 Kin 方案修复小窗/分屏误判的关键：top-app 可能变成小窗包，但推送仍是主应用。
   const long push_ttl = std::max(1000L, cfg.get_long("FG_PUSH_TTL_MS", 6000));
-  const std::string pushed = read_kin_pushed(push_ttl);
+  const std::string pushed = read_a11y_pushed(push_ttl);
   if (!pushed.empty()) {
-    if (!kin_blacklisted_pkg(pushed, g_fg_ignore_pkgs)) {
+    if (!a11y_blacklisted_pkg(pushed, g_fg_ignore_pkgs)) {
       g_fg_last_good = pushed;
       g_fg_last_good_ms = now;
-      g_fg_src = "kin_accessibility";
+      g_fg_src = "a11y_push";
       return pushed;
     }
-    // Kin 规则：推送是桌面/输入法时不直接捞任意 top-app；只允许一个已知游戏
+    // 推送是桌面/输入法时不直接捞任意 top-app；只允许一个已知游戏
     // 被 cpuset 证实仍在 top-app，防止输入法/桌面成为游戏前台，也防止后台残留误启。
     std::string pkg;
     bool ambiguous = false;
@@ -664,37 +664,37 @@ static std::string detect_foreground_v2(const powerd::ConfigLoader& cfg, long no
     if (!ambiguous && !pkg.empty() && games.count(pkg) != 0) {
       g_fg_last_good = pkg;
       g_fg_last_good_ms = now;
-      g_fg_src = "kin_blacklist_cpuset_game";
+      g_fg_src = "a11y_blacklist_cpuset_game";
       return pkg;
     }
-    g_fg_src = "kin_accessibility_blacklist";
+    g_fg_src = "a11y_push_blacklist";
     return {};
   }
 
-  // ② 无障碍推送不可用时，严格对齐 Kin getTopAppFast：cpuset 快路径，空结果也缓存。
+  // ② 无障碍推送不可用时，按 Kin getTopAppFast 的语义读 cpuset，空结果也缓存。
   // Kin 在这里把黑名单包名也照原样返回（只换 src），由上层判断"桌面/idle"；
   // 直接返回空会让上层分不清「真的没前台」和「前台是输入法」，也会让日志看不到真相。
   const long ttl = std::max(0L, cfg.get_long("FG_CPUSET_TTL_MS", 300));
   std::string pkg;
   bool ambiguous = false;
   if (g_fg_cpuset.get(g_fg_paths, g_fg_ignore_pkgs, now, ttl, &pkg, nullptr, &ambiguous, {})) {
-    if (kin_blacklisted_pkg(pkg, g_fg_ignore_pkgs)) {
-      g_fg_src = "kin_top_app_cpuset_blacklist";
+    if (a11y_blacklisted_pkg(pkg, g_fg_ignore_pkgs)) {
+      g_fg_src = "cpuset_fast_blacklist";
       return pkg;
     }
     g_fg_last_good = pkg;
     g_fg_last_good_ms = now;
-    g_fg_src = "kin_top_app_cpuset";
+    g_fg_src = "cpuset_fast";
     return pkg;
   }
 
-  // ③ Kin last_good_alive：只有上一轮的非黑名单包仍在 /proc 才沿用。
+  // ③ last_good_alive：只有上一轮的非黑名单包仍在 /proc 才沿用。
   const long sec = std::max(0L, cfg.get_long("FG_LASTGOOD_SEC", 2));
   if (sec > 0 && !g_fg_last_good.empty()) {
     const long window = std::max(sec * 1000, probe_interval_ms + 500);
     if (now - g_fg_last_good_ms <= window &&
         g_fg_presence.alive(g_fg_last_good, g_fg_paths.proc_root, now, 2000)) {
-      g_fg_src = "kin_last_good_alive";
+      g_fg_src = "last_good_alive";
       return g_fg_last_good;
     }
   }
@@ -709,7 +709,7 @@ static std::string detect_foreground_v2(const powerd::ConfigLoader& cfg, long no
     }
     return fg;
   }
-  g_fg_src = ambiguous ? "kin_ambiguous" : "kin_unknown";
+  g_fg_src = ambiguous ? "cpuset_ambiguous" : "unknown";
   return {};
 }
 

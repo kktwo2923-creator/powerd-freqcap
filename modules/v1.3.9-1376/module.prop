@@ -1,7 +1,0 @@
-id=powerd_freqcap
-name=自适配动态限频
-versionCode=1376
-version=v1.3.9
-author=Ktwo
-description=自适配多SoC频率管理 v1.3.9（1376）：前台检测改用 Kin 方案 —— 优先读无障碍服务写入的 topapp.txt（本模块 /sdcard/Android/FreqCap，其次 Kin 的 /sdcard/Android/Kin），按文件 mtime 判定新鲜度（只认真实写入，无障碍被杀不会把旧值当新鲜）；无推送时按 Kin getTopAppFast 语义读 top-app cpuset（cgroup.procs 优先、tasks 兜底、取最后一个合法包名、剥 :子进程），再回退 last_good_alive。包名校验对齐 Kin（每段必须以字母开头）。其余同 v1.3.8。
-updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap

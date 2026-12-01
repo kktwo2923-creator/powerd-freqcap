@@ -266,6 +266,20 @@ if [ -f "$APP_APK" ]; then
 fi
 _pver=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null | tr -d ' \r' | head -1)
 [ -n "$_pver" ] || _pver="unknown"
+# 前台检测组件（自带无障碍服务，写入 /sdcard/Android/FreqCap/topapp.txt）
+# 之前前台依赖 Kin App 的推送；现在把服务收进本模块自己的组件，不再依赖第三方 App。
+APP_A11Y="$MODPATH/app/freqcap-a11y.apk"
+if [ -f "$APP_A11Y" ]; then
+  set_perm "$APP_A11Y" 0 0 0644
+  if command -v pm >/dev/null 2>&1; then
+    if pm install -r -d "$APP_A11Y" >/dev/null 2>&1; then
+      ui_print "  已安装前台检测组件（需在 设置→无障碍 里启用「限频前台检测」）"
+    else
+      ui_print "  ! 前台检测组件安装失败，开机后会自动重试"
+    fi
+  fi
+fi
+
 ui_print "  已安装 powerd $_pver（ARM64）"
 
 ui_print "  日志: $MODPATH/powerd.log"

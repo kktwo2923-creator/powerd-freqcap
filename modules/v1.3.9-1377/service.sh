@@ -94,6 +94,13 @@ if command -v setsid >/dev/null 2>&1; then
 else
   nohup /system/bin/sh "$MODDIR/powerd.sh" start </dev/null >/dev/null 2>&1 &
 fi
+# 前台检测组件：开机补装一次（刷入时 pm 不可用 / 用户重装系统后）
+A11Y_APK="$MODDIR/app/freqcap-a11y.apk"
+if [ -f "$A11Y_APK" ] && command -v pm >/dev/null 2>&1; then
+  pm list packages 2>/dev/null | grep -q '^package:com.ktwo.freqcap.a11y$' \
+    || pm install -r -d "$A11Y_APK" >/dev/null 2>&1
+fi
+
 # 给守护留出写 lock 的时间，然后交给看门狗长期看护
 sleep 3
 exit 0

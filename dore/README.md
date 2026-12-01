@@ -25,8 +25,9 @@ The process adapter invokes `fas-rs run <run-dir>/fas-games.toml` and emits the 
 `powerd` 默认不再执行 `dumpsys`：游戏全屏时 WindowManager 的 binder 会进 D 态，
 `timeout` 打不断、`pclose` 回收不了，会把主循环永久堵死。前台检测采用 Kin 方案：
 
-0. **无障碍服务写入的 `topapp.txt` 是权威来源**：先读本模块
-   `/sdcard/Android/FreqCap/topapp.txt`，再读 Kin 的 `/sdcard/Android/Kin/topapp.txt`，
+0. **无障碍服务写入的 `topapp.txt` 是权威来源**：模块自带「限频前台检测」组件
+   （`com.ktwo.freqcap.a11y`，刷模块时自动安装，需在 系统设置→无障碍 里启用）写
+   `/sdcard/Android/FreqCap/topapp.txt`；也兼容 Kin 的 `/sdcard/Android/Kin/topapp.txt`，
    都按文件 mtime 判新鲜（`FG_PUSH_TTL_MS`）。只认真实写入，所以无障碍被杀后
    旧值不会一直被当成新鲜；内容必须通过 Kin 同款包名校验。
    推送是黑名单（桌面/输入法）时不盲目回退 cpuset 取任意包，只允许 cpuset 证实的已知游戏。
