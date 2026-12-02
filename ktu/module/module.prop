@@ -1,0 +1,6 @@
+id=ktune
+name=Ktune 智能限频
+version=v0.1.0
+versionCode=1
+author=Ktwo
+description=日用限频、游戏交还系统。eBPF 感知 CPU 负载，按策略限制日常使用频率；检测到游戏前台时完全释放，不做任何干预。
