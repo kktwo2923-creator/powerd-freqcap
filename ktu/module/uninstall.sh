@@ -1,6 +1,8 @@
 #!/system/bin/sh
-# Ktune uninstall: stop the daemon. We never changed permissions or
-# persisted any limits, so once it stops the platform takes over.
-PIDS=$(pidof ktuned 2>/dev/null)
-[ -n "$PIDS" ] && kill -TERM $PIDS 2>/dev/null
-rm -rf "${0%/*}/runtime"
+# Ask the daemon to restore only values it still owns.
+MODDIR=${0%/*}
+if [ -f "$MODDIR/powerd.lock/pid" ]; then
+  PID=$(cut -d' ' -f1 "$MODDIR/powerd.lock/pid" 2>/dev/null)
+  case "$PID" in ''|*[!0-9]*) ;; *) kill -TERM "$PID" 2>/dev/null ;; esac
+fi
+rm -rf "$MODDIR/runtime"

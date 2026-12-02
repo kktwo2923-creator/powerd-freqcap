@@ -1,6 +1,6 @@
 id=ktune
-name=Ktune 智能限频
-version=v0.1.0
-versionCode=1
+name=KTU 自适应动态限频核心
+version=v1.3.0
+versionCode=1300
 author=Ktwo
-description=日用限频、游戏交还系统。eBPF 感知 CPU 负载，按策略限制日常使用频率；检测到游戏前台时完全释放，不做任何干预。
+description=KTU 极简核心：前台检测与应用策略对齐 Kin，仅写 scaling_max_freq 上限；系统、温控和其他调频器可随时修改频率，不写 scaling_min_freq 或 governor。

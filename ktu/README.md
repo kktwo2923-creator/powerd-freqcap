@@ -29,19 +29,17 @@ powerd --daemon | --stop | --status | --probe | --once
 | `<模块>/run/status` | `state= / fg= / scene= / engine= / gpu_result=` |
 | `<模块>/powerd.log` | `[YYYY-MM-DD HH:MM:SS] 消息` |
 
-## 前台检测
+## 前台检测与应用策略
 
-三级来源，优先级从高到低：
+优先级与 Kin 对齐：
 
-```
-① 无障碍推送          /sdcard/Android/FreqCap/topapp.txt   （TTL 15 秒）
-② 内核 top-app 兜底   /dev/cpuset/top-app/cgroup.procs
-                     → /proc/<pid>/cmdline → 包名
-③ inotify 只做通知    推送目录 + cgroup.procs 变化时唤醒主循环
-```
+1. Kin 无障碍推送：`/sdcard/Android/Kin/topapp.txt` 及共享存储别名。
+2. FreqCap 自带无障碍推送：`/sdcard/Android/FreqCap/topapp.txt` 及共享存储别名。
+3. top-app cpuset：先读 `cgroup.procs`，节点缺失/空时才读 `tasks`；只有唯一合法应用包名才采纳，多候选或截断均判未知。
 
-cgroup 兜底遵循 Kin 的语义：**只有唯一候选才采纳**，多候选报未知，避免上一个 App 的残留进程被误判成前台。
-包名校验要求至少两段（含点号），过滤 `python3`、`sh` 之类的非包名进程。
+推送新鲜度 15 秒，包名按 Kin `PackageName.hpp` 校验，并剥离 `:remote` 子进程名。桌面、输入法及模块黑名单应用被识别为明确黑名单，不继承上一个应用的场景。
+
+应用策略场景优先级为「游戏 → 视频 → 音乐 → 社交 → 阅读 → 导航 → 相机 → 交互」。若 Kin 的 `perapp_powermode.txt` 存在，`game_* / video / music / social / reading` 画像优先于本模块场景名单；Kin 游戏画像不受日用频率封顶。
 
 ## 场景策略
 
@@ -66,9 +64,10 @@ SCENE_NAV_PKGS=...
 SCENE_CAMERA_PKGS=...
 ```
 
-匹配顺序：`media → music → social → reading → nav → camera → games（不限制）→ interactive`
+匹配顺序：`game → media → music → social → reading → navigation → camera → interactive`。
+黑名单前台与游戏前台都将 KTU 的 max ceiling 交还系统。
 
-最终上限 = `CPU_PCT_*`（按簇）× `SCENE_*_PCT`（按场景），并 **向下吸附到 `scaling_available_frequencies` 档位**。
+普通日用上限 = `CPU_PCT_*`（按硬件最大频率排序的簇）× `SCENE_*_PCT`，并 **向下吸附到 `scaling_available_frequencies` 档位**。
 （不吸附会被内核向上取整，看起来像「没生效」。）
 
 ## 构建
@@ -93,4 +92,4 @@ chmod 755 bin/powerd
 
 ## 与 Kin 的关系
 
-KTU 用于 `powerd_freqcap` 模块，**不读取 Kin 的任何文件**。两个模块各自独立。
+KTU 是独立的 `ktune` 核心，但复用了 Kin 已验证的前台观测语义，并在 Kin 的 `perapp_powermode.txt` 存在时读取其中的应用画像分类；不写 Kin 的任何控制节点，也不依赖 Kin 守护进程运行。
