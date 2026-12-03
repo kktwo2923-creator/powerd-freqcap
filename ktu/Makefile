@@ -3,7 +3,7 @@ CC     ?= gcc
 CFLAGS := -O2 -static -Wall -Wextra -Wno-unused-parameter
 
 TARGET := powerd
-SRC    := src/ktuned_powerd.c
+SRC    := src/ktuned_powerd.c src/walt_cap.c
 
 all: $(TARGET)
 

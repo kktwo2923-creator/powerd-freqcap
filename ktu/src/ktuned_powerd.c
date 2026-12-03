@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <limits.h>
 #include <signal.h>
 #include <time.h>
 #include <dirent.h>
@@ -16,9 +17,17 @@
 #include <sys/types.h>
 #include <stdarg.h>
 
+#include "walt_cap.h"
+
 #define MAX_POL 8
-#define VERSION "ktu-1.3.0"
+#define VERSION "ktu-1.3.1"
 #define FG_TTL_SEC 15
+#ifndef KTU_CPU_ROOT
+#define KTU_CPU_ROOT "/sys/devices/system/cpu"
+#endif
+#ifndef KTU_WALT_CAP_NODE
+#define KTU_WALT_CAP_NODE "/proc/sys/walt/sched_high_perf_cluster_freq_cap"
+#endif
 
 struct conf {
     int interval_sec;
@@ -29,6 +38,7 @@ struct conf {
     char log_level[16];
     char fg_ignore_pkgs[2048];
     int scene_enabled;
+    int walt_cap_enabled;
 };
 
 struct policy {
@@ -73,6 +83,10 @@ static char g_log_path[512];
 static char g_cap_journal_path[512];
 static unsigned int g_config_generation;
 static long long g_config_stamp;
+static struct walt_cap g_walt_cap;
+static int g_walt_order[MAX_POL];
+static int g_walt_cap_ready, g_walt_order_ready, g_walt_order_count;
+static long long g_walt_retry_at;
 
 static void log_msg(const char *fmt, ...)
 {
@@ -95,6 +109,11 @@ static long long now_ms(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static long long config_stamp(const struct stat *st)
+{
+    return (long long)st->st_mtim.tv_sec * 1000000000LL + st->st_mtim.tv_nsec;
 }
 
 static int read_all(const char *path, char *buf, size_t n)
@@ -209,6 +228,7 @@ static void load_conf(const char *path, struct conf *c)
 {
     FILE *f = fopen(path, "r");
     if (!f) return;
+    int walt_cap_enabled = 1;
     char line[8192];
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -224,6 +244,7 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "CPU_PCT_MID")) c->pct_mid = atoi(v);
         else if (!strcmp(k, "CPU_PCT_LITTLE")) c->pct_little = atoi(v);
         else if (!strcmp(k, "SCENE_ENABLED")) c->scene_enabled = atoi(v);
+        else if (!strcmp(k, "WALT_CAP_ENABLED")) walt_cap_enabled = !strcmp(v, "1");
         else if (!strcmp(k, "SCENE_STATIC_PCT")) g_scene.static_pct = atoi(v);
         else if (!strcmp(k, "SCENE_CAMERA_PCT")) g_scene.camera_pct = atoi(v);
         else if (!strcmp(k, "SCENE_NAV_PCT")) g_scene.nav_pct = atoi(v);
@@ -241,6 +262,7 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "FG_IGNORE_PKGS")) snprintf(c->fg_ignore_pkgs, sizeof c->fg_ignore_pkgs, "%s", v);
         else if (!strcmp(k, "GAMES")) snprintf(g_games, sizeof g_games, "%s", v);
     }
+    if (!ferror(f)) c->walt_cap_enabled = walt_cap_enabled;
     fclose(f);
 }
 
@@ -271,7 +293,7 @@ static void discover(void)
     g_npol = 0;
     for (int id = 0; id < 32 && g_npol < MAX_POL; id++) {
         char dir[128], path[160], buf[2048];
-        snprintf(dir, sizeof dir, "/sys/devices/system/cpu/cpufreq/policy%d", id);
+        snprintf(dir, sizeof dir, "%s/cpufreq/policy%d", KTU_CPU_ROOT, id);
         if (access(dir, F_OK) != 0) continue;
         struct policy *p = &g_pol[g_npol];
         memset(p, 0, sizeof *p);
@@ -529,7 +551,7 @@ static int screen_is_on(void)
 
 static void save_cap_journal(void)
 {
-    if (!g_cap_journal_path[0]) return;
+    if (g_c.dry_run || !g_cap_journal_path[0]) return;
     char tmp[600]; snprintf(tmp, sizeof tmp, "%s.tmp", g_cap_journal_path);
     FILE *f = fopen(tmp, "w"); if (!f) return;
     for (int i = 0; i < g_npol; i++) if (g_pol[i].baseline_max)
@@ -559,6 +581,7 @@ static void load_cap_journal(void)
 
 static void release_owned_caps(void)
 {
+    if (g_c.dry_run) return;
     for (int i = 0; i < g_npol; i++) {
         struct policy *p = &g_pol[i];
         if (!p->owns_cap || !p->owned_max) continue;
@@ -575,6 +598,74 @@ static void release_owned_caps(void)
 static void current_context(char *out, size_t n)
 {
     snprintf(out, n, "%s|%s|%u", g_fg[0] ? g_fg : "-", g_scene_name, g_config_generation);
+}
+
+static void init_walt_cap(void)
+{
+    char path[512], boot[64];
+    if (g_c.dry_run) return;
+    snprintf(path, sizeof path, "%s/powerd.walt-ledger", g_c.module_dir);
+    if (read_all("/proc/sys/kernel/random/boot_id", boot, sizeof boot) == 0) {
+        trim_value(boot);
+        g_walt_cap_ready = walt_cap_init(&g_walt_cap, path, boot) == 0;
+    }
+    if (!g_walt_cap_ready && g_c.walt_cap_enabled)
+        log_msg("WALT cap: 无法初始化恢复账本，跳过");
+}
+
+static unsigned int live_walt_target(const struct policy *p)
+{
+    /* Never turn the WALT layer into a second enforcer after cpufreq yielded.
+     * Use a verified, KTU-owned scaling_max_freq, not the requested ceiling. */
+    if (!p->owns_cap) return 0;
+    unsigned long max = read_ul(p->max_path), min = read_ul(p->min_path);
+    if (!min || max <= min || max != p->owned_max || max >= p->baseline_max || max > INT_MAX)
+        return 0;
+    char path[192], gov[32];
+    snprintf(path, sizeof path, "%s/cpufreq/policy%d/scaling_governor", KTU_CPU_ROOT, p->id);
+    if (read_all(path, gov, sizeof gov) != 0) return 0;
+    trim_value(gov);
+    return strcmp(gov, "walt") == 0 ? (unsigned int)max : 0;
+}
+
+static void apply_walt_cap(int running)
+{
+    if (!g_walt_cap_ready || g_c.dry_run) return;
+    char context[WALT_CAP_CONTEXT];
+    current_context(context, sizeof context);
+    unsigned int targets[MAX_POL] = {0};
+    int any = 0;
+    if (running && g_c.walt_cap_enabled &&
+        strcmp(g_scene_name, "game") && strcmp(g_scene_name, "blacklist")) {
+        for (int i = 0; i < g_npol; i++) {
+            targets[i] = live_walt_target(&g_pol[i]);
+            any |= targets[i] != 0;
+        }
+    }
+    unsigned int ordered[MAX_POL];
+    const unsigned int *want = NULL;
+    long long now = now_ms();
+    if (any && now >= g_walt_retry_at) {
+        if (!g_walt_order_ready) {
+            int ids[MAX_POL];
+            for (int i = 0; i < g_npol; i++) ids[i] = g_pol[i].id;
+            g_walt_order_ready = walt_cap_policy_order(KTU_CPU_ROOT, ids, g_npol,
+                                                       g_walt_order) == 0;
+            g_walt_order_count = g_npol;
+        }
+        if (g_walt_order_ready && g_walt_order_count == g_npol) {
+            for (int i = 0; i < g_npol; i++) ordered[i] = targets[g_walt_order[i]];
+            want = ordered;
+        } else {
+            g_walt_retry_at = now + 10000;
+        }
+    } else if (any) {
+        return;
+    }
+    int rc = walt_cap_update(&g_walt_cap, KTU_WALT_CAP_NODE, want, g_npol, context);
+    if (rc > 0) log_msg("WALT high_perf cap: %s", want ? "同步上限" : "恢复原配置");
+    if (rc < 0 && want) g_walt_retry_at = now + 10000;
+    if (rc < 0 && !running) log_msg("WALT high_perf cap: 恢复未确认，保留账本");
 }
 
 static void publish_state(const char *text)
@@ -627,9 +718,9 @@ static void apply_once(void)
             snprintf(p->yielded_context, sizeof p->yielded_context, "%s", ctx);
             save_cap_journal(); continue;
         }
-        if (mn && target < mn) {
+        if (mn && target <= mn) {
             /* Do not lower max to min (which would pin the policy); let the system control both. */
-            if (p->owns_cap && cur == p->owned_max && p->baseline_max >= mn && p->baseline_max > cur)
+            if (!g_c.dry_run && p->owns_cap && cur == p->owned_max && p->baseline_max >= mn && p->baseline_max > cur)
                 (void)write_ul(p->max_path, p->baseline_max);
             p->owns_cap = 0; p->owned_max = 0; p->last_observed_max = read_ul(p->max_path);
             snprintf(p->yielded_context, sizeof p->yielded_context, "%s", ctx);
@@ -698,14 +789,15 @@ int main(int argc, char **argv)
     if(!strcmp(mode,"--stop")){char p[512],b[128];snprintf(p,sizeof p,"%s/powerd.lock/pid",g_c.module_dir);if(!read_all(p,b,sizeof b)){int pid=atoi(b);if(pid>0)kill(pid,SIGTERM);}puts("stopped");return 0;}
     if(!once){snprintf(g_log_path,sizeof g_log_path,"%s/powerd.log",g_c.module_dir);int fd=open(g_log_path,O_WRONLY|O_CREAT|O_TRUNC,0644);if(fd>=0){dup2(fd,STDERR_FILENO);close(fd);}}
     load_conf(g_c.config,&g_c);discover();if(!g_npol){log_msg("未找到 cpufreq policy");return 1;}
-    { struct stat cs; if(stat(g_c.config,&cs)==0) g_config_stamp=(long long)cs.st_mtime; }
+    { struct stat cs; if(stat(g_c.config,&cs)==0) g_config_stamp=config_stamp(&cs); }
     snprintf(g_cap_journal_path,sizeof g_cap_journal_path,"%s/powerd.cap-ledger",g_c.module_dir);
     snprintf(g_games_path,sizeof g_games_path,"%s/games.txt",g_c.module_dir);
     load_games_file();load_cap_journal();g_screen_on=screen_is_on();
     int ifd=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
     if(ifd>=0){inotify_add_watch(ifd,"/sdcard/Android/FreqCap",IN_MODIFY|IN_CLOSE_WRITE|IN_CREATE);inotify_add_watch(ifd,"/dev/cpuset/top-app/cgroup.procs",IN_MODIFY);}
     detect_foreground();g_is_game=in_game_list(g_fg);compute_limits();
-    if(once){apply_once();publish_fg();if(ifd>=0)close(ifd);return 0;}
+    init_walt_cap();
+    if(once){apply_once();apply_walt_cap(1);publish_fg();if(ifd>=0)close(ifd);return 0;}
     signal(SIGINT,on_signal);signal(SIGTERM,on_signal);signal(SIGPIPE,SIG_IGN);
     publish_state("running");publish_fg();log_msg("守护已启动 policies=%d interval=%ds fg=%s(%s) scene=%s",g_npol,g_c.interval_sec,g_fg[0]?g_fg:"-",g_fg_src[0]?g_fg_src:"-",g_scene_name);
     for(int i=0;i<g_npol;i++)log_msg(" policy%d max=%lu limit=%lu",g_pol[i].id,g_pol[i].avail_max,g_pol[i].limit);
@@ -714,12 +806,16 @@ int main(int argc, char **argv)
         g_screen_on=screen_is_on();load_games_file();detect_foreground();
         if(strcmp(g_fg,g_fg_prev)){log_msg("前台 %s -> %s (%s)",g_fg_prev[0]?g_fg_prev:"-",g_fg[0]?g_fg:"-",g_fg_src[0]?g_fg_src:"-");snprintf(g_fg_prev,sizeof g_fg_prev,"%s",g_fg);}
         int was=g_is_game;g_is_game=in_game_list(g_fg);if(was!=g_is_game)log_msg("场景切换 %s -> %s (fg=%s)",was?"game":"daily",g_is_game?"game":"daily",g_fg);
-        compute_limits();apply_once();publish_fg();
+        compute_limits();
+        apply_once();
+        apply_walt_cap(1);
+        publish_fg();
         int delay=g_c.interval_sec*1000;if(delay<100)delay=100;usleep((useconds_t)delay*1000);
         long long t=now_ms();if(t>=next_check){next_check=t+5000;
             if(g_log_path[0]){struct stat st;if(stat(g_log_path,&st)==0&&st.st_size>512*1024){int fd=open(g_log_path,O_WRONLY|O_TRUNC|O_CLOEXEC);if(fd>=0)close(fd);log_msg("日志超过0.5MB，已截断");}}
-            struct stat st;if(stat(g_c.config,&st)==0){long long stamp=(long long)st.st_mtime;if(stamp!=g_config_stamp){g_config_stamp=stamp;load_conf(g_c.config,&g_c);g_config_generation++;compute_limits();}}
+            struct stat st;if(stat(g_c.config,&st)==0){long long stamp=config_stamp(&st);if(stamp!=g_config_stamp){g_config_stamp=stamp;load_conf(g_c.config,&g_c);g_config_generation++;compute_limits();}}
         }
     }
+    apply_walt_cap(0);
     release_owned_caps();publish_state("stopped");log_msg("守护已停止");if(ifd>=0)close(ifd);return 0;
 }

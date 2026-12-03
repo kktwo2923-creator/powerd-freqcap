@@ -19,6 +19,10 @@ if [ -n "$OLD_DIR" ] && [ -f "$OLD_DIR/games.txt" ]; then
   cp -f "$OLD_DIR/games.txt" "$MODPATH/games.txt"
   ui_print "- 保留已有 games.txt"
 fi
+if [ -n "$OLD_DIR" ] && [ -f "$OLD_DIR/powerd.walt-ledger" ]; then
+  cp -f "$OLD_DIR/powerd.walt-ledger" "$MODPATH/powerd.walt-ledger"
+  ui_print "- 保留 WALT cap 账本"
+fi
 
 set_perm_recursive "$MODPATH/bin" 0 0 0755 0755
 set_perm "$MODPATH/service.sh" 0 0 0755

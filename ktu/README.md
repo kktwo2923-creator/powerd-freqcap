@@ -69,6 +69,24 @@ SCENE_CAMERA_PKGS=...
 普通日用上限 = `CPU_PCT_*`（按硬件最大频率排序的簇）× `SCENE_*_PCT`，并 **向下吸附到 `scaling_available_frequencies` 档位**。
 （不吸附会被内核向上取整，看起来像「没生效」。）
 
+## WALT 原生 cap
+
+KTU 使用高通/一加 WALT 的原生 cluster 上限节点：
+
+```text
+/proc/sys/walt/sched_high_perf_cluster_freq_cap
+```
+
+该节点是按 WALT cluster ID 排列的整数组（本机 SM8850 为 2 个元素），不是 `policyN/walt/` 调速器参数。KTU 根据 `cpu_capacity` 和 `topology/cluster_id` 将 cpufreq policy 映射到 WALT cluster，再把 KTU 实际持有的 `scaling_max_freq` ceiling 转成对应 cap。只在 KTU 确实持有 CPU max、当前场景不是游戏/黑名单、且 governor 为 `walt` 时写入；外部修改 cap 后立即让步。退出时只恢复仍等于 KTU 所写值的元素。
+
+配置：
+
+```ini
+WALT_CAP_ENABLED=1
+```
+
+WALT cap 写入使用完整向量、原子账本和 boot_id 校验；写入失败或数组长度/拓扑无法确认时跳过，不猜 cluster 顺序。
+
 ## 构建
 
 ```sh
