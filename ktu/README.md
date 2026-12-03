@@ -7,14 +7,14 @@
 ## 为什么
 
 原版 powerd 功能很多（FAS 帧感知、辅助调速器、深度睡眠、GPU 封顶、耗电画像……）。
-KTU 砍掉全部附加能力，只留「限频」与「场景」两条主线，静态二进制 ~475KB，逻辑全部可读。
+KTU 砍掉全部附加能力，只留「限频」与「场景」两条主线，静态二进制 ~596KB，逻辑全部可读。
 
 ## 兼容性
 
 完全兼容原版 powerd 的命令行与配置文件，因此**原版 App / WebUI 无需任何改动**即可驱动 KTU：
 
 ```sh
-powerd --daemon | --stop | --status | --probe | --once
+powerd --daemon | --stop | --status | --probe | --device | --once
        --config PATH | --set KEY=VALUE | --dry-run | --log-level
 ```
 
@@ -27,7 +27,35 @@ powerd --daemon | --stop | --status | --probe | --once
 | `<模块>/run/app_fg` | `<epoch> <pkg> <sleeping>` |
 | `<模块>/run/fg` | `<pkg>\t<src>\t<game\|normal>` |
 | `<模块>/run/status` | `state= / fg= / scene= / engine= / gpu_result=` |
+| `<模块>/run/device` | `model= / market= / device= / soc= / platform= / android= / source=` |
 | `<模块>/powerd.log` | `[YYYY-MM-DD HH:MM:SS] 消息` |
+
+## 机型识别
+
+启动时读取 `getprop`；不可用时回退到 `/system`、`/vendor`、`/odm`、`/my_product` 等分区的 `build.prop`，识别型号、市场名、SoC、平台与 Android 版本，并写入 `<模块>/run/device`。日志同时输出识别结果与适配结论：
+
+```text
+[2026-12-03 23:23:40] 设备识别 model=PLK110 market=一加 15 device=OP60FFL1 brand=OnePlus soc=SM8850 soc_vendor=QTI platform=canoe board=canoe android=17 sdk=37 build=PLK110_17.0.1.201(CN01) source=getprop
+[2026-12-03 23:23:40] 适配结论 一加 15：WALT cap 可用，按 CPU 拓扑动态映射 cluster（policies=2 governor_walt=yes）
+```
+
+不启动守护也可单独识别：
+
+```sh
+powerd --device          # 输出 KEY=VALUE
+```
+
+识别不写死机型：WALT cap 的 cluster 顺序由 `cpu_capacity` / `topology/cluster_id` 动态推导，没有 WALT 节点的设备自动退化为纯 `scaling_max_freq` 限频。
+
+| 机型 | SoC | 平台 | 识别 | WALT cap |
+|---|---|---|---|---|
+| 一加 15 / PLK110 | SM8850 | canoe | 真机实测 | 可用，2 簇，已实测 |
+| 一加 13 / PJZ110 | SM8750 | sun | 夹具验证 | 预期可用（同 WALT 接口，未实测） |
+| OPPO Find X8 / PJD110 | MT6991 | mt6991 | 夹具验证 | 预期无节点，仅 scaling_max_freq |
+| Xiaomi 15 / 24129PN74C | SM8750 | sun | 夹具验证 | 预期无节点，仅 scaling_max_freq |
+| Galaxy S25 / SM-S9310 | SM8750 | sun | 夹具验证 | 预期无节点，仅 scaling_max_freq |
+
+`KTU_GETPROP_DUMP=<file>` 可让 `--device` 解析离线的 getprop 转储，便于在别的机型上先确认识别结果。
 
 ## 前台检测与应用策略
 

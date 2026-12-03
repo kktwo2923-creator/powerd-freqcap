@@ -18,9 +18,10 @@
 #include <stdarg.h>
 
 #include "walt_cap.h"
+#include "device_info.h"
 
 #define MAX_POL 8
-#define VERSION "ktu-1.3.1"
+#define VERSION "ktu-1.3.2"
 #define FG_TTL_SEC 15
 #ifndef KTU_CPU_ROOT
 #define KTU_CPU_ROOT "/sys/devices/system/cpu"
@@ -87,6 +88,9 @@ static struct walt_cap g_walt_cap;
 static int g_walt_order[MAX_POL];
 static int g_walt_cap_ready, g_walt_order_ready, g_walt_order_count;
 static long long g_walt_retry_at;
+
+static struct device_info g_dev;
+static int g_dev_ok;
 
 static void log_msg(const char *fmt, ...)
 {
@@ -668,6 +672,41 @@ static void apply_walt_cap(int running)
     if (rc < 0 && !running) log_msg("WALT high_perf cap: 恢复未确认，保留账本");
 }
 
+static void publish_device(void)
+{
+    if (!g_dev_ok) return;
+    char path[512], block[1024], node[64], extra[64];
+    device_info_block(&g_dev, block, sizeof block);
+    int has_node = read_all(KTU_WALT_CAP_NODE, node, sizeof node) == 0;
+    snprintf(extra, sizeof extra, "walt_cap_node=%s\n", has_node ? "yes" : "no");
+    strncat(block, extra, sizeof block - strlen(block) - 1);
+    snprintf(path, sizeof path, "%s/run", g_c.module_dir);
+    mkdir_p(path);
+    snprintf(path, sizeof path, "%s/run/device", g_c.module_dir);
+    write_text(path, block);
+}
+
+static void log_device_compat(void)
+{
+    if (!g_dev_ok) return;
+    char node[64], sum[512];
+    int has_node = read_all(KTU_WALT_CAP_NODE, node, sizeof node) == 0;
+    int walt_gov = 0;
+    for (int i = 0; i < g_npol; i++) {
+        char p[192], gov[32];
+        snprintf(p, sizeof p, "%s/cpufreq/policy%d/scaling_governor", KTU_CPU_ROOT, g_pol[i].id);
+        if (read_all(p, gov, sizeof gov) == 0) { trim_value(gov); if (!strcmp(gov, "walt")) walt_gov = 1; }
+    }
+    device_info_summary(&g_dev, sum, sizeof sum);
+    log_msg("设备识别 %s", sum);
+    log_msg("适配结论 %s：%s（policies=%d governor_walt=%s）",
+            g_dev.market[0] ? g_dev.market : (g_dev.model[0] ? g_dev.model : "未知机型"),
+            has_node ? (walt_gov ? "WALT cap 可用，按 CPU 拓扑动态映射 cluster"
+                                 : "有 WALT cap 节点，但当前 governor 非 walt，暂不写入")
+                     : "无 WALT cap 节点，仅使用 scaling_max_freq",
+            g_npol, walt_gov ? "yes" : "no");
+}
+
 static void publish_state(const char *text)
 {
     char path[512]; snprintf(path, sizeof path, "%s/state", g_c.module_dir); write_text(path, text);
@@ -748,7 +787,7 @@ static void apply_once(void)
 
 static void usage(void)
 {
-    printf("powerd - KTU core " VERSION "\n用法: powerd [--daemon|--stop|--status|--probe|--once] [--config PATH] [--dry-run] [--set KEY=VALUE]...\n");
+    printf("powerd - KTU core " VERSION "\n用法: powerd [--daemon|--stop|--status|--probe|--device|--once] [--config PATH] [--dry-run] [--set KEY=VALUE]...\n    --device  识别当前机型并输出 KEY=VALUE（不启动守护）\n");
 }
 
 int main(int argc, char **argv)
@@ -763,6 +802,7 @@ int main(int argc, char **argv)
         else if(!strcmp(argv[i],"--stop")||!strcmp(argv[i],"stop"))mode="--stop";
         else if(!strcmp(argv[i],"--status")||!strcmp(argv[i],"status"))mode="--status";
         else if(!strcmp(argv[i],"--probe")||!strcmp(argv[i],"probe"))mode="--probe";
+        else if(!strcmp(argv[i],"--device")||!strcmp(argv[i],"device"))mode="--device";
         else if(!strcmp(argv[i],"--restart")||!strcmp(argv[i],"restart"))mode="--restart";
         else if(!strcmp(argv[i],"--config")&&i+1<argc)config=argv[++i];
         else if(!strcmp(argv[i],"--dry-run"))g_c.dry_run=1;
@@ -786,8 +826,10 @@ int main(int argc, char **argv)
     if(!g_c.module_dir[0])snprintf(g_c.module_dir,sizeof g_c.module_dir,"/data/adb/modules/powerd_freqcap");
     if(config)snprintf(g_c.config,sizeof g_c.config,"%s",config);else snprintf(g_c.config,sizeof g_c.config,"%s/powerd.conf",g_c.module_dir);
     if(!strcmp(mode,"--status")){print_status();return 0;}if(!strcmp(mode,"--probe")){print_probe();return 0;}
+    if(!strcmp(mode,"--device")){struct device_info di;if(device_info_read("",getenv("KTU_NO_GETPROP")?0:1,&di)){puts("device=unknown");return 1;}char block[1024];device_info_block(&di,block,sizeof block);fputs(block,stdout);return 0;}
     if(!strcmp(mode,"--stop")){char p[512],b[128];snprintf(p,sizeof p,"%s/powerd.lock/pid",g_c.module_dir);if(!read_all(p,b,sizeof b)){int pid=atoi(b);if(pid>0)kill(pid,SIGTERM);}puts("stopped");return 0;}
     if(!once){snprintf(g_log_path,sizeof g_log_path,"%s/powerd.log",g_c.module_dir);int fd=open(g_log_path,O_WRONLY|O_CREAT|O_TRUNC,0644);if(fd>=0){dup2(fd,STDERR_FILENO);close(fd);}}
+    g_dev_ok = device_info_read("", getenv("KTU_NO_GETPROP") ? 0 : 1, &g_dev) == 0;
     load_conf(g_c.config,&g_c);discover();if(!g_npol){log_msg("未找到 cpufreq policy");return 1;}
     { struct stat cs; if(stat(g_c.config,&cs)==0) g_config_stamp=config_stamp(&cs); }
     snprintf(g_cap_journal_path,sizeof g_cap_journal_path,"%s/powerd.cap-ledger",g_c.module_dir);
@@ -797,9 +839,10 @@ int main(int argc, char **argv)
     if(ifd>=0){inotify_add_watch(ifd,"/sdcard/Android/FreqCap",IN_MODIFY|IN_CLOSE_WRITE|IN_CREATE);inotify_add_watch(ifd,"/dev/cpuset/top-app/cgroup.procs",IN_MODIFY);}
     detect_foreground();g_is_game=in_game_list(g_fg);compute_limits();
     init_walt_cap();
-    if(once){apply_once();apply_walt_cap(1);publish_fg();if(ifd>=0)close(ifd);return 0;}
+    log_device_compat();
+    if(once){apply_once();apply_walt_cap(1);publish_device();publish_fg();if(ifd>=0)close(ifd);return 0;}
     signal(SIGINT,on_signal);signal(SIGTERM,on_signal);signal(SIGPIPE,SIG_IGN);
-    publish_state("running");publish_fg();log_msg("守护已启动 policies=%d interval=%ds fg=%s(%s) scene=%s",g_npol,g_c.interval_sec,g_fg[0]?g_fg:"-",g_fg_src[0]?g_fg_src:"-",g_scene_name);
+    publish_state("running");publish_device();publish_fg();log_msg("守护已启动 policies=%d interval=%ds fg=%s(%s) scene=%s",g_npol,g_c.interval_sec,g_fg[0]?g_fg:"-",g_fg_src[0]?g_fg_src:"-",g_scene_name);
     for(int i=0;i<g_npol;i++)log_msg(" policy%d max=%lu limit=%lu",g_pol[i].id,g_pol[i].avail_max,g_pol[i].limit);
     long long next_check=0;
     while(!g_stop){if(ifd>=0){char ev[4096];while(read(ifd,ev,sizeof ev)>0){}}
