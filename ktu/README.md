@@ -31,15 +31,14 @@ powerd --daemon | --stop | --status | --probe | --once
 
 ## 前台检测与应用策略
 
-优先级与 Kin 对齐：
+前台来源只使用 FreqCap 自带无障碍组件与系统兜底：
 
-1. Kin 无障碍推送：`/sdcard/Android/Kin/topapp.txt` 及共享存储别名。
-2. FreqCap 自带无障碍推送：`/sdcard/Android/FreqCap/topapp.txt` 及共享存储别名。
-3. top-app cpuset：先读 `cgroup.procs`，节点缺失/空时才读 `tasks`；只有唯一合法应用包名才采纳，多候选或截断均判未知。
+1. FreqCap 无障碍推送：`/sdcard/Android/FreqCap/topapp.txt` 及共享存储别名。
+2. top-app cpuset：先读 `cgroup.procs`，节点缺失/空时才读 `tasks`；只有唯一合法应用包名才采纳，多候选或截断均判未知。
 
-推送新鲜度 15 秒，包名按 Kin `PackageName.hpp` 校验，并剥离 `:remote` 子进程名。桌面、输入法及模块黑名单应用被识别为明确黑名单，不继承上一个应用的场景。
+推送新鲜度 15 秒，包名按 Android 包名规则校验，并剥离 `:remote` 子进程名。桌面、输入法及模块黑名单应用被识别为明确黑名单，不继承上一个应用的场景。
 
-应用策略场景优先级为「游戏 → 视频 → 音乐 → 社交 → 阅读 → 导航 → 相机 → 交互」。若 Kin 的 `perapp_powermode.txt` 存在，`game_* / video / music / social / reading` 画像优先于本模块场景名单；Kin 游戏画像不受日用频率封顶。
+应用策略场景优先级为「游戏 → 视频 → 音乐 → 社交 → 阅读 → 导航 → 相机 → 交互」。场景只读取本模块 `powerd.conf` 的名单与 `games.txt`，不读取其他模块或应用的配置文件。
 
 ## 场景策略
 
@@ -90,6 +89,6 @@ chmod 755 bin/powerd
 ./service.sh
 ```
 
-## 与 Kin 的关系
+## 前台数据源
 
-KTU 是独立的 `ktune` 核心，但复用了 Kin 已验证的前台观测语义，并在 Kin 的 `perapp_powermode.txt` 存在时读取其中的应用画像分类；不写 Kin 的任何控制节点，也不依赖 Kin 守护进程运行。
+KTU 只读取 FreqCap 自带无障碍组件写入的 `FreqCap/topapp.txt`、本模块 `games.txt` 与系统 cpuset；不读取其他模块或应用的文件。

@@ -3,7 +3,7 @@
 SKIPUNZIP=0
 ui_print "*******************************"
 ui_print " 自适应动态限频 KTU 核心"
-ui_print " 前台/应用策略对齐 Kin"
+ui_print " FreqCap 自有前台与场景策略"
 ui_print "*******************************"
 
 OLD_DIR=""

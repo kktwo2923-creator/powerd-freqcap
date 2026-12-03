@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 // KTU: drop-in powerd core for powerd_freqcap.
-// Foreground semantics follow Kin; CPU control is a relinquishable max ceiling only.
+// Foreground detection is owned by FreqCap; CPU control is a relinquishable max ceiling only.
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,7 +17,6 @@
 #include <stdarg.h>
 
 #define MAX_POL 8
-#define MAX_PROFILE_RULES 256
 #define VERSION "ktu-1.3.0"
 #define FG_TTL_SEC 15
 
@@ -48,11 +47,6 @@ struct policy {
     char yielded_context[160];
 };
 
-struct profile_rule {
-    char pattern[256];
-    char mode[64];
-};
-
 static struct conf g_c;
 static struct policy g_pol[MAX_POL];
 static int g_npol;
@@ -60,17 +54,10 @@ static volatile sig_atomic_t g_stop;
 
 static char g_fg[128];
 static char g_fg_src[32];
-static char g_fg_kind[32];
 static char g_fg_prev[128];
-static time_t g_fg_at;
-static time_t g_fg_ok_at;
 static char g_games[4096];
 static char g_games_path[512];
 static time_t g_games_mtime;
-static struct profile_rule g_profiles[MAX_PROFILE_RULES];
-static int g_profile_count;
-static char g_profile_path[512];
-static time_t g_profile_mtime;
 
 static struct {
     int static_pct, camera_pct, nav_pct, reading_pct;
@@ -279,52 +266,6 @@ static void load_games_file(void)
     g_config_generation++;
 }
 
-static void load_profile_file(void)
-{
-    static const char *paths[] = {
-        "/sdcard/Android/Kin/AI/perapp_powermode.txt",
-        "/storage/emulated/0/Android/Kin/AI/perapp_powermode.txt",
-        "/sdcard/Android/Kin/perapp_powermode.txt",
-        "/storage/emulated/0/Android/Kin/perapp_powermode.txt",
-    };
-    const char *chosen = NULL; struct stat st;
-    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
-        if (stat(paths[i], &st) == 0 && S_ISREG(st.st_mode)) { chosen = paths[i]; break; }
-    }
-    if (!chosen) { if (g_profile_count || g_profile_path[0]) g_config_generation++; g_profile_count = 0; g_profile_path[0] = 0; g_profile_mtime = 0; return; }
-    if (!strcmp(g_profile_path, chosen) && st.st_mtime == g_profile_mtime) return;
-    snprintf(g_profile_path, sizeof g_profile_path, "%s", chosen);
-    FILE *f = fopen(chosen, "r"); if (!f) return;
-    g_profile_count = 0;
-    char line[640];
-    while (g_profile_count < MAX_PROFILE_RULES && fgets(line, sizeof line, f)) {
-        char *hash = strchr(line, '#'); if (hash) *hash = 0;
-        trim_value(line);
-        char pattern[256], mode[64];
-        if (!line[0] || sscanf(line, "%255s %63s", pattern, mode) != 2 || !strcmp(pattern, "*")) continue;
-        snprintf(g_profiles[g_profile_count].pattern, sizeof g_profiles[0].pattern, "%s", pattern);
-        snprintf(g_profiles[g_profile_count].mode, sizeof g_profiles[0].mode, "%s", mode);
-        g_profile_count++;
-    }
-    fclose(f);
-    g_profile_mtime = st.st_mtime;
-    g_config_generation++;
-}
-
-static const char *profile_scene(const char *pkg)
-{
-    for (int i = 0; i < g_profile_count; i++) {
-        if (!match_pattern(g_profiles[i].pattern, pkg)) continue;
-        const char *m = g_profiles[i].mode;
-        if (!strncmp(m, "game_", 5) || !strcmp(m, "game")) return "game";
-        if (!strcmp(m, "video")) return "media";
-        if (!strcmp(m, "music")) return "music";
-        if (!strcmp(m, "social")) return "social";
-        if (!strcmp(m, "reading")) return "reading";
-    }
-    return "";
-}
-
 static void discover(void)
 {
     g_npol = 0;
@@ -375,7 +316,7 @@ static int foreground_blacklisted(const char *pkg)
         "com.android.inputmethod.*", "com.oplus.keyboard", "com.baidu.input*",
         "com.sohu.inputmethod.*", "com.tencent.qqpinyin", "com.iflytek.inputmethod*",
         "com.google.android.inputmethod.*", "com.android.phone",
-        "com.ktwo.kin", "com.ktwo.cts", "com.oplus.games", "com.coloros.gamespace*",
+"com.oplus.games", "com.coloros.gamespace*",
         "com.oplus.cosa", "com.coloros.assistantscreen", "com.oplus.ttsaccessibilityengine",
     };
     if (!pkg || !*pkg) return 1;
@@ -448,7 +389,7 @@ static int scan_cgroup(const char *path, char *out, size_t n)
 
 static int read_top_app(char *out, size_t n)
 {
-    /* Kin: cgroup.procs wins; tasks is only the missing/empty-node fallback. */
+    /* cgroup.procs wins; tasks is only the missing/empty-node fallback. */
     int r = scan_cgroup("/dev/cpuset/top-app/cgroup.procs", out, n);
     if (r == -1) r = scan_cgroup("/dev/cpuset/top-app/tasks", out, n);
     return r;
@@ -458,29 +399,23 @@ static void detect_foreground(void)
 {
     char buf[256];
     static const char *paths[] = {
-        "/sdcard/Android/Kin/topapp.txt", "/storage/emulated/0/Android/Kin/topapp.txt",
-        "/sdcard/Android/FreqCap/topapp.txt", "/storage/emulated/0/Android/FreqCap/topapp.txt",
+        "/sdcard/Android/FreqCap/topapp.txt",
+        "/storage/emulated/0/Android/FreqCap/topapp.txt",
     };
     for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
         if (read_fresh_push(paths[i], buf, sizeof buf) == 0) {
             snprintf(g_fg, sizeof g_fg, "%s", buf);
-            snprintf(g_fg_src, sizeof g_fg_src, "%s", i < 2 ? "kin_accessibility" : "freqcap_accessibility");
-            g_fg_at = g_fg_ok_at = time(NULL);
-            snprintf(g_fg_kind, sizeof g_fg_kind, "%s", foreground_blacklisted(buf) ? "blacklist" :
-                     ((list_contains(g_games, buf) || !strcmp(profile_scene(buf), "game")) ? "game" : "app"));
+            snprintf(g_fg_src, sizeof g_fg_src, "freqcap_accessibility");
+            (void)time(NULL);
             return;
         }
     }
     if (read_top_app(buf, sizeof buf) == 0) {
         snprintf(g_fg, sizeof g_fg, "%s", buf);
         snprintf(g_fg_src, sizeof g_fg_src, "top_app_cpuset");
-        g_fg_at = g_fg_ok_at = time(NULL);
-        snprintf(g_fg_kind, sizeof g_fg_kind, "%s", foreground_blacklisted(buf) ? "blacklist" :
-                 ((list_contains(g_games, buf) || !strcmp(profile_scene(buf), "game")) ? "game" : "app"));
         return;
     }
-    g_fg[0] = g_fg_src[0] = g_fg_kind[0] = 0;
-    g_fg_at = 0;
+    g_fg[0] = g_fg_src[0] = 0;
 }
 
 static int in_game_list(const char *pkg)
@@ -497,19 +432,41 @@ static int scene_pct(void)
 {
     snprintf(g_scene_name, sizeof g_scene_name, "interactive");
     const char *pkg = g_fg;
-    /* Kin game and blacklisted apps release all KTU ceilings even when scene mode is off. */
-    if (pkg[0] && foreground_blacklisted(pkg)) { snprintf(g_scene_name, sizeof g_scene_name, "blacklist"); return 100; }
-    const char *profile = pkg[0] ? profile_scene(pkg) : "";
-    if ((pkg[0] && !strcmp(profile, "game")) || (pkg[0] && in_game_list(pkg))) { snprintf(g_scene_name, sizeof g_scene_name, "game"); return 100; }
+    if (pkg[0] && foreground_blacklisted(pkg)) {
+        snprintf(g_scene_name, sizeof g_scene_name, "blacklist");
+        return 100;
+    }
+    if (pkg[0] && in_game_list(pkg)) {
+        snprintf(g_scene_name, sizeof g_scene_name, "game");
+        return 100;
+    }
     if (!g_c.scene_enabled) return 100;
-    if (!g_screen_on) { snprintf(g_scene_name, sizeof g_scene_name, "static"); return g_scene.static_pct; }
-    if (!pkg[0]) { snprintf(g_scene_name, sizeof g_scene_name, "unknown"); return g_scene.interactive_pct; }
-    if (!strcmp(profile, "media") || pkg_in_list(g_scene.media_pkgs, pkg)) { snprintf(g_scene_name, sizeof g_scene_name, "media"); return g_scene.media_pct; }
-    if (!strcmp(profile, "music") || pkg_in_list(g_scene.music_pkgs, pkg)) { snprintf(g_scene_name, sizeof g_scene_name, "music"); return g_scene.music_pct; }
-    if (!strcmp(profile, "social") || pkg_in_list(g_scene.social_pkgs, pkg)) { snprintf(g_scene_name, sizeof g_scene_name, "social"); return g_scene.social_pct; }
-    if (!strcmp(profile, "reading") || pkg_in_list(g_scene.reading_pkgs, pkg)) { snprintf(g_scene_name, sizeof g_scene_name, "reading"); return g_scene.reading_pct; }
-    if (pkg_in_list(g_scene.nav_pkgs, pkg)) { snprintf(g_scene_name, sizeof g_scene_name, "navigation"); return g_scene.nav_pct; }
-    if (pkg_in_list(g_scene.camera_pkgs, pkg)) { snprintf(g_scene_name, sizeof g_scene_name, "camera"); return g_scene.camera_pct; }
+    if (!g_screen_on) {
+        snprintf(g_scene_name, sizeof g_scene_name, "static");
+        return g_scene.static_pct;
+    }
+    if (!pkg[0]) {
+        snprintf(g_scene_name, sizeof g_scene_name, "unknown");
+        return g_scene.interactive_pct;
+    }
+    if (pkg_in_list(g_scene.media_pkgs, pkg)) {
+        snprintf(g_scene_name, sizeof g_scene_name, "media"); return g_scene.media_pct;
+    }
+    if (pkg_in_list(g_scene.music_pkgs, pkg)) {
+        snprintf(g_scene_name, sizeof g_scene_name, "music"); return g_scene.music_pct;
+    }
+    if (pkg_in_list(g_scene.social_pkgs, pkg)) {
+        snprintf(g_scene_name, sizeof g_scene_name, "social"); return g_scene.social_pct;
+    }
+    if (pkg_in_list(g_scene.reading_pkgs, pkg)) {
+        snprintf(g_scene_name, sizeof g_scene_name, "reading"); return g_scene.reading_pct;
+    }
+    if (pkg_in_list(g_scene.nav_pkgs, pkg)) {
+        snprintf(g_scene_name, sizeof g_scene_name, "navigation"); return g_scene.nav_pct;
+    }
+    if (pkg_in_list(g_scene.camera_pkgs, pkg)) {
+        snprintf(g_scene_name, sizeof g_scene_name, "camera"); return g_scene.camera_pct;
+    }
     return g_scene.interactive_pct;
 }
 
@@ -726,7 +683,15 @@ int main(int argc, char **argv)
         else if(!strcmp(argv[i],"-V")||!strcmp(argv[i],"--version")){puts(VERSION);return 0;}
     }
     char exe[512];ssize_t en=readlink("/proc/self/exe",exe,sizeof exe-1);
-    if(en>0){exe[en]=0;char *slash=strrchr(exe,'/');if(slash){*slash=0;char *s2=strrchr(exe,'/');if(s2)snprintf(g_c.module_dir,sizeof g_c.module_dir,"%.*s",(int)(s2-exe),exe);}}
+    if(en>0){
+        exe[en]=0;
+        char *slash=strrchr(exe,'/');
+        if(slash){
+            *slash=0; /* strip /powerd */
+            slash=strrchr(exe,'/');
+            if(slash){ *slash=0; snprintf(g_c.module_dir,sizeof g_c.module_dir,"%s",exe); }
+        }
+    }
     if(!g_c.module_dir[0])snprintf(g_c.module_dir,sizeof g_c.module_dir,"/data/adb/modules/powerd_freqcap");
     if(config)snprintf(g_c.config,sizeof g_c.config,"%s",config);else snprintf(g_c.config,sizeof g_c.config,"%s/powerd.conf",g_c.module_dir);
     if(!strcmp(mode,"--status")){print_status();return 0;}if(!strcmp(mode,"--probe")){print_probe();return 0;}
@@ -736,19 +701,19 @@ int main(int argc, char **argv)
     { struct stat cs; if(stat(g_c.config,&cs)==0) g_config_stamp=(long long)cs.st_mtime; }
     snprintf(g_cap_journal_path,sizeof g_cap_journal_path,"%s/powerd.cap-ledger",g_c.module_dir);
     snprintf(g_games_path,sizeof g_games_path,"%s/games.txt",g_c.module_dir);
-    load_games_file();load_profile_file();load_cap_journal();g_screen_on=screen_is_on();
+    load_games_file();load_cap_journal();g_screen_on=screen_is_on();
     int ifd=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
-    if(ifd>=0){inotify_add_watch(ifd,"/sdcard/Android/FreqCap",IN_MODIFY|IN_CLOSE_WRITE|IN_CREATE);inotify_add_watch(ifd,"/sdcard/Android/Kin",IN_MODIFY|IN_CLOSE_WRITE|IN_MOVED_TO);inotify_add_watch(ifd,"/dev/cpuset/top-app/cgroup.procs",IN_MODIFY);}
-    detect_foreground();g_is_game=in_game_list(g_fg)||!strcmp(profile_scene(g_fg),"game");compute_limits();
+    if(ifd>=0){inotify_add_watch(ifd,"/sdcard/Android/FreqCap",IN_MODIFY|IN_CLOSE_WRITE|IN_CREATE);inotify_add_watch(ifd,"/dev/cpuset/top-app/cgroup.procs",IN_MODIFY);}
+    detect_foreground();g_is_game=in_game_list(g_fg);compute_limits();
     if(once){apply_once();publish_fg();if(ifd>=0)close(ifd);return 0;}
     signal(SIGINT,on_signal);signal(SIGTERM,on_signal);signal(SIGPIPE,SIG_IGN);
     publish_state("running");publish_fg();log_msg("守护已启动 policies=%d interval=%ds fg=%s(%s) scene=%s",g_npol,g_c.interval_sec,g_fg[0]?g_fg:"-",g_fg_src[0]?g_fg_src:"-",g_scene_name);
     for(int i=0;i<g_npol;i++)log_msg(" policy%d max=%lu limit=%lu",g_pol[i].id,g_pol[i].avail_max,g_pol[i].limit);
     long long next_check=0;
     while(!g_stop){if(ifd>=0){char ev[4096];while(read(ifd,ev,sizeof ev)>0){}}
-        g_screen_on=screen_is_on();load_games_file();load_profile_file();detect_foreground();
+        g_screen_on=screen_is_on();load_games_file();detect_foreground();
         if(strcmp(g_fg,g_fg_prev)){log_msg("前台 %s -> %s (%s)",g_fg_prev[0]?g_fg_prev:"-",g_fg[0]?g_fg:"-",g_fg_src[0]?g_fg_src:"-");snprintf(g_fg_prev,sizeof g_fg_prev,"%s",g_fg);}
-        int was=g_is_game;g_is_game=in_game_list(g_fg)||!strcmp(profile_scene(g_fg),"game");if(was!=g_is_game)log_msg("场景切换 %s -> %s (fg=%s)",was?"game":"daily",g_is_game?"game":"daily",g_fg);
+        int was=g_is_game;g_is_game=in_game_list(g_fg);if(was!=g_is_game)log_msg("场景切换 %s -> %s (fg=%s)",was?"game":"daily",g_is_game?"game":"daily",g_fg);
         compute_limits();apply_once();publish_fg();
         int delay=g_c.interval_sec*1000;if(delay<100)delay=100;usleep((useconds_t)delay*1000);
         long long t=now_ms();if(t>=next_check){next_check=t+5000;
