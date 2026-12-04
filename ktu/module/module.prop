@@ -1,6 +1,6 @@
 id=ktune
 name=KTU 自适应动态限频核心
-version=v1.3.4
-versionCode=1304
+version=v1.4.1
+versionCode=1401
 author=Ktwo
-description=KTU 极简动态限频：不改 governor 或 scaling_min_freq；附带按进程统计帧提交的 ktufps，支持原子状态输出。
+description=KTU 极简动态限频：仅限制 scaling_max_freq 与可选 WALT cap；支持基础、进阶和关闭，附带独立 ktufps 帧提交诊断。

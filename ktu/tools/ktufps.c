@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "fps_probe.h"
 #include "fps_sample.h"
+#include "version.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -13,7 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION "ktu-1.3.4"
+#define VERSION KTU_BUILD
 #define SECOND UINT64_C(1000000000)
 #define DRAIN_PERIOD (SECOND / 5)
 #define EMPTY_WINDOWS 3

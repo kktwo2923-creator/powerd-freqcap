@@ -13,16 +13,27 @@
 #include <time.h>
 #include <dirent.h>
 #include <sys/inotify.h>
+#include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <stdarg.h>
 
 #include "walt_cap.h"
 #include "device_info.h"
+#include "version.h"
 
 #define MAX_POL 8
-#define VERSION "ktu-1.3.4"
+#define VERSION KTU_BUILD
 #define FG_TTL_SEC 15
+#ifndef KTU_FG_PUSH
+#define KTU_FG_PUSH "/sdcard/Android/FreqCap/topapp.txt"
+#endif
+#ifndef KTU_FG_PUSH_ALT
+#define KTU_FG_PUSH_ALT "/storage/emulated/0/Android/FreqCap/topapp.txt"
+#endif
+
+enum limit_mode { LIMIT_ADVANCED, LIMIT_BASIC, LIMIT_OFF };
 #ifndef KTU_CPU_ROOT
 #define KTU_CPU_ROOT "/sys/devices/system/cpu"
 #endif
@@ -40,6 +51,7 @@ struct conf {
     char fg_ignore_pkgs[2048];
     int scene_enabled;
     int walt_cap_enabled;
+    enum limit_mode limit_mode;
 };
 
 struct policy {
@@ -91,6 +103,119 @@ static long long g_walt_retry_at;
 
 static struct device_info g_dev;
 static int g_dev_ok;
+static int g_lock_fd = -1;
+static char g_exe[512];
+
+static void mkdir_p(const char *path);
+static int read_all(const char *path, char *buf, size_t n);
+
+static int daemon_lock(void)
+{
+    char dir[512], path[600];
+    snprintf(dir, sizeof dir, "%s/powerd.lock", g_c.module_dir);
+    mkdir_p(dir);
+    snprintf(path, sizeof path, "%s/owner", dir);
+    g_lock_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (g_lock_fd < 0) return -1;
+    if (flock(g_lock_fd, LOCK_EX | LOCK_NB) != 0) {
+        int e = errno;
+        close(g_lock_fd);
+        g_lock_fd = -1;
+        errno = e;
+        return -1;
+    }
+    return 0;
+}
+
+static void daemon_unlock(void)
+{
+    if (g_lock_fd >= 0) { close(g_lock_fd); g_lock_fd = -1; }
+}
+
+struct daemon_ref { pid_t pid; unsigned long long start; };
+
+static unsigned long long proc_start(pid_t pid)
+{
+    char path[64], buf[2048];
+    snprintf(path, sizeof path, "/proc/%ld/stat", (long)pid);
+    if (read_all(path, buf, sizeof buf) != 0) return 0;
+    char *p = strrchr(buf, ')'); /* comm can contain spaces and parentheses */
+    if (!p || p[1] != ' ' || !p[2] || p[2] == 'Z' || p[2] == 'X') return 0;
+    p += 2; /* field 3 */
+    for (int i = 3; i < 22; ++i) {
+        p = strchr(p, ' ');
+        if (!p) return 0;
+        while (*p == ' ') ++p;
+    }
+    return strtoull(p, NULL, 10);
+}
+
+static int daemon_matches(struct daemon_ref ref)
+{
+    if (!ref.start || proc_start(ref.pid) != ref.start || !g_exe[0]) return 0;
+    char path[64], exe[544];
+    snprintf(path, sizeof path, "/proc/%ld/exe", (long)ref.pid);
+    ssize_t n = readlink(path, exe, sizeof exe - 1);
+    if (n < 0 || (size_t)n >= sizeof exe - 1) return 0;
+    exe[n] = '\0';
+    size_t len = strlen(g_exe);
+    return !strncmp(exe, g_exe, len) && (!exe[len] || !strcmp(exe + len, " (deleted)"));
+}
+
+static int running_daemon(struct daemon_ref *out)
+{
+    char path[512], buf[128], extra;
+    long pid;
+    struct daemon_ref ref;
+    snprintf(path, sizeof path, "%s/powerd.lock/pid", g_c.module_dir);
+    if (read_all(path, buf, sizeof buf) != 0 ||
+        sscanf(buf, "%ld %llu %c", &pid, &ref.start, &extra) != 2 || pid <= 1 || pid > INT_MAX)
+        return 0;
+    ref.pid = (pid_t)pid;
+    if (!daemon_matches(ref)) return 0;
+    if (out) *out = ref;
+    return 1;
+}
+
+static int signal_daemon(struct daemon_ref ref)
+{
+#if defined(SYS_pidfd_open) && defined(SYS_pidfd_send_signal)
+    int fd = (int)syscall(SYS_pidfd_open, ref.pid, 0);
+    if (fd >= 0) {
+        int rc = daemon_matches(ref) ? (int)syscall(SYS_pidfd_send_signal, fd, SIGTERM, NULL, 0) : 0;
+        int e = errno;
+        close(fd);
+        if (!rc || e == ESRCH) return 0;
+        if (e != ENOSYS && e != EPERM && e != EINVAL) { errno = e; return -1; }
+    }
+#endif
+    if (!daemon_matches(ref) || kill(ref.pid, SIGTERM) == 0 || errno == ESRCH) return 0;
+    return -1;
+}
+
+/* Keep the lock through shutdown recovery or startup. Never SIGKILL a
+ * daemon which might still be restoring its caps. */
+static int take_daemon_lock(int replace)
+{
+    struct daemon_ref signalled = {0};
+    for (int i = 0; i < (replace ? 200 : 1); ++i) {
+        int locked = daemon_lock() == 0;
+        if (!locked && errno != EWOULDBLOCK && errno != EAGAIN) return -1;
+        struct daemon_ref ref;
+        int running = running_daemon(&ref);
+        if (locked && !running) return 0;
+        if (locked) daemon_unlock();
+        if (!replace) { errno = EBUSY; return -1; }
+        if (running && (ref.pid != signalled.pid || ref.start != signalled.start)) {
+            if (signal_daemon(ref) != 0) return -1;
+            signalled = ref;
+        }
+        if (g_stop) { errno = EINTR; return -1; }
+        usleep(100000);
+    }
+    errno = ETIMEDOUT;
+    return -1;
+}
 
 static void log_msg(const char *fmt, ...)
 {
@@ -144,9 +269,10 @@ static int write_ul(const char *path, unsigned long value)
 {
     char buf[32];
     int len = snprintf(buf, sizeof buf, "%lu\n", value);
-    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    int fd = open(path, O_WRONLY | O_CLOEXEC | O_TRUNC);
     if (fd < 0) return -1;
-    ssize_t w = write(fd, buf, (size_t)len);
+    ssize_t w;
+    do { w = write(fd, buf, (size_t)len); } while (w < 0 && errno == EINTR);
     int e = errno;
     close(fd);
     if (w != len) { errno = e; return -1; }
@@ -163,12 +289,28 @@ static void mkdir_p(const char *path)
     mkdir(tmp, 0755);
 }
 
-static void write_text(const char *path, const char *text)
+static int write_text(const char *path, const char *text)
 {
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0) return;
-    (void)write(fd, text, strlen(text));
-    close(fd);
+    char tmp[560];
+    int n = snprintf(tmp, sizeof tmp, "%s.XXXXXX", path);
+    if (n < 0 || (size_t)n >= sizeof tmp) { errno = ENAMETOOLONG; return -1; }
+    int fd = mkostemp(tmp, O_CLOEXEC);
+    if (fd < 0) return -1;
+    const size_t size = strlen(text);
+    size_t off = 0;
+    int err = fchmod(fd, 0644) != 0 ? errno : 0;
+    while (!err && off < size) {
+        ssize_t w = write(fd, text + off, size - off);
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) { err = w < 0 ? errno : EIO; break; }
+        off += (size_t)w;
+    }
+    if (close(fd) != 0 && !err) err = errno;
+    if (!err && rename(tmp, path) != 0) err = errno;
+    if (!err) return 0;
+    unlink(tmp);
+    errno = err;
+    return -1;
 }
 
 static void trim_value(char *v)
@@ -233,6 +375,7 @@ static void load_conf(const char *path, struct conf *c)
     FILE *f = fopen(path, "r");
     if (!f) return;
     int walt_cap_enabled = 1;
+    enum limit_mode mode = LIMIT_ADVANCED;
     char line[8192];
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -248,6 +391,11 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "CPU_PCT_MID")) c->pct_mid = atoi(v);
         else if (!strcmp(k, "CPU_PCT_LITTLE")) c->pct_little = atoi(v);
         else if (!strcmp(k, "SCENE_ENABLED")) c->scene_enabled = atoi(v);
+        else if (!strcmp(k, "LIMIT_MODE")) {
+            if (!strcmp(v, "off")) mode = LIMIT_OFF;
+            else if (!strcmp(v, "basic")) mode = LIMIT_BASIC;
+            else if (!strcmp(v, "advanced") || !strcmp(v, "scene")) mode = LIMIT_ADVANCED;
+        }
         else if (!strcmp(k, "WALT_CAP_ENABLED")) walt_cap_enabled = !strcmp(v, "1");
         else if (!strcmp(k, "SCENE_STATIC_PCT")) g_scene.static_pct = atoi(v);
         else if (!strcmp(k, "SCENE_CAMERA_PCT")) g_scene.camera_pct = atoi(v);
@@ -266,7 +414,10 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "FG_IGNORE_PKGS")) snprintf(c->fg_ignore_pkgs, sizeof c->fg_ignore_pkgs, "%s", v);
         else if (!strcmp(k, "GAMES")) snprintf(g_games, sizeof g_games, "%s", v);
     }
-    if (!ferror(f)) c->walt_cap_enabled = walt_cap_enabled;
+    if (!ferror(f)) {
+        c->walt_cap_enabled = walt_cap_enabled;
+        c->limit_mode = mode;
+    }
     fclose(f);
 }
 
@@ -425,8 +576,8 @@ static void detect_foreground(void)
 {
     char buf[256];
     static const char *paths[] = {
-        "/sdcard/Android/FreqCap/topapp.txt",
-        "/storage/emulated/0/Android/FreqCap/topapp.txt",
+        KTU_FG_PUSH,
+        KTU_FG_PUSH_ALT,
     };
     for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
         if (read_fresh_push(paths[i], buf, sizeof buf) == 0) {
@@ -464,6 +615,10 @@ static int scene_pct(void)
     }
     if (pkg[0] && in_game_list(pkg)) {
         snprintf(g_scene_name, sizeof g_scene_name, "game");
+        return 100;
+    }
+    if (g_c.limit_mode == LIMIT_BASIC) {
+        snprintf(g_scene_name, sizeof g_scene_name, "basic");
         return 100;
     }
     if (!g_c.scene_enabled) return 100;
@@ -583,20 +738,30 @@ static void load_cap_journal(void)
     fclose(f);
 }
 
-static void release_owned_caps(void)
+static int release_owned_caps(void)
 {
-    if (g_c.dry_run) return;
+    if (g_c.dry_run) return 0;
+    int pending = 0;
     for (int i = 0; i < g_npol; i++) {
         struct policy *p = &g_pol[i];
         if (!p->owns_cap || !p->owned_max) continue;
         unsigned long cur = read_ul(p->max_path), mn = read_ul(p->min_path);
-        if (cur == p->owned_max && p->baseline_max > cur && (!mn || p->baseline_max >= mn)) {
-            if (write_ul(p->max_path, p->baseline_max) == 0)
-                log_msg("policy%d stop restore scaling_max_freq %lu -> %lu", p->id, cur, p->baseline_max);
+        if (!cur) { pending = 1; continue; }
+        if (cur == p->owned_max && p->baseline_max > cur) {
+            if ((mn && p->baseline_max < mn) || write_ul(p->max_path, p->baseline_max) != 0) {
+                pending = 1; continue;
+            }
+            cur = read_ul(p->max_path);
+            if (!cur || cur == p->owned_max) { pending = 1; continue; }
+            log_msg("policy%d restore scaling_max_freq %lu -> %lu", p->id, p->owned_max, cur);
         }
+        p->baseline_max = cur;
+        p->last_observed_max = cur;
         p->owns_cap = 0; p->owned_max = 0;
     }
     save_cap_journal();
+    if (pending) log_msg("CPU 上限恢复未确认，保留账本");
+    return pending ? -1 : 0;
 }
 
 static void current_context(char *out, size_t n)
@@ -632,15 +797,15 @@ static unsigned int live_walt_target(const struct policy *p)
     return strcmp(gov, "walt") == 0 ? (unsigned int)max : 0;
 }
 
-static void apply_walt_cap(int running)
+static int apply_walt_cap(int running)
 {
-    if (!g_walt_cap_ready || g_c.dry_run) return;
+    if (!g_walt_cap_ready || g_c.dry_run) return 0;
     char context[WALT_CAP_CONTEXT];
     current_context(context, sizeof context);
     unsigned int targets[MAX_POL] = {0};
     int any = 0;
-    if (running && g_c.walt_cap_enabled &&
-        strcmp(g_scene_name, "game") && strcmp(g_scene_name, "blacklist")) {
+    if (running && (!strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist"))) return 0;
+    if (running && g_c.walt_cap_enabled) {
         for (int i = 0; i < g_npol; i++) {
             targets[i] = live_walt_target(&g_pol[i]);
             any |= targets[i] != 0;
@@ -664,12 +829,13 @@ static void apply_walt_cap(int running)
             g_walt_retry_at = now + 10000;
         }
     } else if (any) {
-        return;
+        return 0;
     }
     int rc = walt_cap_update(&g_walt_cap, KTU_WALT_CAP_NODE, want, g_npol, context);
     if (rc > 0) log_msg("WALT high_perf cap: %s", want ? "同步上限" : "恢复原配置");
     if (rc < 0 && want) g_walt_retry_at = now + 10000;
     if (rc < 0 && !running) log_msg("WALT high_perf cap: 恢复未确认，保留账本");
+    return rc < 0 ? -1 : 0;
 }
 
 static void publish_device(void)
@@ -707,43 +873,69 @@ static void log_device_compat(void)
             g_npol, walt_gov ? "yes" : "no");
 }
 
-static void publish_state(const char *text)
+static int publish_pid(void)
 {
-    char path[512]; snprintf(path, sizeof path, "%s/state", g_c.module_dir); write_text(path, text);
-    if (strcmp(text, "running")) { snprintf(path, sizeof path, "%s/powerd.lock/pid", g_c.module_dir); unlink(path); return; }
-    snprintf(path, sizeof path, "%s/powerd.lock", g_c.module_dir); mkdir_p(path);
+    char path[512], buf[128];
+    unsigned long long start = proc_start(getpid());
+    if (!start) { errno = EIO; return -1; }
     snprintf(path, sizeof path, "%s/powerd.lock/pid", g_c.module_dir);
-    char proc[64], buf[2048]; unsigned long long start = 0;
-    snprintf(proc, sizeof proc, "/proc/%d/stat", (int)getpid());
-    if (read_all(proc, buf, sizeof buf) == 0) {
-        int field = 0; char *p = buf;
-        while (*p && field < 21) { while (*p && *p != ' ') p++; while (*p == ' ') p++; field++; }
-        start = strtoull(p, NULL, 10);
-    }
-    snprintf(buf, sizeof buf, "%d %llu\n", (int)getpid(), start); write_text(path, buf);
+    snprintf(buf, sizeof buf, "%d %llu\n", (int)getpid(), start);
+    return write_text(path, buf);
 }
 
-static void publish_fg(void)
+static void clear_pid(void)
 {
-    char path[512], buf[512];
+    char path[512];
+    snprintf(path, sizeof path, "%s/powerd.lock/pid", g_c.module_dir);
+    unlink(path);
+}
+
+static void publish_fg(const char *state)
+{
+    char path[512], buf[1024];
+    const int live = !strcmp(state, "running");
+    const int game = live && !strcmp(g_scene_name, "game");
+    const char *fg = live ? g_fg : "";
+    const char *mode = g_c.limit_mode == LIMIT_OFF ? "off" :
+                       g_c.limit_mode == LIMIT_BASIC ? "basic" : "advanced";
+    const char *status = game ? "game" : state;
+    snprintf(path, sizeof path, "%s/state", g_c.module_dir);
+    snprintf(buf, sizeof buf, "%s\n", live ? "running" : state);
+    write_text(path, buf);
     snprintf(path, sizeof path, "%s/run/fg", g_c.module_dir);
-    snprintf(buf, sizeof buf, "%s\t%s\t%s\n", g_fg[0] ? g_fg : "-", g_fg_src[0] ? g_fg_src : "-", g_is_game ? "game" : "normal"); write_text(path, buf);
+    snprintf(buf, sizeof buf, "%s\t%s\t%s\n", *fg ? fg : "-",
+             live && g_fg_src[0] ? g_fg_src : "-", game ? "game" : "normal");
+    write_text(path, buf);
     snprintf(path, sizeof path, "%s/run/app_fg", g_c.module_dir);
-    snprintf(buf, sizeof buf, "%ld %s 0\n", (long)time(NULL), g_fg[0] ? g_fg : "-"); write_text(path, buf);
+    snprintf(buf, sizeof buf, "%ld %s %d\n", (long)time(NULL), *fg ? fg : "-", !g_screen_on);
+    write_text(path, buf);
     snprintf(path, sizeof path, "%s/run/status", g_c.module_dir);
-    snprintf(buf, sizeof buf, "state=running\nfg=%s\nscene=%s\nengine=bin\ngpu_result=%luMHz\n",
-             g_fg[0] ? g_fg : "", g_is_game ? "game" : g_scene_name,
+    snprintf(buf, sizeof buf,
+             "state=%s\nfg=%s\nscene=%s\nengine=bin\ngame_pkg=%s\nscreen=%s\nsoc=%s\n"
+             "last_seen=%lld\nlimit_mode=%s\nwalt_cap_enabled=%d\ngpu_result=%luMHz\n",
+             status, fg, live ? g_scene_name : "", game ? fg : "",
+             g_screen_on ? "on" : "off", g_dev.soc, now_ms(), mode, g_c.walt_cap_enabled,
              read_ul("/sys/class/kgsl/kgsl-3d0/gpuclk") / 1000000UL);
     write_text(path, buf);
 }
 
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
-static void print_status(void) { char p[512], b[128]; snprintf(p,sizeof p,"%s/state",g_c.module_dir); if(read_all(p,b,sizeof b)) puts("unknown"); else printf("%s",b); }
-static void print_probe(void) { char p[512],b[128];snprintf(p,sizeof p,"%s/powerd.lock/pid",g_c.module_dir);if(read_all(p,b,sizeof b))exit(1);int id=atoi(b);if(id<=0||kill(id,0))exit(1);exit(0); }
+static void print_status(void)
+{
+    puts(running_daemon(NULL) ? "running" : "stopped");
+}
 
 static void apply_once(void)
 {
-    int sp = scene_pct(); char ctx[160]; current_context(ctx, sizeof ctx);
+    int sp = scene_pct();
+    if (!strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist")) {
+        (void)apply_walt_cap(0);
+        int owned = 0;
+        for (int i = 0; i < g_npol; ++i) owned |= g_pol[i].owns_cap;
+        if (owned) release_owned_caps();
+        return;
+    }
+    char ctx[160]; current_context(ctx, sizeof ctx);
     for (int i = 0; i < g_npol; i++) {
         struct policy *p = &g_pol[i]; unsigned long cur = read_ul(p->max_path), mn = read_ul(p->min_path);
         if (!cur) continue;
@@ -787,7 +979,7 @@ static void apply_once(void)
 
 static void usage(void)
 {
-    printf("powerd - KTU core " VERSION "\n用法: powerd [--daemon|--stop|--status|--probe|--device|--once] [--config PATH] [--dry-run] [--set KEY=VALUE]...\n    --device  识别当前机型并输出 KEY=VALUE（不启动守护）\n");
+    printf("powerd - KTU core " VERSION "\n用法: powerd [--daemon|--stop|--restart|--status|--probe|--device|--once] [--config PATH] [--dry-run] [--set KEY=VALUE]...\n    --device  识别当前机型并输出 KEY=VALUE（不启动守护）\n");
 }
 
 int main(int argc, char **argv)
@@ -813,52 +1005,109 @@ int main(int argc, char **argv)
         else if(!strcmp(argv[i],"-h")||!strcmp(argv[i],"--help")){usage();return 0;}
         else if(!strcmp(argv[i],"-V")||!strcmp(argv[i],"--version")){puts(VERSION);return 0;}
     }
-    char exe[512];ssize_t en=readlink("/proc/self/exe",exe,sizeof exe-1);
-    if(en>0){
-        exe[en]=0;
-        char *slash=strrchr(exe,'/');
-        if(slash){
-            *slash=0; /* strip /powerd */
-            slash=strrchr(exe,'/');
-            if(slash){ *slash=0; snprintf(g_c.module_dir,sizeof g_c.module_dir,"%s",exe); }
+    if (!strcmp(mode, "--device")) {
+        struct device_info di;
+        if (device_info_read("", getenv("KTU_NO_GETPROP") ? 0 : 1, &di)) {
+            puts("device=unknown"); return 1;
         }
+        char block[1024];
+        device_info_block(&di, block, sizeof block);
+        fputs(block, stdout);
+        return 0;
     }
-    if(!g_c.module_dir[0])snprintf(g_c.module_dir,sizeof g_c.module_dir,"/data/adb/modules/powerd_freqcap");
-    if(config)snprintf(g_c.config,sizeof g_c.config,"%s",config);else snprintf(g_c.config,sizeof g_c.config,"%s/powerd.conf",g_c.module_dir);
-    if(!strcmp(mode,"--status")){print_status();return 0;}if(!strcmp(mode,"--probe")){print_probe();return 0;}
-    if(!strcmp(mode,"--device")){struct device_info di;if(device_info_read("",getenv("KTU_NO_GETPROP")?0:1,&di)){puts("device=unknown");return 1;}char block[1024];device_info_block(&di,block,sizeof block);fputs(block,stdout);return 0;}
-    if(!strcmp(mode,"--stop")){char p[512],b[128];snprintf(p,sizeof p,"%s/powerd.lock/pid",g_c.module_dir);if(!read_all(p,b,sizeof b)){int pid=atoi(b);if(pid>0)kill(pid,SIGTERM);}puts("stopped");return 0;}
-    if(!once){snprintf(g_log_path,sizeof g_log_path,"%s/powerd.log",g_c.module_dir);int fd=open(g_log_path,O_WRONLY|O_CREAT|O_TRUNC,0644);if(fd>=0){dup2(fd,STDERR_FILENO);close(fd);}}
+    ssize_t en = readlink("/proc/self/exe", g_exe, sizeof g_exe - 1);
+    if (en <= 0 || (size_t)en >= sizeof g_exe - 1) return 1;
+    g_exe[en] = '\0';
+    char exe_dir[sizeof g_exe];
+    memcpy(exe_dir, g_exe, (size_t)en + 1);
+    char *slash = strrchr(exe_dir, '/');
+    if (!slash) return 1;
+    *slash = '\0';
+    if ((slash = strrchr(exe_dir, '/')) && !strcmp(slash, "/bin")) *slash = '\0';
+    if (snprintf(g_c.module_dir, sizeof g_c.module_dir, "%s", *exe_dir ? exe_dir : "/") >= (int)sizeof g_c.module_dir ||
+        (config ? snprintf(g_c.config, sizeof g_c.config, "%s", config) :
+                  snprintf(g_c.config, sizeof g_c.config, "%s/powerd.conf", g_c.module_dir)) >= (int)sizeof g_c.config) {
+        log_msg("模块或配置路径过长"); return 1;
+    }
+    if (!strcmp(mode, "--status")) { print_status(); return 0; }
+    if (!strcmp(mode, "--probe")) {
+        struct daemon_ref ref;
+        if (!running_daemon(&ref)) return 1;
+        printf("%d\n", (int)ref.pid);
+        return 0;
+    }
+    int stop_request = !strcmp(mode, "--stop");
+    int replace = stop_request || !strcmp(mode, "--restart");
+    signal(SIGINT, on_signal); signal(SIGTERM, on_signal); signal(SIGPIPE, SIG_IGN);
+    if (take_daemon_lock(replace) != 0) { log_msg("无法获取守护进程锁：%s", strerror(errno)); return 1; }
+    clear_pid();
+    char run[512];
+    snprintf(run, sizeof run, "%s/run", g_c.module_dir); mkdir_p(run);
+    if (!once && !stop_request) {
+        snprintf(g_log_path, sizeof g_log_path, "%s/powerd.log", g_c.module_dir);
+        int fd = open(g_log_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+        if (fd >= 0) { if (fd != STDERR_FILENO) { dup2(fd, STDERR_FILENO); close(fd); } }
+    }
     g_dev_ok = device_info_read("", getenv("KTU_NO_GETPROP") ? 0 : 1, &g_dev) == 0;
-    load_conf(g_c.config,&g_c);discover();if(!g_npol){log_msg("未找到 cpufreq policy");return 1;}
-    { struct stat cs; if(stat(g_c.config,&cs)==0) g_config_stamp=config_stamp(&cs); }
-    snprintf(g_cap_journal_path,sizeof g_cap_journal_path,"%s/powerd.cap-ledger",g_c.module_dir);
-    snprintf(g_games_path,sizeof g_games_path,"%s/games.txt",g_c.module_dir);
-    load_games_file();load_cap_journal();g_screen_on=screen_is_on();
-    int ifd=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
-    if(ifd>=0){inotify_add_watch(ifd,"/sdcard/Android/FreqCap",IN_MODIFY|IN_CLOSE_WRITE|IN_CREATE);inotify_add_watch(ifd,"/dev/cpuset/top-app/cgroup.procs",IN_MODIFY);}
-    detect_foreground();g_is_game=in_game_list(g_fg);compute_limits();
-    init_walt_cap();
+    load_conf(g_c.config, &g_c);
+    discover();
+    { struct stat cs; if (stat(g_c.config, &cs) == 0) g_config_stamp = config_stamp(&cs); }
+    snprintf(g_cap_journal_path, sizeof g_cap_journal_path, "%s/powerd.cap-ledger", g_c.module_dir);
+    snprintf(g_games_path, sizeof g_games_path, "%s/games.txt", g_c.module_dir);
+    load_games_file(); load_cap_journal();
+    g_screen_on = screen_is_on();
+    detect_foreground(); compute_limits(); init_walt_cap();
+    int rc = 0;
+    if (stop_request || g_c.limit_mode == LIMIT_OFF || g_stop) goto stopped;
+    if (!g_npol) { log_msg("未找到 cpufreq policy"); rc = 1; goto stopped; }
     log_device_compat();
-    if(once){apply_once();apply_walt_cap(1);publish_device();publish_fg();if(ifd>=0)close(ifd);return 0;}
-    signal(SIGINT,on_signal);signal(SIGTERM,on_signal);signal(SIGPIPE,SIG_IGN);
-    publish_state("running");publish_device();publish_fg();log_msg("守护已启动 policies=%d interval=%ds fg=%s(%s) scene=%s",g_npol,g_c.interval_sec,g_fg[0]?g_fg:"-",g_fg_src[0]?g_fg_src:"-",g_scene_name);
-    for(int i=0;i<g_npol;i++)log_msg(" policy%d max=%lu limit=%lu",g_pol[i].id,g_pol[i].avail_max,g_pol[i].limit);
-    long long next_check=0;
-    while(!g_stop){if(ifd>=0){char ev[4096];while(read(ifd,ev,sizeof ev)>0){}}
-        g_screen_on=screen_is_on();load_games_file();detect_foreground();
-        if(strcmp(g_fg,g_fg_prev)){log_msg("前台 %s -> %s (%s)",g_fg_prev[0]?g_fg_prev:"-",g_fg[0]?g_fg:"-",g_fg_src[0]?g_fg_src:"-");snprintf(g_fg_prev,sizeof g_fg_prev,"%s",g_fg);}
-        int was=g_is_game;g_is_game=in_game_list(g_fg);if(was!=g_is_game)log_msg("场景切换 %s -> %s (fg=%s)",was?"game":"daily",g_is_game?"game":"daily",g_fg);
-        compute_limits();
-        apply_once();
-        apply_walt_cap(1);
-        publish_fg();
-        int delay=g_c.interval_sec*1000;if(delay<100)delay=100;usleep((useconds_t)delay*1000);
-        long long t=now_ms();if(t>=next_check){next_check=t+5000;
-            if(g_log_path[0]){struct stat st;if(stat(g_log_path,&st)==0&&st.st_size>512*1024){int fd=open(g_log_path,O_WRONLY|O_TRUNC|O_CLOEXEC);if(fd>=0)close(fd);log_msg("日志超过0.5MB，已截断");}}
-            struct stat st;if(stat(g_c.config,&st)==0){long long stamp=config_stamp(&st);if(stamp!=g_config_stamp){g_config_stamp=stamp;load_conf(g_c.config,&g_c);g_config_generation++;compute_limits();}}
-        }
+    publish_device();
+    if (once) {
+        apply_once(); apply_walt_cap(1); publish_fg("running");
+        daemon_unlock(); return 0;
     }
-    apply_walt_cap(0);
-    release_owned_caps();publish_state("stopped");log_msg("守护已停止");if(ifd>=0)close(ifd);return 0;
+    if (publish_pid() != 0) { log_msg("无法发布守护 PID：%s", strerror(errno)); rc = 1; goto stopped; }
+    log_msg("守护已启动 policies=%d interval=%ds fg=%s(%s) scene=%s", g_npol, g_c.interval_sec,
+            *g_fg ? g_fg : "-", *g_fg_src ? g_fg_src : "-", g_scene_name);
+    long long next_check = 0;
+    while (!g_stop) {
+        struct stat st;
+        if (stat(g_c.config, &st) == 0 && config_stamp(&st) != g_config_stamp) {
+            g_config_stamp = config_stamp(&st);
+            load_conf(g_c.config, &g_c);
+            ++g_config_generation;
+        }
+        if (g_c.limit_mode == LIMIT_OFF || g_stop) break;
+        g_screen_on = screen_is_on(); load_games_file(); detect_foreground();
+        if (strcmp(g_fg, g_fg_prev)) {
+            log_msg("前台 %s -> %s (%s)", *g_fg_prev ? g_fg_prev : "-", *g_fg ? g_fg : "-",
+                    *g_fg_src ? g_fg_src : "-");
+            snprintf(g_fg_prev, sizeof g_fg_prev, "%s", g_fg);
+        }
+        compute_limits();
+        int game = !strcmp(g_scene_name, "game");
+        if (game != g_is_game) log_msg("场景切换 %s -> %s (fg=%s)",
+                                       g_is_game ? "game" : "daily", game ? "game" : "daily", g_fg);
+        g_is_game = game;
+        apply_once(); apply_walt_cap(1); publish_fg("running");
+        long long now = now_ms();
+        if (now >= next_check) {
+            next_check = now + 5000;
+            if (*g_log_path && stat(g_log_path, &st) == 0 && st.st_size > 512 * 1024) {
+                int fd = open(g_log_path, O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW);
+                if (fd >= 0) { close(fd); log_msg("日志超过0.5MB，已截断"); }
+            }
+        }
+        int seconds = g_c.interval_sec < 1 ? 1 : g_c.interval_sec > 60 ? 60 : g_c.interval_sec;
+        /* A termination signal interrupts this wait. */
+        struct timespec delay = { .tv_sec = seconds };
+        while (!g_stop && nanosleep(&delay, &delay) != 0 && errno == EINTR) {}
+    }
+stopped:
+    if (apply_walt_cap(0) != 0) rc = 1;
+    if (release_owned_caps() != 0) rc = 1;
+    publish_fg("stopped"); clear_pid();
+    daemon_unlock();
+    if (stop_request && rc == 0) puts("stopped");
+    return rc;
 }

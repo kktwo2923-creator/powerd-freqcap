@@ -1,22 +1,30 @@
 # KTU —— 自适配动态限频的极简核心
 
-`ktu` 是 [自适配动态限频](./) 的 `bin/powerd` **替代实现**，只保留一件事：
+`ktu` 是自适配动态限频的 `bin/powerd` 替代实现：按场景控制 `scaling_max_freq`，并可选跟随 WALT 原生簇上限。系统或温控改写后让步；不改最低频、调速器或频率节点权限。
 
-> 监测 `scaling_max_freq`，高于设定的百分比就压回。不改权限，不碰其他节点。
+## 1.4.1 完整包
 
-## 为什么
+以用户提供的 `自适配动态限频v1.4.0.zip` 为底包（内部原 `module.prop` 标为 v1.3.0），替换 `bin/powerd`，另附 `bin/ktufps`，版本统一为 **v1.4.1 / 1401**，模块 ID 仍是 `powerd_freqcap`。原 App 1.0.2、WebUI 前端、启动脚本、游戏名单和独立深睡组件不变；只在 WebUI 后端对齐状态与启停，并停止旧的调速器/风驰参数写入。旧 GPU、AUX、FAS 调度不由 KTU 执行。此包离线交付，不挂接旧 OTA 地址。
 
-原版 powerd 功能很多（FAS 帧感知、辅助调速器、深度睡眠、GPU 封顶、耗电画像……）。
-KTU 砍掉全部附加能力，只留「限频」与「场景」两条主线，静态二进制 ~596KB，逻辑全部可读。
+```sh
+cd ktu
+make
+make package BASE=/path/to/原始底包.zip OUT=/path/to/freqcap-v1.4.1.zip
+make test TEST_ARCHIVE=/path/to/freqcap-v1.4.1.zip
+```
+
+完整包保留 App，但底包 App 没有常驻无障碍发布器；已有 FreqCap 发布器时走 `topapp.txt`，否则走系统 cpuset。`ktu/module/` 是另一个仅含核心和配置的独立包目录（ID `ktune`），不等同于以上完整包。
 
 ## 兼容性
 
-完全兼容原版 powerd 的命令行与配置文件，因此**原版 App / WebUI 无需任何改动**即可驱动 KTU：
+支持原 App / WebUI 的基础、进阶、关闭及启停契约：基础档不叠加日用场景倍率，进阶档按配置匹配应用场景，两档都会在游戏/黑名单前台释放自身上限；关闭档恢复上限并停止写入。原 UI 中可能仍显示 KTU 不支持的旧功能控件。
 
 ```sh
-powerd --daemon | --stop | --status | --probe | --device | --once
+powerd --daemon | --stop | --restart | --status | --probe | --device | --once
        --config PATH | --set KEY=VALUE | --dry-run | --log-level
 ```
+
+`--probe` 验证 PID 与启动时间、同模块程序路径后打印当前 PID；停止和重启等待旧守护退出，不强杀仍在恢复的进程。
 
 状态输出同样对齐：
 
@@ -26,7 +34,7 @@ powerd --daemon | --stop | --status | --probe | --device | --once
 | `<模块>/powerd.lock/pid` | `<pid> <starttime>` |
 | `<模块>/run/app_fg` | `<epoch> <pkg> <sleeping>` |
 | `<模块>/run/fg` | `<pkg>\t<src>\t<game\|normal>` |
-| `<模块>/run/status` | `state= / fg= / scene= / engine= / gpu_result=` |
+| `<模块>/run/status` | `state= / fg= / scene= / game_pkg= / screen= / soc= / limit_mode= / engine= / gpu_result=` |
 | `<模块>/run/device` | `model= / market= / device= / soc= / platform= / android= / source=` |
 | `<模块>/powerd.log` | `[YYYY-MM-DD HH:MM:SS] 消息` |
 
@@ -166,15 +174,7 @@ make test       # 不需 root，验证 ELF、目标隔离、ringbuf、统计和�
 
 ## 部署
 
-把产出的 `powerd` 覆盖到 `<模块>/bin/powerd` 即可。**注意**：守护进程运行时该文件被占用，必须先停再替换：
-
-```sh
-curl -o bin/powerd.new <url>
-kill -TERM $(pidof powerd)
-mv -f bin/powerd.new bin/powerd
-chmod 755 bin/powerd
-./service.sh
-```
+完整模块优先使用上面的打包目标。若只替换已有 KTU 的核心，先使用该模块自己的 `bin/powerd --stop --config powerd.conf` 等待释放，再原子替换二进制，勿按全局进程名停止其他模块。
 
 ## 前台数据源
 
