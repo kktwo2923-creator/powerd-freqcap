@@ -1,6 +1,6 @@
 id=ktune
 name=KTU 自适应动态限频核心
-version=v1.3.2
-versionCode=1302
+version=v1.3.3
+versionCode=1303
 author=Ktwo
-description=KTU 极简核心：前台检测与应用策略采用唯一候选和场景优先级策略；启动时识别机型与 SoC；仅写 scaling_max_freq，并可选跟随 WALT 原生 cluster cap；不写 scaling_min_freq 或 governor。
+description=KTU 极简核心：前台检测与应用策略采用唯一候选和场景优先级策略；启动时识别机型与 SoC；仅写 scaling_max_freq，并可选跟随 WALT 原生 cluster cap；不写 scaling_min_freq 或 governor；附带全机型帧探针 ktufps。

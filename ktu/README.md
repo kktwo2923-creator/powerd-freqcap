@@ -115,10 +115,43 @@ WALT_CAP_ENABLED=1
 
 WALT cap 写入使用完整向量、原子账本和 boot_id 校验；写入失败或数组长度/拓扑无法确认时跳过，不猜 cluster 顺序。
 
+
+## 全机型帧探针（ktufps）
+
+`libgui.so` 的 `queueBuffer` 符号在不同 Android 版本/ROM 上会改名、拆分或换签名，固定符号的 uprobe 在 Android 17 上会直接失效。`ktufps` 改为：
+
+1. 解析本机 `/system/lib64/libgui.so` 的 ELF 符号表；
+2. 按优先级找 `queueBufferInternal` → `hook_queueBuffer` → 旧 `Surface::queueBuffer`；
+3. 把符号地址换算成文件偏移，直接在该偏移挂 uprobe；
+4. 默认用 tracefs uprobe（兼容面最广），可选 eBPF（perf uprobe + ringbuf）。
+
+```sh
+ktufps --symbols          # 列出本机实际可用的 queueBuffer 符号与偏移
+ktufps <pid> [秒]         # 默认 tracefs，按 RenderThread 统计 fps/frametime
+ktufps <pid> [秒] --ebpf  # eBPF perf uprobe + ringbuf 后端
+```
+
+输出示例（Android 17 / 一加 15，亮灭屏动画）：
+
+```text
+symbol score=100 off=0x171498 _ZN7android7Surface19queueBufferInternalEP13ANativeWindowP19ANativeWindowBufferi
+attached pid=6998 backend=tracefs
+fps=126.2 ev=130 avg=7.93ms p95=11ms tid=8059
+```
+
+适用范围：
+
+- 64 位 Android，内核提供 tracefs uprobe（4.4+ 通常具备）；
+- 目标 ROM 的 `libgui.so` 里存在上述任一 `queueBuffer` 符号；
+- eBPF 后端额外要求 `CONFIG_BPF_SYSCALL` / `CONFIG_BPF_EVENTS` / `CONFIG_UPROBE_EVENTS` / BTF，以及 root；
+- 不依赖机型白名单：符号名、偏移、库路径都从当前 ROM 现场解析。
+
+`ktufps` 是独立工具，不改变 `powerd` 的限频逻辑；需要帧感知接管时可由上层读取它的输出。
+
 ## 构建
 
 ```sh
-make            # 产出 powerd，静态 aarch64
+make            # 产出 powerd + ktufps，静态 aarch64
 ```
 
 只依赖 gcc 与 libc，无 libbpf、无 BPF。
