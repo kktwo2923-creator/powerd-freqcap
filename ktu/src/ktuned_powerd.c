@@ -21,7 +21,7 @@
 #include "device_info.h"
 
 #define MAX_POL 8
-#define VERSION "ktu-1.3.3"
+#define VERSION "ktu-1.3.4"
 #define FG_TTL_SEC 15
 #ifndef KTU_CPU_ROOT
 #define KTU_CPU_ROOT "/sys/devices/system/cpu"

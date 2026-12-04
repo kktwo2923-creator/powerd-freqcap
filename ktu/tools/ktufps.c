@@ -1,617 +1,244 @@
-// SPDX-License-Identifier: GPL-2.0
-// ktufps: model-agnostic Android frame probe.
-//
-// Resolves the real queueBuffer implementation inside libgui.so by ELF symbol
-// (queueBufferInternal / hook_queueBuffer / Surface::queueBuffer), then attaches
-// an eBPF uprobe at its file offset. No hardcoded Android-version symbol table.
+/* SPDX-License-Identifier: GPL-2.0 */
 #define _GNU_SOURCE
-#include <ctype.h>
-#include <dirent.h>
-#include <elf.h>
+#include "fps_probe.h"
+#include "fps_sample.h"
+
 #include <errno.h>
-#include <fcntl.h>
+#include <inttypes.h>
+#include <limits.h>
 #include <signal.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
-#include <sys/mman.h>
-#include <sys/resource.h>
-#include <sys/stat.h>
-#include <sys/syscall.h>
-#include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
 
-#include <linux/bpf.h>
-#include <linux/perf_event.h>
+#define VERSION "ktu-1.3.4"
+#define SECOND UINT64_C(1000000000)
+#define DRAIN_PERIOD (SECOND / 5)
+#define EMPTY_WINDOWS 3
 
-#ifndef __NR_bpf
-#define __NR_bpf 280
-#endif
-#ifndef __NR_perf_event_open
-#define __NR_perf_event_open 241
-#endif
-#ifndef PERF_FLAG_FD_CLOEXEC
-#define PERF_FLAG_FD_CLOEXEC (1UL << 3)
-#endif
-#ifndef BPF_MAP_TYPE_RINGBUF
-#define BPF_MAP_TYPE_RINGBUF 27
-#endif
-
-#define LIBGUI64 "/system/lib64/libgui.so"
-#define MAX_SYM 64
-#define MAX_FD 1024
-#define RING_BYTES (1u << 20)
-
-struct sym_cand {
-    char name[256];
-    uint64_t off;
-    int score;
-};
-
-struct frame_evt {
-    uint64_t ts;
-    uint64_t buf;
-    uint32_t pid;
-    uint32_t pad;
-};
-
-struct tracefs_state {
-    char root[160];
-    char name[64];
-    char pipe_path[300];
-    char enable_path[360];
-    char inst_dir[300];
-    int fd;
-    char buf[16384];
-    size_t used;
-    uint64_t last_ts;
-};
-
-static volatile sig_atomic_t g_stop;
-
-static void on_sig(int sig) { (void)sig; g_stop = 1; }
+static volatile sig_atomic_t stopping;
+static void stop(int sig) { (void)sig; stopping = 1; }
 
 static uint64_t now_ns(void)
 {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * SECOND + (uint64_t)t.tv_nsec;
 }
 
-/* ---------- stats ---------- */
-
-struct tracefs_state;
-static uint64_t g_sum, g_cnt, g_events;
-static int g_fds[MAX_FD], g_nfd;
-static struct tracefs_state g_tf;
-static int g_tf_on, g_tf_tried;
-
-struct tf_slot { uint64_t key, last, sum; uint32_t cnt; uint32_t hist[256]; };
-static struct tf_slot g_tf_slots[128];
-static uint32_t g_hist[256];
-
-static void sample_delta(uint64_t d)
+static int number(const char *s, int *out)
 {
-    uint64_t ms = d / 1000000ULL;
-    if (ms < 256) g_hist[ms]++;
-    g_sum += d;
-    g_cnt++;
+    if (!*s || strspn(s, "0123456789") != strlen(s)) return -1;
+    errno = 0;
+    long n = strtol(s, NULL, 10);
+    if (errno || n > INT_MAX) return -1;
+    *out = (int)n;
+    return 0;
 }
 
-/* ---------- ELF symbol resolution ---------- */
-
-static int vaddr_to_off(const Elf64_Ehdr *eh, const Elf64_Phdr *ph, uint64_t vaddr, uint64_t *off)
+static void usage(FILE *f)
 {
-    for (int i = 0; i < eh->e_phnum; i++) {
-        if (ph[i].p_type != PT_LOAD) continue;
-        if (vaddr >= ph[i].p_vaddr && vaddr < ph[i].p_vaddr + ph[i].p_memsz) {
-            *off = vaddr - ph[i].p_vaddr + ph[i].p_offset;
-            return 0;
-        }
+    fprintf(f, "ktufps " VERSION "\n"
+        "用法：ktufps <PID> [秒] [--tracefs | --ebpf | --auto] [--out PATH]\n"
+        "      ktufps --symbols [--lib PATH] | --version | --help\n"
+        "默认 tracefs；--auto 优先 eBPF，失败或连续没样本时试 tracefs。秒=0 为持续。\n"
+        "--out 用于原子发布状态（例如 <模块>/run/fps）；不指定则仅输出到终端。\n");
+}
+
+enum backend { TRACEFS, EBPF };
+enum mode { MODE_TRACEFS, MODE_EBPF, MODE_AUTO };
+struct choice { enum backend type; int symbol; };
+struct active { struct fps_trace *trace; struct fps_bpf *bpf; struct choice who; };
+
+static const char *backend_name(enum backend b) { return b == EBPF ? "ebpf" : "tracefs"; }
+
+static void close_probe(struct active *a)
+{
+    fps_trace_close(a->trace);
+    fps_bpf_close(a->bpf);
+    a->trace = NULL;
+    a->bpf = NULL;
+}
+
+static int open_probe(struct active *a, struct choice c, pid_t pid, int procfd,
+                      const char *path, const struct fps_symbol *syms)
+{
+    const struct fps_symbol *s = &syms[c.symbol];
+    if (c.type == EBPF) a->bpf = fps_bpf_open(pid, procfd, path, s->off);
+    else a->trace = fps_trace_open(procfd, path, s->off);
+    if (!a->bpf && !a->trace) return -1;
+    a->who = c;
+    printf("attached pid=%d backend=%s off=0x%" PRIx64 " symbol=%s\n",
+           (int)pid, backend_name(c.type), s->off, s->name);
+    return 0;
+}
+
+static int next_probe(struct active *a, const struct choice *choices, int count,
+                      int *next, pid_t pid, int procfd, const char *path,
+                      const struct fps_symbol *syms)
+{
+    while (*next < count && !stopping) {
+        struct choice c = choices[(*next)++];
+        if (open_probe(a, c, pid, procfd, path, syms) == 0) return 0;
+        fprintf(stderr, "ktufps: %s %s: %s\n", backend_name(c.type),
+                syms[c.symbol].name, strerror(errno));
     }
     return -1;
 }
 
-static int symbol_score(const char *n)
+static int output(const struct fps_status *out, pid_t pid, const char *backend,
+                  const char *state, const struct fps_result *r)
 {
-    if (strstr(n, "dequeueBuffer")) return 0;
-    if (strstr(n, "queueBufferInternal")) return 100;
-    if (strstr(n, "hook_queueBuffer")) return 95;
-    /* Old NDK entry: Surface::queueBuffer(ANativeWindowBuffer*, int) */
-    if (strstr(n, "_ZN7android7Surface11queueBufferEP19ANativeWindowBufferi")) return 90;
-    if (strstr(n, "queueBuffer") && strstr(n, "7Surface")) return 80;
-    return 0;
-}
-
-static int cmp_cand(const void *a, const void *b)
-{
-    const struct sym_cand *x = a, *y = b;
-    if (x->score != y->score) return y->score - x->score;
-    return x->off < y->off ? -1 : x->off > y->off;
-}
-
-static int find_candidates(const char *path, struct sym_cand *out, int max)
-{
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return -1;
-    struct stat st;
-    if (fstat(fd, &st) != 0 || st.st_size < (off_t)sizeof(Elf64_Ehdr)) { close(fd); return -1; }
-    uint8_t *base = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-    if (base == MAP_FAILED) return -1;
-    const Elf64_Ehdr *eh = (const Elf64_Ehdr *)base;
-    if (memcmp(eh->e_ident, ELFMAG, SELFMAG) || eh->e_ident[EI_CLASS] != ELFCLASS64 ||
-        eh->e_shoff == 0 || eh->e_shnum == 0 ||
-        eh->e_shoff + (uint64_t)eh->e_shnum * eh->e_shentsize > (uint64_t)st.st_size) {
-        munmap(base, (size_t)st.st_size); return -1;
-    }
-    const Elf64_Shdr *sh = (const Elf64_Shdr *)(base + eh->e_shoff);
-    const Elf64_Phdr *ph = (const Elf64_Phdr *)(base + eh->e_phoff);
-    int n = 0;
-    for (int i = 0; i < eh->e_shnum && n < max; i++) {
-        if (sh[i].sh_type != SHT_DYNSYM && sh[i].sh_type != SHT_SYMTAB) continue;
-        if (sh[i].sh_link >= eh->e_shnum) continue;
-        const Elf64_Shdr *strsh = &sh[sh[i].sh_link];
-        if (sh[i].sh_offset + sh[i].sh_size > (uint64_t)st.st_size ||
-            strsh->sh_offset + strsh->sh_size > (uint64_t)st.st_size) continue;
-        const Elf64_Sym *syms = (const Elf64_Sym *)(base + sh[i].sh_offset);
-        const char *strs = (const char *)(base + strsh->sh_offset);
-        size_t count = sh[i].sh_size / sizeof(Elf64_Sym);
-        for (size_t j = 0; j < count && n < max; j++) {
-            if (syms[j].st_name == 0 || syms[j].st_name >= strsh->sh_size) continue;
-            const char *name = strs + syms[j].st_name;
-            int score = symbol_score(name);
-            if (!score) continue;
-            uint64_t off;
-            if (vaddr_to_off(eh, ph, syms[j].st_value, &off) != 0) continue;
-            snprintf(out[n].name, sizeof out[n].name, "%s", name);
-            out[n].off = off;
-            out[n].score = score;
-            n++;
-        }
-    }
-    munmap(base, (size_t)st.st_size);
-    if (n <= 0) return -1;
-    qsort(out, (size_t)n, sizeof out[0], cmp_cand);
-    return n;
-}
-
-/* ---------- eBPF program ---------- */
-
-static struct bpf_insn ins(uint8_t code, uint8_t dst, uint8_t src, int16_t off, int32_t imm)
-{
-    struct bpf_insn i = { .code = code, .dst_reg = dst, .src_reg = src, .off = off, .imm = imm };
-    return i;
-}
-
-static int bpf_create_ringbuf(uint32_t bytes)
-{
-    union bpf_attr attr;
-    memset(&attr, 0, sizeof attr);
-    attr.map_type = BPF_MAP_TYPE_RINGBUF;
-    attr.max_entries = bytes;
-    return (int)syscall(__NR_bpf, BPF_MAP_CREATE, &attr, sizeof attr);
-}
-
-/* r1 = ctx (pt_regs); r8 = ctx->regs[1] = buffer ptr; emit {ts,buf,pid}. */
-static int bpf_load_prog(int map_fd)
-{
-    struct bpf_insn p[] = {
-        /*  0 */ ins(0x79, 8, 1, 8, 0),          /* r8 = *(u64 *)(r1 + 8) */
-        /*  1 */ ins(0x18, 1, 1, 0, map_fd),     /* r1 = map_fd (ld_imm64) */
-        /*  2 */ ins(0x00, 0, 0, 0, 0),
-        /*  3 */ ins(0xb7, 2, 0, 0, (int32_t)sizeof(struct frame_evt)),
-        /*  4 */ ins(0xb7, 3, 0, 0, 0),
-        /*  5 */ ins(0x85, 0, 0, 0, 131),        /* bpf_ringbuf_reserve */
-        /*  6 */ ins(0x15, 0, 0, 10, 0),         /* if r0 == 0 goto exit */
-        /*  7 */ ins(0xbf, 6, 0, 0, 0),          /* r6 = r0 */
-        /*  8 */ ins(0x85, 0, 0, 0, 5),          /* bpf_ktime_get_ns */
-        /*  9 */ ins(0xbf, 7, 0, 0, 0),          /* r7 = r0 */
-        /* 10 */ ins(0x7b, 6, 7, 0, 0),          /* *(u64 *)(r6+0) = r7 */
-        /* 11 */ ins(0x7b, 6, 8, 8, 0),          /* *(u64 *)(r6+8) = r8 */
-        /* 12 */ ins(0x85, 0, 0, 0, 14),         /* get_current_pid_tgid */
-        /* 13 */ ins(0x63, 6, 0, 16, 0),         /* *(u32 *)(r6+16) = r0 */
-        /* 14 */ ins(0xbf, 1, 6, 0, 0),          /* r1 = r6 */
-        /* 15 */ ins(0xb7, 2, 0, 0, 0),          /* r2 = 0 */
-        /* 16 */ ins(0x85, 0, 0, 0, 132),        /* bpf_ringbuf_submit */
-        /* 17 */ ins(0xb7, 0, 0, 0, 0),          /* r0 = 0 */
-        /* 18 */ ins(0x95, 0, 0, 0, 0),          /* exit */
-    };
-    static char log[65536];
-    union bpf_attr attr;
-    memset(&attr, 0, sizeof attr);
-    attr.prog_type = BPF_PROG_TYPE_KPROBE;
-    attr.insn_cnt = sizeof p / sizeof p[0];
-    attr.insns = (uint64_t)(uintptr_t)p;
-    attr.license = (uint64_t)(uintptr_t)"GPL";
-    attr.log_buf = (uint64_t)(uintptr_t)log;
-    attr.log_size = sizeof log;
-    attr.log_level = 1;
-    int fd = (int)syscall(__NR_bpf, BPF_PROG_LOAD, &attr, sizeof attr);
-    if (fd < 0 && log[0]) fprintf(stderr, "bpf verifier: %s\n", log);
-    return fd;
-}
-
-static int read_int_file(const char *path, int def)
-{
-    char b[64];
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return def;
-    ssize_t n = read(fd, b, sizeof b - 1);
-    close(fd);
-    if (n <= 0) return def;
-    b[n] = 0;
-    return atoi(b);
-}
-
-static int attach_one(pid_t tid, const char *path, uint64_t off, int prog_fd)
-{
-    int type = read_int_file("/sys/bus/event_source/devices/uprobe/type", 0);
-    if (type <= 0) return -1;
-    struct perf_event_attr pe;
-    memset(&pe, 0, sizeof pe);
-    pe.type = (uint32_t)type;
-    pe.size = sizeof pe;
-    pe.config1 = (uint64_t)(uintptr_t)path;
-    pe.config2 = off;
-    int fd = (int)syscall(__NR_perf_event_open, &pe, tid, -1, -1, PERF_FLAG_FD_CLOEXEC);
-    if (fd < 0) return -1;
-    if (ioctl(fd, PERF_EVENT_IOC_SET_BPF, prog_fd) != 0 ||
-        ioctl(fd, PERF_EVENT_IOC_ENABLE, 0) != 0) {
-        close(fd);
+    if (fps_status_write(out, pid, backend, state, r) < 0) {
+        fprintf(stderr, "ktufps: %s: %s\n", out->path, strerror(errno));
         return -1;
     }
-    return fd;
-}
-
-/* ---------- ring buffer ---------- */
-
-struct ring {
-    size_t page, size;
-    volatile uint64_t *cons;
-    volatile uint64_t *prod;
-    uint8_t *data;
-};
-
-static int ring_open(struct ring *r, int fd, size_t max_entries)
-{
-    memset(r, 0, sizeof *r);
-    r->page = (size_t)sysconf(_SC_PAGESIZE);
-    r->size = max_entries;
-    void *c = mmap(NULL, r->page, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    if (c == MAP_FAILED) return -1;
-    void *p = mmap(NULL, r->page + 2 * max_entries, PROT_READ, MAP_SHARED, fd, (off_t)r->page);
-    if (p == MAP_FAILED) { munmap(c, r->page); return -1; }
-    r->cons = c;
-    r->prod = p;
-    r->data = (uint8_t *)p + r->page;
-    return 0;
-}
-
-static void ring_consume(struct ring *r)
-{
-    static struct { uint64_t buf, ts; } seen[512];
-    uint64_t cons = *r->cons;
-    uint64_t prod = *r->prod;
-    if (prod == cons) return;
-    __sync_synchronize();
-    uint64_t mask = r->size - 1;
-    while (cons < prod) {
-        struct { uint32_t len; uint32_t pg_off; } *hdr =
-            (void *)(r->data + (cons & mask));
-        uint32_t len = hdr->len & ~0xC0000000u;
-        if (!len || len < sizeof *hdr || len > r->size) break;
-        if (len >= sizeof *hdr + sizeof(struct frame_evt)) {
-            struct frame_evt ev;
-            memcpy(&ev, (uint8_t *)hdr + sizeof *hdr, sizeof ev);
-            g_events++;
-            int hit = 0;
-            for (int i = 0; i < 512; i++) {
-                if (seen[i].ts && seen[i].buf == ev.buf) {
-                    uint64_t d = ev.ts - seen[i].ts;
-                    if (d > 1000000ULL && d < 200000000ULL) sample_delta(d);
-                    seen[i].ts = ev.ts;
-                    hit = 1;
-                    break;
-                }
-            }
-            if (!hit)
-                for (int i = 0; i < 512; i++)
-                    if (!seen[i].ts) { seen[i].buf = ev.buf; seen[i].ts = ev.ts; break; }
-        }
-        cons += len;
-        __sync_synchronize();
-        *r->cons = cons;
-    }
-}
-
-static uint64_t perf_total(void)
-{
-    uint64_t total = 0;
-    for (int i = 0; i < g_nfd; i++) {
-        uint64_t v = 0;
-        if (read(g_fds[i], &v, sizeof v) == (ssize_t)sizeof v) total += v;
-    }
-    return total;
-}
-
-static void print_stats(void)
-{
-    if (g_tf_on) {
-        struct tf_slot *best = NULL;
-        for (int i = 0; i < 128; i++)
-            if (g_tf_slots[i].cnt && (!best || g_tf_slots[i].cnt > best->cnt)) best = &g_tf_slots[i];
-        if (!best) {
-            printf("fps=-- ev=%llu (no frame deltas)\n", (unsigned long long)g_events);
-            fflush(stdout);
-            g_events = 0;
-            return;
-        }
-        uint64_t acc = 0, p95 = 0;
-        for (int i = 0; i < 256; i++) {
-            acc += best->hist[i];
-            if (!p95 && acc * 100 >= best->cnt * 95) p95 = (uint64_t)i;
-        }
-        printf("fps=%.1f ev=%llu avg=%.2fms p95=%llums tid=%llu\n",
-               1e9 / ((double)best->sum / (double)best->cnt), (unsigned long long)g_events,
-               (double)best->sum / (double)best->cnt / 1e6, (unsigned long long)p95,
-               (unsigned long long)best->key);
-        fflush(stdout);
-        g_events = 0;
-        for (int i = 0; i < 128; i++) {
-            g_tf_slots[i].sum = g_tf_slots[i].cnt = 0;
-            memset(g_tf_slots[i].hist, 0, sizeof g_tf_slots[i].hist);
-        }
-        return;
-    }
-    uint64_t perf = perf_total();
-    if (!g_cnt) {
-        printf("fps=-- ev=%llu perf=%llu (no frame deltas)\n",
-               (unsigned long long)g_events, (unsigned long long)perf);
-        fflush(stdout);
-        return;
-    }
-    uint64_t acc = 0, p95 = 0;
-    for (int i = 0; i < 256; i++) {
-        acc += g_hist[i];
-        if (!p95 && acc * 100 >= g_cnt * 95) p95 = (uint64_t)i;
-    }
-    printf("fps=%.1f ev=%llu perf=%llu avg=%.2fms p95=%llums\n",
-           1e9 / ((double)g_sum / (double)g_cnt), (unsigned long long)g_events,
-           (unsigned long long)perf,
-           (double)g_sum / (double)g_cnt / 1e6, (unsigned long long)p95);
-    fflush(stdout);
-    g_sum = g_cnt = 0;
-    g_events = 0;
-    memset(g_hist, 0, sizeof g_hist);
-}
-
-
-/* ---------- tracefs uprobe backend (universal fallback) ---------- */
-
-static int write_file(const char *path, const char *text)
-{
-    int fd = open(path, O_WRONLY | O_CLOEXEC);
-    if (fd < 0) return -1;
-    ssize_t n = write(fd, text, strlen(text));
-    close(fd);
-    return n == (ssize_t)strlen(text) ? 0 : -1;
-}
-
-static const char *tracefs_root(void)
-{
-    if (access("/sys/kernel/tracing/uprobe_events", F_OK) == 0) return "/sys/kernel/tracing";
-    if (access("/sys/kernel/debug/tracing/uprobe_events", F_OK) == 0) return "/sys/kernel/debug/tracing";
-    return NULL;
-}
-
-static int tracefs_start(struct tracefs_state *t, pid_t pid, const char *path, uint64_t off)
-{
-    memset(t, 0, sizeof *t);
-    const char *root = tracefs_root();
-    if (!root) return -1;
-    snprintf(t->root, sizeof t->root, "%s", root);
-    snprintf(t->name, sizeof t->name, "ktufps_%d", (int)pid);
-    t->fd = -1;
-
-    char events[300], def[512];
-    snprintf(events, sizeof events, "%s/uprobe_events", t->root);
-    snprintf(def, sizeof def, "-:uprobes/%s\n", t->name);
-    write_file(events, def);
-    snprintf(def, sizeof def, "p:uprobes/%s %s:0x%llx\n", t->name, path, (unsigned long long)off);
-    if (write_file(events, def) != 0) return -1;
-
-    snprintf(t->inst_dir, sizeof t->inst_dir, "%s/instances/%s", t->root, t->name);
-    mkdir(t->inst_dir, 0755);
-    char p[400];
-    snprintf(p, sizeof p, "%s/tracing_on", t->inst_dir);
-    write_file(p, "1\n");
-    snprintf(t->enable_path, sizeof t->enable_path,
-             "%s/events/uprobes/%s/enable", t->inst_dir, t->name);
-    if (write_file(t->enable_path, "1\n") != 0) return -1;
-    snprintf(t->pipe_path, sizeof t->pipe_path, "%s/trace_pipe", t->inst_dir);
-    t->fd = open(t->pipe_path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-    return t->fd >= 0 ? 0 : -1;
-}
-
-static void tracefs_stop(struct tracefs_state *t)
-{
-    if (!t->root[0]) return;
-    if (t->fd >= 0) close(t->fd);
-    if (t->enable_path[0]) write_file(t->enable_path, "0\n");
-    if (t->inst_dir[0]) rmdir(t->inst_dir);
-    char events[300], def[128];
-    snprintf(events, sizeof events, "%s/uprobe_events", t->root);
-    snprintf(def, sizeof def, "-:uprobes/%s\n", t->name);
-    write_file(events, def);
-}
-
-static void tracefs_consume(struct tracefs_state *t, int *events)
-{
-    if (t->fd < 0) return;
-    for (;;) {
-        ssize_t n = read(t->fd, t->buf + t->used, sizeof t->buf - t->used - 1);
-        if (n <= 0) break;
-        t->used += (size_t)n;
-        if (t->used >= sizeof t->buf - 1) t->used = 0;
-    }
-    size_t start = 0;
-    for (size_t i = 0; i < t->used; i++) {
-        if (t->buf[i] != '\n') continue;
-        t->buf[i] = 0;
-        char *line = t->buf + start;
-        start = i + 1;
-        char marker[96];
-        snprintf(marker, sizeof marker, ": %s:", t->name);
-        char *m = strstr(line, marker);
-        if (!m) continue;
-        /* timestamp ends at the ':' in marker; scan back to the field start */
-        char *p = m;
-        while (p > line && p[-1] != ' ') p--;
-        uint64_t ts = (uint64_t)(strtod(p, NULL) * 1e9);
-        /* group by tid: task field is the first space-delimited token */
-        char *task = line;
-        while (*task == ' ') task++;
-        char *sp = strchr(task, ' ');
-        long tid = 0;
-        if (sp) {
-            *sp = 0;
-            char *dash = strrchr(task, '-');
-            if (dash) tid = atol(dash + 1);
-        }
-        struct tf_slot *slot = NULL;
-        for (int i = 0; i < 128; i++)
-            if (g_tf_slots[i].key == (uint64_t)tid) { slot = &g_tf_slots[i]; break; }
-        if (!slot) for (int i = 0; i < 128; i++)
-            if (!g_tf_slots[i].key) { slot = &g_tf_slots[i]; slot->key = (uint64_t)tid; break; }
-        if (slot) {
-            if (slot->last && ts > slot->last) {
-                uint64_t d = ts - slot->last;
-                if (d > 1000000ULL && d < 200000000ULL) {
-                    uint64_t ms = d / 1000000ULL;
-                    if (ms < 256) slot->hist[ms]++;
-                    slot->sum += d;
-                    slot->cnt++;
-                }
-            }
-            slot->last = ts;
-        }
-        t->last_ts = ts;
-        (*events)++;
-    }
-    if (start) {
-        memmove(t->buf, t->buf + start, t->used - start);
-        t->used -= start;
-    }
-}
-
-/* ---------- main ---------- */
-
-static int attach_pid(pid_t pid, const char *path, uint64_t off, int prog_fd, int *fds, int max)
-{
-    char dir[64];
-    snprintf(dir, sizeof dir, "/proc/%d/task", (int)pid);
-    DIR *d = opendir(dir);
-    if (!d) return -1;
-    struct dirent *de;
-    int n = 0;
-    while ((de = readdir(d)) && n < max) {
-        if (!isdigit((unsigned char)de->d_name[0])) continue;
-        pid_t tid = (pid_t)atoi(de->d_name);
-        int fd = attach_one(tid, path, off, prog_fd);
-        if (fd >= 0) fds[n++] = fd;
-    }
-    closedir(d);
-    return n;
+    if (r && r->samples >= FPS_MIN_SAMPLES)
+        printf("state=%s fps=%.1f ev=%" PRIu64 " avg=%.2fms p95=%.0fms tid=%d samples=%u backend=%s\n",
+               state, r->fps, r->events, (double)r->avg_us / 1000.0, (double)r->p95_us / 1000.0,
+               (int)r->tid, r->samples, backend);
+    else
+        printf("state=%s fps=-- ev=%" PRIu64 " backend=%s\n", state, r ? r->events : 0, backend);
+    return fflush(stdout);
 }
 
 int main(int argc, char **argv)
 {
-    struct sym_cand cand[MAX_SYM];
-    int n = find_candidates(LIBGUI64, cand, MAX_SYM);
-    if (n <= 0) {
-        fprintf(stderr, "没有在 %s 找到 queueBuffer 符号\n", LIBGUI64);
-        return 1;
-    }
+    struct fps_symbol syms[FPS_MAX_SYM];
+    if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) { usage(stdout); return 0; }
+    if (argc == 2 && !strcmp(argv[1], "--version")) { puts(VERSION); return 0; }
     if (argc >= 2 && !strcmp(argv[1], "--symbols")) {
-        for (int i = 0; i < n; i++)
-            printf("%3d 0x%08llx %s\n", cand[i].score,
-                   (unsigned long long)cand[i].off, cand[i].name);
+        const char *path = FPS_DEFAULT_LIB;
+        if (argc == 4 && !strcmp(argv[2], "--lib")) path = argv[3];
+        else if (argc != 2) { usage(stderr); return 2; }
+        int n = fps_symbols(path, syms, FPS_MAX_SYM);
+        if (n <= 0) {
+            fprintf(stderr, "ktufps: %s: %s\n", path, n ? strerror(errno) : "没有匹配的帧提交符号");
+            return 1;
+        }
+        for (int i = 0; i < n; ++i)
+            printf("%3d 0x%08" PRIx64 " %s\n", syms[i].score, syms[i].off, syms[i].name);
         return 0;
     }
-    if (argc < 2) {
-        fprintf(stderr, "用法: %s <pid> [秒] | --symbols\n", argv[0]);
-        return 2;
+    int id, seconds = 0, have_seconds = 0, have_mode = 0;
+    enum mode mode = MODE_TRACEFS;
+    const char *out_path = NULL;
+    if (argc < 2 || number(argv[1], &id) < 0 || !id) { usage(stderr); return 2; }
+    for (int i = 2; i < argc; ++i) {
+        if (!strcmp(argv[i], "--out") && !out_path && i + 1 < argc) {
+            out_path = argv[++i];
+        } else if (!have_mode && (!strcmp(argv[i], "--auto") || !strcmp(argv[i], "--ebpf") ||
+                                  !strcmp(argv[i], "--tracefs"))) {
+            mode = !strcmp(argv[i], "--auto") ? MODE_AUTO :
+                   !strcmp(argv[i], "--ebpf") ? MODE_EBPF : MODE_TRACEFS;
+            have_mode = 1;
+        } else if (!have_seconds && number(argv[i], &seconds) == 0) {
+            have_seconds = 1;
+        } else { usage(stderr); return 2; }
     }
-    pid_t pid = (pid_t)atoi(argv[1]);
-    int secs = 0, force_tf = 1;
-    for (int i = 2; i < argc; i++) {
-        if (!strcmp(argv[i], "--tracefs")) force_tf = 1;
-        else if (!strcmp(argv[i], "--ebpf")) force_tf = 0;
-        else if (!secs) secs = atoi(argv[i]);
+    struct sigaction sa = {.sa_handler = stop};
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
+    signal(SIGPIPE, SIG_IGN); /* a closed consumer still needs ordinary cleanup */
+
+    pid_t pid = (pid_t)id;
+    struct fps_status status;
+    if (fps_status_open(&status, out_path) < 0) {
+        fprintf(stderr, "ktufps: %s: %s\n", out_path, strerror(errno));
+        return 1;
     }
-    if (pid <= 0) { fprintf(stderr, "无效 pid\n"); return 2; }
+    struct active probe = {0};
+    struct fps_stats *stats = NULL;
+    const char *state = "unavailable", *backend = "none";
+    int r = 1, procfd = -1;
+    if (fps_status_write(&status, pid, backend, "starting", NULL) < 0) {
+        fprintf(stderr, "ktufps: %s: %s\n", out_path, strerror(errno));
+        goto done;
+    }
+    if ((procfd = fps_proc_open(pid)) < 0) {
+        state = errno == ENOENT || errno == ESRCH ? "exited" : "unavailable";
+        fprintf(stderr, "ktufps: PID %d: %s\n", id, strerror(errno));
+        goto done;
+    }
+    char path[PATH_MAX];
+    if (fps_libgui(procfd, path, sizeof path) < 0) {
+        fprintf(stderr, "ktufps: PID %d 无可确认的系统 libgui 映射：%s\n", id, strerror(errno));
+        goto done;
+    }
+    int n = fps_symbols(path, syms, FPS_MAX_SYM);
+    if (n <= 0) {
+        fprintf(stderr, "ktufps: %s: %s\n", path, n ? strerror(errno) : "没有匹配的帧提交符号");
+        goto done;
+    }
+    stats = fps_stats_new();
+    if (!stats) { perror("ktufps: stats"); goto done; }
+    struct choice choices[FPS_MAX_SYM + 1];
+    int count = 0, next = 0;
+    if (mode == MODE_AUTO) choices[count++] = (struct choice){EBPF, 0};
+    for (int i = 0; i < n; ++i)
+        choices[count++] = (struct choice){mode == MODE_EBPF ? EBPF : TRACEFS, i};
+    if (next_probe(&probe, choices, count, &next, pid, procfd, path, syms) < 0) goto done;
+    backend = backend_name(probe.who.type);
+    if (output(&status, pid, backend, "warming_up", NULL) < 0) goto done;
 
-    struct rlimit rl = { RLIM_INFINITY, RLIM_INFINITY };
-    setrlimit(RLIMIT_MEMLOCK, &rl);
-
-    printf("symbol score=%d off=0x%llx %s\n", cand[0].score,
-           (unsigned long long)cand[0].off, cand[0].name);
-    struct ring rb;
-    memset(&rb, 0, sizeof rb);
-    if (!force_tf) {
-        int map_fd = bpf_create_ringbuf(RING_BYTES);
-        if (map_fd < 0) { perror("BPF_MAP_CREATE"); force_tf = 1; }
-        else {
-            int prog_fd = bpf_load_prog(map_fd);
-            if (prog_fd < 0) { perror("BPF_PROG_LOAD"); force_tf = 1; }
-            else if (ring_open(&rb, map_fd, RING_BYTES) != 0) { perror("ring mmap"); force_tf = 1; }
-            else {
-                g_nfd = attach_pid(pid, LIBGUI64, cand[0].off, prog_fd, g_fds, MAX_FD);
-                if (g_nfd <= 0) force_tf = 1;
+    uint64_t start = now_ns(), window = start + SECOND;
+    uint64_t until = seconds ? start + (uint64_t)seconds * SECOND : UINT64_MAX;
+    unsigned int empty = 0;
+    int has_sample = 0;
+    r = 0;
+    state = "stopped";
+    while (!stopping) {
+        int got = probe.bpf ? fps_bpf_drain(probe.bpf, fps_stats_event, stats)
+                            : fps_trace_drain(probe.trace, fps_stats_event, stats);
+        if (got < 0) { perror("ktufps: sample"); state = "unavailable"; r = 1; break; }
+        uint64_t now = now_ns();
+        if (now >= window || now >= until) {
+            if (!fps_has_tid(procfd, pid)) { state = "exited"; break; }
+            struct fps_result data;
+            fps_stats_window(stats, &data);
+            has_sample |= data.samples >= FPS_MIN_SAMPLES;
+            empty = data.samples >= FPS_MIN_SAMPLES ? 0 : empty + 1;
+            if (output(&status, pid, backend, data.samples >= FPS_MIN_SAMPLES ? "ok" : "no_data", &data) < 0) {
+                r = 1;
+                break;
             }
-        }
-    }
-    if (force_tf) {
-        if (tracefs_start(&g_tf, pid, LIBGUI64, cand[0].off) != 0) {
-            fprintf(stderr, "eBPF 与 tracefs 均不可用\n"); return 1;
-        }
-        g_tf_on = 1;
-        printf("attached pid=%d backend=tracefs\n", (int)pid);
-    } else {
-        printf("attached pid=%d threads=%d backend=ebpf\n", (int)pid, g_nfd);
-    }
-
-    signal(SIGINT, on_sig);
-    signal(SIGTERM, on_sig);
-    uint64_t t0 = now_ns(), last = t0;
-    while (!g_stop) {
-        if (g_tf_on) {
-            int nev = 0;
-            tracefs_consume(&g_tf, &nev);
-            g_events += (uint64_t)nev;
-        } else {
-            ring_consume(&rb);
-        }
-        uint64_t t = now_ns();
-        if (!g_tf_on && !g_tf_tried && t - t0 > 2000000000ULL && g_events == 0) {
-            g_tf_tried = 1;
-            if (tracefs_start(&g_tf, pid, LIBGUI64, cand[0].off) == 0) {
-                g_tf_on = 1;
-                printf("eBPF 未收到事件，切换 backend=tracefs\n");
+            if (now >= until || stopping) break;
+            int refresh = probe.bpf ? fps_bpf_refresh(probe.bpf) : fps_trace_refresh(probe.trace);
+            if ((refresh < 0 || (!has_sample && empty >= EMPTY_WINDOWS)) && next < count) {
+                struct choice old = probe.who;
+                close_probe(&probe);
+                if (next_probe(&probe, choices, count, &next, pid, procfd, path, syms) < 0) {
+                    if (stopping) break;
+                    if (open_probe(&probe, old, pid, procfd, path, syms) < 0) {
+                        state = "unavailable"; r = 1; break;
+                    }
+                }
+                backend = backend_name(probe.who.type);
+                fps_stats_reset(stats);
+                has_sample = 0;
+                empty = 0;
+                now = now_ns();
+                window = now;
+                if (output(&status, pid, backend, "warming_up", NULL) < 0) { r = 1; break; }
+            } else if (refresh < 0) {
+                perror("ktufps: refresh"); state = "unavailable"; r = 1; break;
             }
+            do { window += SECOND; } while (now >= window);
         }
-        if (t - last >= 1000000000ULL) {
-            print_stats();
-            last = t;
-            if (secs > 0 && (t - t0) / 1000000000ULL >= (uint64_t)secs) break;
-        }
-        usleep(100000);
+        uint64_t wake = now + DRAIN_PERIOD;
+        if (wake > window) wake = window;
+        if (wake > until) wake = until;
+        struct timespec t = {(time_t)(wake / SECOND), (long)(wake % SECOND)};
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, NULL);
     }
-    for (int i = 0; i < g_nfd; i++) close(g_fds[i]);
-    if (g_tf_on) tracefs_stop(&g_tf);
-    return 0;
+done:
+    close_probe(&probe);
+    if (procfd >= 0) close(procfd);
+    fps_stats_free(stats);
+    if (output(&status, pid, backend, state, NULL) < 0) r = 1;
+    fps_status_close(&status);
+    return r;
 }

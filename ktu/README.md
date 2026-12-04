@@ -116,45 +116,53 @@ WALT_CAP_ENABLED=1
 WALT cap 写入使用完整向量、原子账本和 boot_id 校验；写入失败或数组长度/拓扑无法确认时跳过，不猜 cluster 顺序。
 
 
-## 全机型帧探针（ktufps）
+## 跨 ROM 帧提交探针（ktufps）
 
-`libgui.so` 的 `queueBuffer` 符号在不同 Android 版本/ROM 上会改名、拆分或换签名，固定符号的 uprobe 在 Android 17 上会直接失效。`ktufps` 改为：
-
-1. 解析本机 `/system/lib64/libgui.so` 的 ELF 符号表；
-2. 按优先级找 `queueBufferInternal` → `hook_queueBuffer` → 旧 `Surface::queueBuffer`；
-3. 把符号地址换算成文件偏移，直接在该偏移挂 uprobe；
-4. 默认用 tracefs uprobe（兼容面最广），可选 eBPF（perf uprobe + ringbuf）。
+`ktufps` 以 PID 为目标，从其 `/proc/<pid>/maps` 查找进程实际加载的系统 `libgui.so`，校验设备号和 inode，再从 ELF 的可执行文件段解析已知 `Surface` 单次提交入口的偏移。没有可靠入口时返回不可用，不猜偏移，也不使用机型白名单。
 
 ```sh
-ktufps --symbols          # 列出本机实际可用的 queueBuffer 符号与偏移
-ktufps <pid> [秒]         # 默认 tracefs，按 RenderThread 统计 fps/frametime
-ktufps <pid> [秒] --ebpf  # eBPF perf uprobe + ringbuf 后端
+ktufps --symbols                         # 检查本机默认 libgui
+ktufps --symbols --lib /path/libgui.so    # 只读分析 ROM ELF，无需 root
+ktufps "$PID" 5                         # 默认 tracefs，采集 5 秒
+ktufps "$PID" 5 --ebpf                  # 仅用 eBPF
+ktufps "$PID" --auto --out "$MODDIR/run/fps"  # 持续采集并发布状态；启动时优先 eBPF
 ```
 
-输出示例（Android 17 / 一加 15，亮灭屏动画）：
+- **tracefs**：独立实例里的 `set_event_pid` 只包含本进程线程，读取时再次核对归属；权限不足或无法设置过滤时不采集，不退化成全系统统计。正常退出仅清理本次会话的事件和实例。
+- **eBPF**：每个目标和入口只注册一个 perf uprobe，由程序过滤 TGID，按 ringbuf 记录协议消费；不依赖 BTF 或 libbpf。需要内核允许 BPF、ringbuf 和 perf uprobe（以及相应权限）。
+- **覆盖**：目前是 arm64；需目标加载兼容的系统 `libgui.so` 和内核允许相应探针。`--auto` 在 eBPF 启动失败或首次有效采样前持续空窗时尝试 tracefs。两个后端均已在一加 15 / Android 17 验证；其他 ROM 未逐台验证。
+
+每秒选择有效样本最多的单个线程计算提交间隔，不混合线程。`fps` 表示**缓冲区提交频率估计，不是实际显示帧率**；同一线程提交多个 Surface 时也不等同于单个 Surface 的帧率。`p95_us` 是 1ms 直方图桶的上界。
+
+### App / WebUI 采样状态
+
+`--out` 通过原子替换写 `KEY=VALUE`；同一路径只允许一个写入者。只有 `state=ok`、`pid` 匹配且 `updated_boottime_ms` 距 Android `SystemClock.elapsedRealtime()` 不超过 3 秒的记录可消费。其它状态（`starting`、`warming_up`、`no_data`、`exited`、`stopped`、`unavailable`）的 `fps`、`avg_us` 和 `p95_us` 为空，不应显示为 0 FPS。即使采样器被强制结束，过期读数也不可复用。
 
 ```text
-symbol score=100 off=0x171498 _ZN7android7Surface19queueBufferInternalEP13ANativeWindowP19ANativeWindowBufferi
-attached pid=6998 backend=tracefs
-fps=126.2 ev=130 avg=7.93ms p95=11ms tid=8059
+version=1
+state=ok
+metric=buffer_submit
+backend=ebpf
+pid=1071
+tid=1237
+updated_boottime_ms=80630353
+events=30
+samples=30
+fps=30.3
+avg_us=33021
+p95_us=34000
 ```
 
-适用范围：
-
-- 64 位 Android，内核提供 tracefs uprobe（4.4+ 通常具备）；
-- 目标 ROM 的 `libgui.so` 里存在上述任一 `queueBuffer` 符号；
-- eBPF 后端额外要求 `CONFIG_BPF_SYSCALL` / `CONFIG_BPF_EVENTS` / `CONFIG_UPROBE_EVENTS` / BTF，以及 root；
-- 不依赖机型白名单：符号名、偏移、库路径都从当前 ROM 现场解析。
-
-`ktufps` 是独立工具，不改变 `powerd` 的限频逻辑；需要帧感知接管时可由上层读取它的输出。
+`ktufps` 是独立诊断工具，不随守护自动运行，不接管限频；本次只提供状态协议，App 尚未接入。
 
 ## 构建
 
 ```sh
 make            # 产出 powerd + ktufps，静态 aarch64
+make test       # 不需 root，验证 ELF、目标隔离、ringbuf、统计和状态发布
 ```
 
-只依赖 gcc 与 libc，无 libbpf、无 BPF。
+`powerd` 不依赖 eBPF；`ktufps` 的 eBPF 后端直接调用内核接口，构建不依赖 libbpf。
 
 ## 部署
 
