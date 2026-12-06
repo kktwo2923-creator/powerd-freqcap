@@ -46,7 +46,6 @@ The daemon is written in C, statically linked for aarch64, with no third-party r
 | `ktu/` | Current native core (C, static aarch64): daemon, policies, in-module API (`app_api/`), frame probe (`tools/`), tests, standalone module skeleton |
 | `freqcap/` | Android app (Kotlin / Compose): UI, data layer, root shell channel |
 | `dore/` | Earlier C++ daemon (complete v1.3.x implementation, CMake + tests), kept as algorithm/spec reference |
-| `ref_pack/` | Design specifications: calibration, dynamic-follow algorithm, state protocol, stability checklist, frame measurement, thread affinity |
 
 The repository ships **source only** — release binaries, historical module archives and upstream third-party bundles are not tracked (see [.gitignore](.gitignore) and [NOTICE.md](NOTICE.md)). To build the minimal standalone module, copy the `powerd` (and optionally `ktufps`) produced by `make` into `ktu/module/bin/` and zip that directory.
 

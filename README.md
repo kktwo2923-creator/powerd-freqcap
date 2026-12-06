@@ -69,9 +69,8 @@ FreqCap 是一款运行在 Root 环境（KernelSU / Magisk / APatch）下的 And
 | 路径 | 说明 |
 |---|---|
 | `ktu/` | **当前主线原生核心**（C，静态 aarch64）。`src/` 守护与策略、`app_api/` 模块内原生 API、`tools/` 帧探针、`tests/` 原生与集成测试、`module/` 仅含核心的独立模块骨架 |
-| `freqcap/` | **Android App**（Kotlin / Compose）。`app/src/main/java/com/ktwo/freqcap/` UI、数据层与 root shell 通道；`docs/` 设计与参考笔记 |
+| `freqcap/` | **Android App**（Kotlin / Compose）。`app/src/main/java/com/ktwo/freqcap/` UI、数据层与 root shell 通道 |
 | `dore/` | 早期 C++ 调度核心 `powerd`（v1.3.x 时代的完整实现，CMake 构建，含 profiles 与单测），保留作算法与规格参考 |
-| `ref_pack/` | 设计规格文档：校准勘误、动态跟随算法、状态与命令协议、稳定性清单、帧率测量、线程亲和等 |
 
 ## 支持环境
 
