@@ -1,12 +1,26 @@
 package com.ktwo.freqcap.util
 
+import com.ktwo.freqcap.data.CpuCapState
 import com.ktwo.freqcap.data.CpuCluster
-import com.ktwo.freqcap.data.GpuInfo
-import kotlin.math.max
+import com.ktwo.freqcap.data.ForegroundSource
+import com.ktwo.freqcap.data.Freshness
+import com.ktwo.freqcap.data.GpuState
+import com.ktwo.freqcap.data.LimitMode
+import com.ktwo.freqcap.data.RuntimeSample
+import com.ktwo.freqcap.data.Status
+import com.ktwo.freqcap.data.TelemetrySnapshot
+import com.ktwo.freqcap.data.WaltState
+import com.ktwo.freqcap.data.WaltReason
 import kotlin.math.roundToInt
 
-/** 频率与文案格式化：与 WebUI 完全一致。 */
+/** 原生页面使用的频率单位和状态文案。 */
 object Fmt {
+
+    fun freqTextHz(hz: Long): String = when {
+        hz <= 0L -> ""
+        hz % 1_000_000 == 0L -> "${hz / 1_000_000} MHz"
+        else -> String.format(java.util.Locale.ROOT, "%.2f MHz", hz / 1e6)
+    }
 
     /** CPU 用：输入 kHz。 */
     fun freqTextKhz(khz: Long): String = when {
@@ -15,23 +29,13 @@ object Fmt {
         else -> "${(khz / 1000.0).roundToInt()} MHz"
     }
 
-    /** GPU 用：输入 Hz。 */
-    fun freqTextHz(hz: Long): String = when {
-        hz <= 0L -> ""
-        hz >= 1_000_000_000L -> String.format("%.2f GHz", hz / 1e9)
-        else -> "${(hz / 1e6).roundToInt()} MHz"
+    /** 先做整数倍率，再按可用频点向下吸附；低于最低档时取最低档。 */
+    fun sceneCapKhz(cpu: CpuCluster, cpuPct: Int, multiplier: Int): Long {
+        val freqs = cpu.freqs.filter { it > 0L }
+        val max = freqs.maxOrNull() ?: cpu.maxKhz
+        val target = max * (cpuPct * multiplier / 100).coerceIn(1, 100) / 100
+        return freqs.filter { it <= target }.maxOrNull() ?: freqs.minOrNull() ?: target
     }
-
-    /** 频点吸附：取不超过 cap 的最大频点；没有则用 cap。 */
-    fun snap(freqs: List<Long>, cap: Long): Long {
-        var best: Long? = null
-        for (f in freqs) if (f <= cap && (best == null || f > best!!)) best = f
-        return best ?: cap
-    }
-
-    fun capKhz(maxKhz: Long, pct: Int): Long = maxKhz * pct / 100
-
-    fun capHz(maxHz: Long, pct: Int): Long = maxHz * pct / 100
 
     /** 簇 key → 中文标签。 */
     fun clusterLabel(key: String): String = when (key) {
@@ -50,82 +54,121 @@ object Fmt {
         else -> "CPU_PCT_MID"
     }
 
-    /** 场景提示行：Cluster1: 0.88  Cluster2: 0.88 GHz */
-    fun sceneLine(cpus: List<CpuCluster>, pct: Int, bigOffset: Int): String {
-        if (cpus.isEmpty()) return "—"
-        val parts = cpus.map { c ->
-            val p = if (c.key == "big") max(20, pct - bigOffset) else pct
-            var cap = c.maxKhz * p / 100
-            if (c.pct > 0) cap = minOf(cap, c.maxKhz * c.pct / 100)
-            val snapped = snap(c.freqs, cap)
-            val name = if (c.idx > 0) "Cluster${c.idx}" else fallbackClusterName(c.key)
-            String.format("%s: %.2f", name, snapped / 1e6)
-        }
-        return parts.joinToString("  ") + " GHz"
+    /** UI 名称独立于 LIMIT_MODE 与运行状态使用的协议值。 */
+    fun modeText(mode: LimitMode?): String = when (mode) {
+        LimitMode.Basic -> "限频"
+        LimitMode.Advanced -> "智能"
+        LimitMode.Off -> "关闭限频"
+        null -> "未知"
     }
 
-    private fun fallbackClusterName(key: String): String = when (key) {
-        "big" -> "大核"
-        "little" -> "小核"
-        "mid" -> "中核"
-        "mid2" -> "次大"
-        else -> "核心"
+    fun badgeText(sample: TelemetrySnapshot): String = when {
+        sample.freshness == Freshness.Stale -> "数据过期"
+        sample.runtimeSample == RuntimeSample.Waiting -> "等待守护采样"
+        sample.runtimeSample == RuntimeSample.Stopped ->
+            if (sample.runtimeMode == LimitMode.Off) "限频已关闭" else "守护未运行"
+        sample.liveStatus != null -> stateTagText(sample.liveStatus)
+        sample.status == null -> "读取中…"
+        else -> "状态未确认"
     }
 
-    /** GPU 提示：最高 1.20 GHz（配置指定） */
-    fun gpuHint(gpu: GpuInfo): String {
-        val base = "最高 " + freqTextHz(gpu.maxHz)
-        return if (gpu.maxSrc == "conf") "$base（配置指定）" else base
+    fun cpuCapText(state: CpuCapState): String = when (state) {
+        CpuCapState.Active -> "模块上限已生效"
+        CpuCapState.Pending -> "回读确认中"
+        CpuCapState.Yielded -> "系统接管"
+        CpuCapState.Floor -> "目标触及最低频，未施加"
+        CpuCapState.Sufficient -> "系统上限已不高于目标"
+        CpuCapState.Unavailable -> "节点读写未确认"
+        CpuCapState.Idle -> "未施加额外上限"
+        CpuCapState.Unknown -> "状态未确认"
     }
 
-    /** 调速器参数值格式化。 */
-    fun govValue(v: Long, unit: String): String = when (unit) {
-        "us" -> if (v >= 1000) {
-            val ms = v / 1000.0
-            (if (v % 1000L == 0L) String.format("%.0f", ms) else String.format("%.1f", ms)) + " ms"
-        } else "$v us"
-        "Hz" -> String.format("%.2f GHz", v / 1e6)
-        "bool" -> if (v == 1L) "开" else "关"
-        "-", "" -> v.toString()
-        else -> "$v $unit"
-    }
-
-    /** 顶栏徽标文案。 */
-    fun badgeText(s: com.ktwo.freqcap.data.Status?): String = when {
-        s == null -> "连接中…"
-        !s.alive -> "未运行"
-        s.paused -> "已暂停"
-        s.state == "game" -> "游戏中 · 已解锁"
-        else -> "工作中 · 限频中"
-    }
-
-    /** 首页卡片右上角标签文案。 */
-    fun stateTagText(s: com.ktwo.freqcap.data.Status?): String = when {
+    fun stateTagText(s: Status?): String = when {
         s == null -> "未知"
         !s.alive -> "未运行"
         s.paused -> "已暂停"
-        s.state == "game" -> "游戏中 · 已解锁"
-        else -> "常态 · 限频中"
+        s.limitMode == LimitMode.Off -> "限频已关闭"
+        s.state == "game" || s.scene == "game" -> "游戏 · KTU 已让开"
+        s.scene == "blacklist" -> "前台豁免 · KTU 已让开"
+        else -> "守护运行中"
     }
 
-    /** 首页「当前状态」格。 */
-    fun currentStateText(s: com.ktwo.freqcap.data.Status?): String = when {
-        s == null -> "—"
-        !s.alive -> "未运行"
-        s.paused -> "已暂停"
-        s.state == "game" -> "游戏 · " + s.gamePkg.ifEmpty { "—" }
-        else -> "日用" + sceneSuffix(s.scene)
+    fun screenText(screen: String?): String = when (screen) {
+        "on" -> "亮屏"
+        "off" -> "息屏"
+        else -> "—"
     }
 
-    fun sceneSuffix(scene: String): String = when (scene) {
-        "static" -> " · 息屏"
-        "media" -> " · 视频"
-        "music" -> " · 音乐"
-        "social" -> " · 社交"
-        "reading" -> " · 阅读"
-        "navigation" -> " · 导航"
-        "camera" -> " · 相机"
-        else -> ""
+    fun sceneText(scene: String?): String = when (scene) {
+        "basic" -> "普通应用"
+        "interactive" -> "普通应用"
+        "static" -> "息屏"
+        "media" -> "视频"
+        "music" -> "音乐"
+        "social" -> "社交"
+        "reading" -> "阅读"
+        "navigation" -> "导航"
+        "camera" -> "相机"
+        "game" -> "游戏"
+        "blacklist" -> "前台豁免"
+        "unknown" -> "前台未知"
+        else -> "—"
+    }
+
+    fun foregroundSourceText(source: ForegroundSource?): String = when (source) {
+        ForegroundSource.Accessibility -> "FreqCap 无障碍"
+        ForegroundSource.TopAppCpuset -> "系统 top-app cpuset"
+        ForegroundSource.None -> "暂无前台来源"
+        else -> "未知"
+    }
+
+    fun waltText(status: Status?, freshness: Freshness): String = when {
+        freshness == Freshness.Stale -> "未知（状态已过期）"
+        freshness != Freshness.Fresh || status == null -> "尚未读取"
+        !status.hasWaltStatus -> "模块未提供状态"
+        else -> when (status.waltState) {
+            WaltState.Active -> if (status.waltActiveClusters > 0) "已生效 · ${status.waltActiveClusters} 簇" else "已生效"
+            WaltState.Idle -> "待机（当前未施加）"
+            WaltState.Unsupported -> "本设备不支持"
+            WaltState.Unavailable -> "当前不可用"
+            WaltState.Disabled -> "已禁用"
+            WaltState.Yielded -> "已向系统让步"
+            WaltState.Pending -> "等待确认"
+            WaltState.Stopped -> "守护已停止"
+            WaltState.Unknown -> "未知"
+        }
+    }
+
+    fun waltReasonText(status: Status?, freshness: Freshness): String? {
+        if (freshness != Freshness.Fresh || status?.waltSupported != true) return null
+        return when (status.waltReason) {
+            WaltReason.SceneExempt -> "游戏或忽略应用已交还系统"
+            WaltReason.CpuSettling -> "CPU 上限正在确认"
+            WaltReason.CpuExternal -> "CPU 上限由外部控制"
+            WaltReason.CpuFloor -> "CPU 目标触及最低频，不锁频"
+            WaltReason.CpuSufficient -> "系统现有 CPU 上限已不高于目标"
+            WaltReason.Governor -> "当前未使用 WALT 调速器"
+            WaltReason.Topology -> "WALT 与 CPU 簇映射不匹配"
+            WaltReason.NodeIo -> "WALT 节点读写未确认"
+            WaltReason.NoCpuCap -> "KTU 当前未持有 CPU 上限"
+            WaltReason.CpuIo -> "CPU 上限读写未确认"
+            WaltReason.NodeExternal -> "WALT 上限由外部控制"
+            WaltReason.WaltSufficient -> "系统现有 WALT 上限已不高于目标"
+            WaltReason.None, WaltReason.Unknown -> null
+        }
+    }
+
+    fun gpuText(status: Status?): String = when (status?.gpuState) {
+        GpuState.Active -> "已生效"
+        GpuState.Disabled -> "已关闭"
+        GpuState.Idle -> if (status.scene in setOf("game", "blacklist")) "已交还系统" else "未施加额外上限"
+        GpuState.Yielded -> "系统接管"
+        GpuState.Floor -> "目标触及最低频，未限频"
+        GpuState.Pending -> "等待确认"
+        GpuState.Unavailable -> "当前不可用"
+        GpuState.Unsupported -> "设备不支持上限"
+        GpuState.Stopped -> "守护未运行"
+        GpuState.Unknown, null -> "未知"
     }
 
     /** 版本号显示：v1.2.5 / 1.2.5 → v1.2.5 */

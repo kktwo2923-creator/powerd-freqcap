@@ -1,7 +1,15 @@
 package com.ktwo.freqcap.ui.screens
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ktwo.freqcap.service.ForegroundPublisherService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -31,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ktwo.freqcap.data.LimitMode
 import com.ktwo.freqcap.ui.AppSettings
 import com.ktwo.freqcap.ui.AppVm
 import com.ktwo.freqcap.ui.BackgroundImage
@@ -39,6 +48,7 @@ import com.ktwo.freqcap.ui.GlassDialog
 import com.ktwo.freqcap.ui.GlassDialogHint
 import com.ktwo.freqcap.ui.GlassOptionRow
 import com.ktwo.freqcap.ui.ScreenColumn
+import com.ktwo.freqcap.util.Fmt
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
@@ -52,6 +62,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun SettingsScreen(vm: AppVm) {
     val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var foregroundServiceEnabled by remember { mutableStateOf(isForegroundServiceEnabled(context)) }
+    DisposableEffect(context, owner) {
+        val listener = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                foregroundServiceEnabled = isForegroundServiceEnabled(context)
+            }
+        }
+        owner.lifecycle.addObserver(listener)
+        onDispose { owner.lifecycle.removeObserver(listener) }
+    }
     val scope = rememberCoroutineScope()
     val dark = MiuixTheme.colorScheme.background.luminance() <= 0.5f
 
@@ -59,7 +80,6 @@ fun SettingsScreen(vm: AppVm) {
     var accentDialog by remember { mutableStateOf(false) }
     var glassDialog by remember { mutableStateOf(false) }
     var modeDialog by remember { mutableStateOf(false) }
-    var engineDialog by remember { mutableStateOf(false) }
     var bgDialog by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
 
@@ -69,10 +89,17 @@ fun SettingsScreen(vm: AppVm) {
     val accentText = AppSettings.accents
         .getOrElse(AppSettings.accentIndex) { AppSettings.accents.first() }.first
     val glassText = if (AppSettings.glassOn) "开启" else "关闭"
-    // 模式以模块配置为准（AppSettings.limitMode 只做缓存，进页面时同步）
-    val confMode = vm.confOf("LIMIT_MODE")
-    val isAdvanced = confMode != "basic"
-    val modeText = if (isAdvanced) "进阶限频" else "基础限频"
+    val orig by vm.orig.collectAsStateWithLifecycle()
+    val modeTarget by vm.modeTarget.collectAsStateWithLifecycle()
+    val saving by vm.saving.collectAsStateWithLifecycle()
+    val waltBusy by vm.waltBusy.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val autoRefresh by vm.autoRefresh.collectAsStateWithLifecycle()
+    val configuredMode = LimitMode.fromWire(orig["LIMIT_MODE"])
+    val modeText = if (modeTarget != null) "正在切换到「${Fmt.modeText(modeTarget)}」…" else Fmt.modeText(configuredMode)
+    val installedModule by vm.prop.collectAsStateWithLifecycle()
+    val smartAvailable = (installedModule.versionCode.toIntOrNull() ?: 0) >= 1405
+    val modeEditable = orig.isNotEmpty() && modeTarget == null && !saving && !waltBusy && !busy
 
     // 相册选图（系统图片选择器，只读权限即可）
     val pickImage = rememberLauncherForActivityResult(
@@ -113,21 +140,8 @@ fun SettingsScreen(vm: AppVm) {
         SectionCard(modifier = Modifier.padding(top = 12.dp)) {
             ArrowPreference(
                 title = "限频模式",
-                summary = "$modeText · 基础只封顶+游戏接管；进阶开放场景化与辅助调速器",
-                onClick = { modeDialog = true },
-            )
-            val eng by vm.engine.collectAsStateWithLifecycle()
-            val engBusy by vm.engineBusy.collectAsStateWithLifecycle()
-            ArrowPreference(
-                title = "运行引擎",
-                summary = when {
-                    engBusy -> "切换中…"
-                    !eng.alive -> "${vm.engineLabel(eng.engine)} · 未运行"
-                    eng.running.isNotEmpty() && eng.running != eng.engine ->
-                        "${vm.engineLabel(eng.engine)} · 正在重启…"
-                    else -> "${vm.engineLabel(eng.engine)} · 运行中"
-                },
-                onClick = { if (!engBusy) engineDialog = true },
+                summary = "$modeText · 「限频」含应用场景策略；「智能」使用 Kin / ABS 自适应",
+                onClick = { if (modeEditable) modeDialog = true },
             )
         }
 
@@ -141,29 +155,27 @@ fun SettingsScreen(vm: AppVm) {
 
         // ── 检测 ───────────────────────────────────────────────────────
         SectionCard(modifier = Modifier.padding(top = 12.dp)) {
-            com.ktwo.freqcap.ui.GlassSwitchRow(
-                title = "自动刷新状态",
-                summary = "首页状态与日志定时刷新（状态 2 秒，日志 5 秒）",
-                checked = AppSettings.swAutoRefresh,
-                onCheckedChange = {
-                    AppSettings.setSwitch(context, "auto_refresh", it)
-                    vm.setAutoRefresh(it)
+            ArrowPreference(
+                title = "前台检测辅助",
+                summary = if (foregroundServiceEnabled) "已启用 · 用于识别当前前台应用；应用列表无需此权限"
+                    else "未启用 · 点此到系统无障碍设置手动开启；应用列表无需此权限",
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }.onFailure { vm.toast("无法打开系统无障碍设置") }
                 },
             )
             com.ktwo.freqcap.ui.GlassSwitchRow(
-                title = "前台应用检测",
-                summary = "与模块互斥：App 检测时模块复用结果，不重复 dumpsys",
-                checked = AppSettings.swForegroundDetect,
-                onCheckedChange = {
-                    AppSettings.setSwitch(context, "fg_detect", it)
-                    vm.setDetectOn(it)
-                },
+                title = "自动刷新日志",
+                summary = "只控制首页日志刷新，运行状态与前台仍自动更新",
+                checked = autoRefresh,
+                onCheckedChange = vm::setAutoRefresh,
             )
         }
 
         SectionCard(modifier = Modifier.padding(top = 12.dp)) {
             Text(
-                text = "设置保存在本应用，不写入模块 powerd.conf；限频模式除外（会写入并重启守护）。",
+                text = "外观与日志刷新偏好仅保存在 App；限频模式写入模块配置。",
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
                 color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
@@ -215,44 +227,15 @@ fun SettingsScreen(vm: AppVm) {
 
     if (modeDialog) {
         GlassDialog(title = "限频模式", onDismiss = { modeDialog = false }) {
-            GlassOptionRow("基础限频", selected = !isAdvanced, onClick = {
-                AppSettings.setLimitMode(context, 0)
-                modeDialog = false
-                vm.applyLimitMode(0)
-})
-            GlassOptionRow("进阶限频", selected = isAdvanced, onClick = {
-                AppSettings.setLimitMode(context, 1)
-                modeDialog = false
-                vm.applyLimitMode(1)
-})
-            GlassDialogHint("基础只封顶 + 游戏接管；进阶开放场景化与辅助调速器。")
-        }
-    }
-
-    if (engineDialog) {
-        val eng by vm.engine.collectAsStateWithLifecycle()
-        GlassDialog(title = "运行引擎", onDismiss = { engineDialog = false }) {
-            GlassOptionRow(
-                "二进制（默认）", selected = eng.engine == "bin",
-                onClick = {
-                    engineDialog = false
-                    vm.setEngine("bin")
-                },
-            )
-            GlassOptionRow(
-                "脚本（兼容）", selected = eng.engine == "sh",
-                onClick = {
-                    engineDialog = false
-                    vm.setEngine("sh")
-                },
-            )
-            GlassDialogHint(
-                "两个引擎功能一致：场景名单、深度睡眠、调速器参数、SoC 基线都由 " +
-                "profiles/<SoC>.toml 驱动，限频效果相同。" +
-                "区别在实现：二进制是 C++ 常驻进程，占用略高但响应快、参数更全；" +
-                "脚本靠 sh 巡检，省内存、对老设备兼容更好。" +
-                "切换会停止并重启守护，期间约 5~15 秒不施加限频。"
-            )
+            LimitMode.entries.filter { it != LimitMode.Advanced || smartAvailable }.forEach { mode ->
+                GlassOptionRow(Fmt.modeText(mode), selected = configuredMode == mode, onClick = {
+                    modeDialog = false
+                    vm.applyLimitMode(mode)
+                })
+            }
+            GlassDialogHint("「限频」按配置的 CPU / GPU 上限运行，可为各应用设置场景倍率。" +
+                (if (smartAvailable) "「智能」结合 Kin / ABS 的负载、温度和时段自适应调整上限；「关闭限频」停止守护。"
+                else "安装 v1.4.5 模块后可使用真正的「智能」；「关闭限频」停止守护。"))
         }
     }
 
@@ -278,6 +261,16 @@ fun SettingsScreen(vm: AppVm) {
         }
     }
 }
+
+private fun isForegroundServiceEnabled(context: Context): Boolean = runCatching {
+    val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        ?: return@runCatching false
+    manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        .any { service ->
+            val info = service.resolveInfo.serviceInfo
+            info.packageName == context.packageName && info.name == ForegroundPublisherService::class.java.name
+        }
+}.getOrDefault(false)
 
 @Composable
 private fun SectionCard(

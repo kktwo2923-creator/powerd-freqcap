@@ -15,7 +15,9 @@ class StatusParseTest {
         assertTrue(s.alive)
         assertEquals("1234", s.pid)
         assertEquals("com.foo", s.gamePkg)
-        assertEquals("sh", s.engine)
+        assertEquals(WaltState.Unknown, s.waltState)
+        assertEquals(ForegroundSource.Unknown, s.fgSource)
+        assertEquals(false, s.hasWaltStatus)
     }
 
     @Test
@@ -37,7 +39,32 @@ class StatusParseTest {
         val s = Status.parse("""{"state":"game"}""")
         assertEquals(0L, s.seq)
         assertEquals(0L, s.ts)
-        assertEquals("bin", s.engine)
+        assertEquals(null, s.waltRequested)
+        assertEquals(WaltState.Unknown, s.waltState)
+    }
+
+    @Test
+    fun parsesLiveWaltWithoutConfusingOptInAndEffectiveState() {
+        val s = Status.parse("""{"state":"game","alive":1,"fg":"com.example.game","fg_src":"top_app_cpuset","limit_mode":"basic","walt_requested":true,"walt_state":"idle"}""")
+        assertEquals(true, s.waltRequested)
+        assertEquals(WaltState.Idle, s.waltState)
+        assertEquals(ForegroundSource.TopAppCpuset, s.fgSource)
+        assertEquals(LimitMode.Basic, s.limitMode)
+        assertTrue(s.hasWaltStatus)
+    }
+
+    @Test
+    fun parsesWaltStatesWithStoppedAndUnsupportedKeptDistinct() {
+        for (state in WaltState.entries.filter { it != WaltState.Unknown }) {
+            val s = Status.parse("""{"walt_requested":false,"walt_state":"${state.wireValue}","fg_src":"freqcap_accessibility","limit_mode":"off"}""")
+            assertEquals(state, s.waltState)
+            assertEquals(false, s.waltRequested)
+            assertEquals(LimitMode.Off, s.limitMode)
+            assertEquals(ForegroundSource.Accessibility, s.fgSource)
+        }
+        val s = Status.parse("""{"walt_requested":true,"walt_state":"future","fg_src":"vendor"}""")
+        assertEquals(WaltState.Unknown, s.waltState)
+        assertEquals(ForegroundSource.Unknown, s.fgSource)
     }
 
     @Test

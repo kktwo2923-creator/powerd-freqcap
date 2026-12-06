@@ -1,0 +1,45 @@
+#ifndef GPU_CAP_H
+#define GPU_CAP_H
+
+#include <stddef.h>
+
+#define GPU_CAP_MAX_FREQS 128
+#define GPU_CAP_PATH_SIZE 4096
+#define GPU_CAP_CONTEXT_SIZE 256
+
+/* backend 为 "devfreq"、"kgsl" 或 "none"；所有公开频率均为 Hz。 */
+struct gpu_cap {
+    const char *backend;
+    unsigned long max_hz; /* 探测时的实读上限（不是频率表顶档） */
+    unsigned long frequencies_hz[GPU_CAP_MAX_FREQS]; /* 升序，无重复 */
+    size_t frequency_count;
+
+    /* 以下为内部状态。调用顺序：probe -> init -> update/read。 */
+    char max_path[GPU_CAP_PATH_SIZE], min_path[GPU_CAP_PATH_SIZE];
+    char current_path[GPU_CAP_PATH_SIZE], thermal_path[GPU_CAP_PATH_SIZE];
+    char ledger_path[GPU_CAP_PATH_SIZE], boot_id[37];
+    char context[GPU_CAP_CONTEXT_SIZE];
+    unsigned long baseline_hz, owned_hz, proposed_hz;
+    const char *state;
+    int initialized, phase, yielded, context_set;
+};
+
+struct gpu_cap_reading {
+    /* floor: 触及最低频且未持有 KTU 上限；active: 持有满足目标且生效的上限
+     * （可等于最低档）；pending: 保留但尚不能确认目标已生效，或写入待确认。 */
+    const char *state;
+    unsigned long current_hz; /* 0: 无 cur 节点或读不到 */
+    unsigned long cap_hz; /* 实读节点上限（KGSL 取独立上限与温控较低值），0: 未知 */
+};
+
+/* 返回 0: 支持并填充表，-1: 无可用后端。只读，不触碰账本。 */
+int gpu_cap_probe(struct gpu_cap *gpu);
+/* 只读账本，不重置探测；0: 初始化成功，-1: 拒绝写入或暂不可用。 */
+int gpu_cap_init(struct gpu_cap *gpu, const char *ledger_path, const char *boot_id);
+/* 仅单个 daemon 所有者串行调用。enable=0 请求恢复；pct 合法范围 1..100。
+ * context 为稳定的策略身份（< GPU_CAP_CONTEXT_SIZE 字节），不应包含随轮询变化的值。
+ * 返回 1: 确认 sysfs 写入，0: 未写，-1: 写入/恢复或账本未确认。 */
+int gpu_cap_update(struct gpu_cap *gpu, int enable, int pct, const char *context);
+struct gpu_cap_reading gpu_cap_read(const struct gpu_cap *gpu);
+
+#endif

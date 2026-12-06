@@ -1,26 +1,38 @@
 # KTU —— 自适配动态限频的极简核心
 
-`ktu` 是自适配动态限频的 `bin/powerd` 替代实现：按场景控制 `scaling_max_freq`，并可选跟随 WALT 原生簇上限。系统或温控改写后让步；不改最低频、调速器或频率节点权限。
+`ktu` 是自适配动态限频的 `bin/powerd` 替代实现：按场景控制 CPU `scaling_max_freq`，并可选同步 WALT 簇上限、单独设置 GPU 上限。系统或温控的较严限制优先；不改最低频、调速器或频率节点权限。
 
-## 1.4.1 完整包
+## 1.4.7 原生 App 版
 
-以用户提供的 `自适配动态限频v1.4.0.zip` 为底包（内部原 `module.prop` 标为 v1.3.0），替换 `bin/powerd`，另附 `bin/ktufps`，版本统一为 **v1.4.1 / 1401**，模块 ID 仍是 `powerd_freqcap`。原 App 1.0.2、WebUI 前端、启动脚本、游戏名单和独立深睡组件不变；只在 WebUI 后端对齐状态与启停，并停止旧的调速器/风驰参数写入。旧 GPU、AUX、FAS 调度不由 KTU 执行。此包离线交付，不挂接旧 OTA 地址。
+模块 `powerd_freqcap`、**v1.4.7 / 1407**，App **1.0.20 / 123**，配套原签名。默认普通应用直接使用 CPU 配置上限；应用列表修复 PackageManager Binder 输出重定向失败，进入应用页会强制刷新；设置页显示无障碍启用状态，但应用列表不依赖无障碍。首页运行状态固定四格，守护日志按外部接管和 WALT 状态限流并保留摘要。此前的应用场景策略、智能模式和 CPU/GPU/WALT 行为不变；模块不含 `webroot`，原生 API 位于 `app/api.sh`，不接入旧 OTA。
+
+打包时只取运行依赖，裁剪发布版 `powerd` 的调试符号；附带的 App 必须与原 APK 同包名、同签名且版本与源码一致。`ktufps` 不随模块启动，用 `FPS_OUT` 可单独导出。
 
 ```sh
 cd ktu
-make
-make package BASE=/path/to/原始底包.zip OUT=/path/to/freqcap-v1.4.1.zip
-make test TEST_ARCHIVE=/path/to/freqcap-v1.4.1.zip
+make package BASE=/path/to/原始底包.zip OUT=/path/to/freqcap-module-v1.4.7-app-only.zip \
+    APP_APK=/path/to/已用原证书签名的FreqCap-1.0.20.apk
+make test TEST_ARCHIVE=/path/to/freqcap-module-v1.4.7-app-only.zip
 ```
 
-完整包保留 App，但底包 App 没有常驻无障碍发布器；已有 FreqCap 发布器时走 `topapp.txt`，否则走系统 cpuset。`ktu/module/` 是另一个仅含核心和配置的独立包目录（ID `ktune`），不等同于以上完整包。
+`APP_APK` 留空时生成不内嵌 APK 的测试包，仍只有原生 App 接口。配套 App 的 Gradle 工程在 `freqcap/`，发布时使用已有 `FREQCAP_*` 签名配置。App 包含内置无障碍前台发布器（需在系统无障碍设置中启用），守护优先读它的私有 `topapp.txt`，否则走系统 cpuset。`ktu/module/` 是另一个仅含核心和配置的独立包目录（ID `ktune`）。
+
+## 应用清单和单应用策略
+
+应用列表来自系统实时已安装包名，含可读取的分身及工作资料，按包名去重。可刷新、按名称或包名搜索、筛选**当前已安装且设了策略的应用**；不显示已经卸载的包名（已有策略文件保留）。图标优先 PackageManager，本地不可见时回退模块图标。点击应用行，在原地展开 8 个选项；选择后保存并回读，守护下一轮加载，无需重启。读取失败保留上次成功快照。
+
+旧 `games.txt` 和 `SCENE_*_PKGS` 继续作为默认来源；新选择写入模块内 `app_policies.tsv`，同一包最终只有一个类别。「普通应用」可覆盖并清除继承分类，直接使用已配置的簇上限。配置恢复只恢复限频设置，不删除单应用覆盖。升级复制单应用覆盖文件；不访问 Kin 数据。
+
+升级移除深睡时，若旧模块留下临时白名单账本，只在重启并完成开机后按账本撤销临时条目，不清理用户已有豁免，也不再发送强制 Doze 指令。
 
 ## 兼容性
 
-支持原 App / WebUI 的基础、进阶、关闭及启停契约：基础档不叠加日用场景倍率，进阶档按配置匹配应用场景，两档都会在游戏/黑名单前台释放自身上限；关闭档恢复上限并停止写入。原 UI 中可能仍显示 KTU 不支持的旧功能控件。
+「限频」按已保存的各簇 CPU 上限和应用场景倍率运行（`LIMIT_MODE=advanced/scene`）；「智能」在相同配置上限内加入 Kin / AutoSystemBoost 的六态负载、温度和分时学习决策（`LIMIT_MODE=smart`），只有采样可靠时才继续下调，不抬高已有限制。历史 `basic` 兼容且启用场景时也应用倍率；历史 `advanced/scene` 保持原场景策略，不自动切成智能。两档命中游戏或忽略名单时只释放 KTU 持有的上限，GPU 独立于 CPU 场景倍率。「关闭限频」恢复本模块持有的上限并停止守护。切换 WALT 无须重启守护。
+
+`app/api.sh status` 仅在状态文件的 PID、进程启动时间和 boot ID 与当前守护一致时返回该样本。App 用 `CLOCK_BOOTTIME` 对应的 `elapsedRealtime()` 判断年龄，窗口至少 12 秒、长轮询时按实际间隔 + 5 秒；成功读取文件不刷新采样时间。重启等待、样本过期和守护未运行不会沿用实时 CPU/GPU 读数。`limit_mode` 未确认时为空；进程停掉并不代表配置为关闭。旧模块兼容检测时只按 `last_seen` 对应的 `uptimeMillis()` 判龄，并提示升级。
 
 ```sh
-powerd --daemon | --stop | --restart | --status | --probe | --device | --once
+powerd --daemon | --stop | --restart | --status | --probe | --device | --clusters | --capabilities | --once
        --config PATH | --set KEY=VALUE | --dry-run | --log-level
 ```
 
@@ -34,7 +46,7 @@ powerd --daemon | --stop | --restart | --status | --probe | --device | --once
 | `<模块>/powerd.lock/pid` | `<pid> <starttime>` |
 | `<模块>/run/app_fg` | `<epoch> <pkg> <sleeping>` |
 | `<模块>/run/fg` | `<pkg>\t<src>\t<game\|normal>` |
-| `<模块>/run/status` | `state= / fg= / scene= / game_pkg= / screen= / soc= / limit_mode= / engine= / gpu_result=` |
+| `<模块>/run/status` | 原子采样：`status_schema=2`、写入者 PID/start/boot ID、`sampled_at_boottime_ms`、`sample_interval_sec`、`cpu_policyN`（当前 kHz / 节点上限 kHz / 策略目标 kHz / 状态）及前台、WALT、GPU 读数（Hz）等 |
 | `<模块>/run/device` | `model= / market= / device= / soc= / platform= / android= / source=` |
 | `<模块>/powerd.log` | `[YYYY-MM-DD HH:MM:SS] 消息` |
 
@@ -53,7 +65,7 @@ powerd --daemon | --stop | --restart | --status | --probe | --device | --once
 powerd --device          # 输出 KEY=VALUE
 ```
 
-识别不写死机型：WALT cap 的 cluster 顺序由 `cpu_capacity` / `topology/cluster_id` 动态推导，没有 WALT 节点的设备自动退化为纯 `scaling_max_freq` 限频。
+识别不写死机型：WALT cap 的 cluster 顺序由 `cpu_capacity` / `topology/cluster_id` 动态推导。没有 WALT 节点时照常使用 CPU `scaling_max_freq`，两端不显示 WALT；GPU 独立按节点探测。`powerd --capabilities` 和 `powerd --clusters` 不启动守护，也不写频率。
 
 | 机型 | SoC | 平台 | 识别 | WALT cap |
 |---|---|---|---|---|
@@ -74,7 +86,7 @@ powerd --device          # 输出 KEY=VALUE
 
 推送新鲜度 15 秒，包名按 Android 包名规则校验，并剥离 `:remote` 子进程名。桌面、输入法及模块黑名单应用被识别为明确黑名单，不继承上一个应用的场景。
 
-应用策略场景优先级为「游戏 → 视频 → 音乐 → 社交 → 阅读 → 导航 → 相机 → 交互」。场景只读取本模块 `powerd.conf` 的名单与 `games.txt`，不读取其他模块或应用的配置文件。
+系统豁免优先。对其他应用，单应用覆盖优先于本模块的 `powerd.conf` / `games.txt`；若旧名单重叠，则按「游戏 → 视频 → 音乐 → 社交 → 阅读 → 导航 → 相机」决定默认分类。`powerd --app-policies` 只读输出与守护同源的有效映射，不读取其他模块的配置。
 
 ## 场景策略
 
@@ -82,7 +94,7 @@ powerd --device          # 输出 KEY=VALUE
 
 ```ini
 SCENE_ENABLED=1
-SCENE_INTERACTIVE_PCT=75    # 普通应用
+# 普通应用及前台未知直接使用 CPU_PCT_* 配置上限，不额外乘默认交互倍率
 SCENE_MEDIA_PCT=60          # 视频
 SCENE_MUSIC_PCT=40          # 音乐
 SCENE_SOCIAL_PCT=55         # 社交
@@ -99,10 +111,9 @@ SCENE_NAV_PKGS=...
 SCENE_CAMERA_PKGS=...
 ```
 
-匹配顺序：`game → media → music → social → reading → navigation → camera → interactive`。
-黑名单前台与游戏前台都将 KTU 的 max ceiling 交还系统。
+未单独设置时采用旧名单的匹配顺序：`game → media → music → social → reading → navigation → camera → interactive`。游戏与系统豁免场景都交还 KTU 自己施加的 CPU/GPU 上限。
 
-普通日用上限 = `CPU_PCT_*`（按硬件最大频率排序的簇）× `SCENE_*_PCT`，并 **向下吸附到 `scaling_available_frequencies` 档位**。
+配置上限 = `CPU_PCT_*` × 簇最高可用频点；普通应用与前台未知的目标就是配置上限；视频、社交、阅读、息屏等明确场景的目标再乘各自 `SCENE_*_PCT`（开启场景限频时）。智能模式再取与负载、温度自适应包络中更严格者。每一步都按 `scaling_available_frequencies` **向下吸附到可用频点**。首页须分别显示两者和节点读回，不能把场景目标冒充配置上限。
 （不吸附会被内核向上取整，看起来像「没生效」。）
 
 ## WALT 原生 cap
@@ -121,8 +132,16 @@ KTU 使用高通/一加 WALT 的原生 cluster 上限节点：
 WALT_CAP_ENABLED=1
 ```
 
-WALT cap 写入使用完整向量、原子账本和 boot_id 校验；写入失败或数组长度/拓扑无法确认时跳过，不猜 cluster 顺序。
+WALT cap 写入使用完整向量、原子账本和 boot_id 校验；写入失败或数组长度/拓扑无法确认时跳过，不猜 cluster 顺序。CPU `scaling_max_freq` 的 QoS 请求可能要等内核工作队列更新才回读到目标；旧值先记为待确认，只把与请求吻合的结果同步给 WALT。日志记录实际确认、系统接管、最低频、已有限制、拓扑或节点不可用等原因。
 
+## GPU 上限
+
+```ini
+GPU_CAP_ENABLED=0  # 手动启用：设为 1
+GPU_PCT=70         # 出厂默认；升级保留现有百分比，旧配置不自动启用
+```
+
+按设备最高有效频点乘百分比并向下对齐。GPU 上限不乘 CPU 场景倍率；100% 不额外限频，触及当前最低频不施加，游戏、忽略应用及停止时只归还 KTU 的限制。GPU 没有可识别节点时不显示设置。在标准 GPU devfreq 只写 `max_freq`；KGSL 验证降序档位表后仅写 `max_pwrlevel`，不写 `max_gpuclk`/`max_clock_mhz`（它们可能走热限制请求）或 `thermal_pwrlevel`。KGSL 首页有效上限取独立档位上限与温控约束较低者。GPU 自己的账本按 boot_id 和节点身份恢复，不把外部低上限抬回硬件最高档。
 
 ## 跨 ROM 帧提交探针（ktufps）
 
@@ -142,7 +161,7 @@ ktufps "$PID" --auto --out "$MODDIR/run/fps"  # 持续采集并发布状态；�
 
 每秒选择有效样本最多的单个线程计算提交间隔，不混合线程。`fps` 表示**缓冲区提交频率估计，不是实际显示帧率**；同一线程提交多个 Surface 时也不等同于单个 Surface 的帧率。`p95_us` 是 1ms 直方图桶的上界。
 
-### App / WebUI 采样状态
+### 帧探针采样状态
 
 `--out` 通过原子替换写 `KEY=VALUE`；同一路径只允许一个写入者。只有 `state=ok`、`pid` 匹配且 `updated_boottime_ms` 距 Android `SystemClock.elapsedRealtime()` 不超过 3 秒的记录可消费。其它状态（`starting`、`warming_up`、`no_data`、`exited`、`stopped`、`unavailable`）的 `fps`、`avg_us` 和 `p95_us` 为空，不应显示为 0 FPS。即使采样器被强制结束，过期读数也不可复用。
 

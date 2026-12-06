@@ -12,8 +12,8 @@ android {
         applicationId = "com.ktwo.freqcap"
         minSdk = 30
         targetSdk = 36
-        versionCode = 113
-        versionName = "1.0.10"
+        versionCode = 123
+        versionName = "1.0.20"
     }
 
     buildFeatures {
@@ -26,22 +26,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    signingConfigs {
-        create("release") {
-            storeFile = file(
-                providers.gradleProperty("FREQCAP_KEYSTORE")
-                    .orElse(System.getenv("FREQCAP_KEYSTORE"))
-                    .getOrElse("../ktwo.jks")
-            )
-            storePassword = providers.gradleProperty("FREQCAP_STORE_PASSWORD")
-                .orElse(System.getenv("FREQCAP_STORE_PASSWORD"))
-                .getOrElse("")
-            keyAlias = providers.gradleProperty("FREQCAP_KEY_ALIAS")
-                .orElse(System.getenv("FREQCAP_KEY_ALIAS"))
-                .getOrElse("ktwo")
-            keyPassword = providers.gradleProperty("FREQCAP_KEY_PASSWORD")
-                .orElse(System.getenv("FREQCAP_KEY_PASSWORD"))
-                .getOrElse("")
+    fun signingValue(name: String): String? =
+        providers.gradleProperty(name).orNull ?: providers.environmentVariable(name).orNull
+    val releaseStorePassword = signingValue("FREQCAP_STORE_PASSWORD")
+    val releaseKeyPassword = signingValue("FREQCAP_KEY_PASSWORD")
+    if (!releaseStorePassword.isNullOrEmpty() && !releaseKeyPassword.isNullOrEmpty()) {
+        signingConfigs.create("release") {
+            storeFile = file(signingValue("FREQCAP_KEYSTORE") ?: "../ktwo.jks")
+            storePassword = releaseStorePassword
+            keyAlias = signingValue("FREQCAP_KEY_ALIAS") ?: "ktwo"
+            keyPassword = releaseKeyPassword
         }
     }
 
@@ -54,7 +48,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -81,5 +75,5 @@ dependencies {
 
     // 纯 JVM 单测：状态解析与新鲜度判定（不依赖 Android 设备）
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20231013")
+    testImplementation("org.json:json:20240303")
 }

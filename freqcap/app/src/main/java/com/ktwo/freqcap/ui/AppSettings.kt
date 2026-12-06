@@ -8,26 +8,23 @@ import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.graphics.luminance
 
-/** 主题设置：深色模式 / 主色 / 限频模式（基础/进阶），持久化到 App 私有 SharedPreferences。 */
+/** 应用本地设置：深色模式 / 主色 / 外观和日志偏好，持久化到 App 私有 SharedPreferences。 */
 object AppSettings {
 
     private const val PREF = "k2_settings"
     private const val KEY_DARK = "dark_mode"      // 0 跟随系统 / 1 浅色 / 2 深色
     private const val KEY_ACCENT = "accent"       // 主色索引
-    private const val KEY_LIMIT = "limit_mode"    // 0 基础限频 / 1 进阶限频
     private const val KEY_GLASS = "glass"         // 液态玻璃开关
     private const val KEY_MONET = "monet"         // 跟随系统壁纸取色
     private const val KEY_SW = "switch_enabled"   // 各功能开关
 
     var darkMode: Int by mutableStateOf(0)
     var accentIndex: Int by mutableStateOf(0)
-    var limitMode: Int by mutableStateOf(0)
     var glassOn: Boolean by mutableStateOf(true)
     var monetOn: Boolean by mutableStateOf(false)
 
-    /** 各功能独立开关（应用页要求的基础/进阶切换按钮）。 */
+    /** 应用本地功能开关，不控制模块限频模式。 */
     var swAutoRefresh: Boolean by mutableStateOf(true)
-    var swForegroundDetect: Boolean by mutableStateOf(true)
     var swGlass: Boolean by mutableStateOf(true)
     var swBgBlobs: Boolean by mutableStateOf(true)
 
@@ -45,11 +42,9 @@ object AppSettings {
         val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         darkMode = p.getInt(KEY_DARK, 0)
         accentIndex = p.getInt(KEY_ACCENT, 0)
-        limitMode = p.getInt(KEY_LIMIT, 0)
         glassOn = p.getBoolean(KEY_GLASS, true)
         monetOn = p.getBoolean(KEY_MONET, false)
         swAutoRefresh = p.getBoolean("${KEY_SW}_auto_refresh", true)
-        swForegroundDetect = p.getBoolean("${KEY_SW}_fg_detect", true)
         swGlass = p.getBoolean("${KEY_SW}_glass", true)
         swBgBlobs = p.getBoolean("${KEY_SW}_blobs", true)
     }
@@ -74,11 +69,6 @@ object AppSettings {
         save(ctx, KEY_ACCENT, v)
     }
 
-    fun setLimitMode(ctx: Context, v: Int) {
-        limitMode = v
-        save(ctx, KEY_LIMIT, v)
-    }
-
     fun setGlass(ctx: Context, v: Boolean) {
         glassOn = v
         save(ctx, KEY_GLASS, v)
@@ -92,7 +82,6 @@ object AppSettings {
     fun setSwitch(ctx: Context, name: String, v: Boolean) {
         when (name) {
             "auto_refresh" -> swAutoRefresh = v
-            "fg_detect" -> swForegroundDetect = v
             "glass" -> swGlass = v
             "blobs" -> swBgBlobs = v
         }
@@ -119,5 +108,3 @@ fun darkModeLabel(v: Int): String = when (v) {
     1 -> "浅色"
     else -> "深色"
 }
-
-fun limitModeLabel(v: Int): String = if (v == 0) "基础限频" else "进阶限频"

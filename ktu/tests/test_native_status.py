@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Exercise the shipped native interface, with no live Android/kernel writes."""
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+import tempfile
+from zipfile import ZipFile
+
+
+def run(root, archive):
+    for directory in ('bin', 'app', 'run', 'powerd.lock'):
+        (root / directory).mkdir()
+    with ZipFile(archive) as z:
+        (root / 'app/api.sh').write_bytes(z.read('app/api.sh'))
+        (root / 'module.prop').write_bytes(z.read('module.prop'))
+        assert not any(n.startswith('webroot/') for n in z.namelist())
+    (root / 'powerd.conf').write_text('LIMIT_MODE=scene\nWALT_CAP_ENABLED=1\nGPU_CAP_ENABLED=1\nGPU_PCT=70\n')
+    (root / 'bin/powerd').write_text('''#!/bin/sh
+case "$1" in
+  --probe-detail) [ -f "$FIX_ID" ] && cat "$FIX_ID" ;;
+  --version) printf 'ktu-1.4.7\\n' ;;
+  --capabilities) printf '{"walt_supported":true,"gpu_supported":true}\\n' ;;
+  *) exit 42 ;;
+esac
+''')
+    (root / 'bin/powerd').chmod(0o755)
+    identity = root / 'identity'
+    pid_file = root / 'powerd.lock/pid'
+    sample = root / 'run/status'
+    boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    env = dict(os.environ, FIX_ID=str(identity))
+
+    def api(*args):
+        return json.loads(sp.check_output(['sh', root/'app/api.sh', *args], text=True, env=env, timeout=5))
+
+    data = {'status_schema':2, 'core_version':'1.4.7', 'state':'game', 'limit_mode':'advanced',
+            'writer_pid':441, 'writer_start':5000, 'writer_boot_id':boot,
+            'sampled_at_boottime_ms':4001, 'sample_interval_sec':60,
+            'last_seen':3801, 'fg':'com.example.old', 'game_pkg':'com.example.old', 'scene':'game',
+            'walt_supported':1, 'walt_cap_enabled':1, 'walt_active_clusters':2, 'walt_state':'active',
+            'gpu_supported':1, 'gpu_cap_enabled':1, 'gpu_pct':70, 'gpu_state':'active',
+            'gpu_current_hz':342000000, 'gpu_cap_hz':826000000, 'cpu_policy0':'1113600 1228800 1555200 yielded',
+            'cpu_config_policy0':1862400, 'smart_state':'inactive','smart_alpha':0,'smart_confidence':0,'smart_bucket':-1}
+
+    def write_data(**overrides):
+        sample.write_text(''.join(f'{k}={v}\n' for k,v in {**data, **overrides}.items()))
+
+    identity.write_text('441 5000\n')
+    pid_file.write_text('441 5000\n')
+    write_data()
+    live = api('status')
+    assert live['configured_mode'] == live['limit_mode'] == 'advanced'
+    assert live['runtime_sample'] == 'current' and live['fg'] == 'com.example.old'
+    assert live['sample_interval_sec'] == 60 and live['sampled_at_boottime_ms'] == 4001
+    assert api('status')['sampled_at_boottime_ms'] == 4001, 'reads must never advance producer time'
+    assert live['cpu'] == [{'pol':'policy0','current_khz':1113600,'max_khz':1228800,
+                            'target_khz':1555200,'cap_state':'yielded','configured_khz':1862400}]
+    (root / 'powerd.conf').write_text('LIMIT_MODE=smart\nSCENE_ENABLED=1\n')
+    write_data(limit_mode='smart', smart_state='moderate', smart_alpha=550, smart_confidence=800, smart_bucket=6)
+    smart = api('status')
+    assert smart['configured_mode'] == smart['limit_mode'] == 'smart'
+    assert smart['smart_state'] == 'moderate' and smart['smart_alpha'] == 550
+    assert smart['cpu'][0]['configured_khz'] == 1862400
+    (root / 'powerd.conf').write_text('LIMIT_MODE=scene\nWALT_CAP_ENABLED=1\nGPU_CAP_ENABLED=1\nGPU_PCT=70\n')
+    write_data()
+
+    def assert_not_displayed(expected):
+        status = api('status')
+        assert status['runtime_sample'] == expected, status
+        assert status['state'] == expected and status['sampled_at_boottime_ms'] == 0
+        assert status['limit_mode'] == status['fg'] == status['scene'] == status['gpu_result'] == ''
+        assert status['cpu'] == [] and status['gpu_current_hz'] == status['gpu_cap_hz'] == 0
+        assert status['walt_active_clusters'] == 0 and status['walt_supported'] is True
+        assert api('mode_get')['mode'] == ''
+
+    for bad in ({'writer_pid':440}, {'writer_start':4000}, {'writer_boot_id':'wrong-boot'},
+                {'status_schema':1}, {'sampled_at_boottime_ms':0}, {'sample_interval_sec':61}):
+        write_data(**bad)
+        assert_not_displayed('waiting')
+    write_data()
+    pid_file.write_text('442 5000\n')
+    assert_not_displayed('waiting')
+    identity.unlink()
+    assert_not_displayed('stopped')
+    (root / 'powerd.conf').write_text('LIMIT_MODE=off\n')
+    stopped = api('status')
+    assert stopped['configured_mode'] == stopped['limit_mode'] == 'off'
+    assert stopped['runtime_sample'] == 'stopped' and not stopped['cpu']
+    print('PASS native telemetry: repeated reads, writer PID/start/boot validation, restart/wait, stop vs off, exact CPU units')
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(prefix='ktu-native-status-') as tmp:
+        run(Path(tmp), Path(sys.argv[1]).resolve())

@@ -28,21 +28,24 @@ def wait_until(fn, proc=None, seconds=8):
     raise AssertionError('timed out waiting for expected fixture state')
 
 
-def run_fixture(root, archive=None):
+def run_fixture(root, archive=None, asynchronous=False):
     cpu, walt, fg = root / 'cpu', root / 'walt', root / 'topapp.txt'
+    native_fg = root / 'native-foreground.txt'
     mod = root / 'module dir'
     (mod / 'bin').mkdir(parents=True)
     prog = mod / 'bin/powerd'
-    defs = {'KTU_CPU_ROOT': cpu, 'KTU_WALT_CAP_NODE': walt, 'KTU_FG_PUSH': fg, 'KTU_FG_PUSH_ALT': fg}
+    gpu = root / 'sys/class/kgsl/kgsl-3d0'
+    defs = {'KTU_CPU_ROOT': cpu, 'KTU_WALT_CAP_NODE': walt, 'KTU_FG_PUSH': fg, 'KTU_FG_PUSH_ALT': fg,
+            'KTU_FG_APP': native_fg, 'KTU_GPU_SYSFS_ROOT': root / 'sys'}
     compiler = shlex.split(os.environ.get('CC', 'cc'))
     sp.run(compiler + ['-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter'] +
            [f'-D{k}="{p}"' for k, p in defs.items()] + ['-o', str(prog)] +
-           [str(ROOT / f'src/{name}.c') for name in ('ktuned_powerd', 'walt_cap', 'device_info')], check=True)
-    assert sp.check_output([prog, '--version'], text=True).strip() == 'ktu-1.4.1'
+           [str(ROOT / f'src/{name}.c') for name in ('ktuned_powerd', 'walt_cap', 'gpu_cap', 'device_info', 'app_policy', 'smart_policy', 'smart_sample')], check=True)
+    assert sp.check_output([prog, '--version'], text=True).strip() == 'ktu-1.4.7'
     if archive:
-        (mod / 'webroot').mkdir()
+        (mod / 'app').mkdir()
         with zipfile.ZipFile(archive) as z:
-            for name in ('webroot/api.sh', 'powerd.sh', 'module.prop'):
+            for name in ('app/api.sh', 'powerd.sh', 'module.prop'):
                 (mod / name).write_bytes(z.read(name))
     (cpu / 'cpufreq').mkdir(parents=True)
     (cpu / 'possible').write_text('0-7\n')
@@ -58,17 +61,29 @@ def run_fixture(root, archive=None):
         (p / 'scaling_available_frequencies').write_text('400000 800000 1000000 1200000 1600000 2000000 ' + str(maxfreq) + '\n')
         (p / 'scaling_min_freq').write_text('400000\n')
         (p / 'scaling_max_freq').write_text(f'{maxfreq}\n')
+        (p / 'scaling_cur_freq').write_text('400000\n' if p==low else '1000000\n')
         (p / 'scaling_governor').write_text('walt\n')
     walt.write_text('2147483647 2147483647\n')
+    gpu.mkdir(parents=True)
+    gpu_table = [900000000, 700000000, 600000000, 450000000, 300000000]
+    for name, value in {'gpu_available_frequencies': ' '.join(map(str, gpu_table)), 'gpuclk': '450000000',
+                        'max_pwrlevel': '0', 'min_pwrlevel': '4', 'thermal_pwrlevel': '0',
+                        'num_pwrlevels': '5', 'max_gpuclk': '900000000'}.items():
+        (gpu / name).write_text(value + '\n')
+    gpu_max = gpu / 'max_pwrlevel'
+
+    def gpu_value():
+        return gpu_table[int(gpu_max.read_text())]
     (mod / 'games.txt').write_text('com.test.game\n')
     config = mod / 'powerd.conf'
     fg.write_text('com.test.daily\n')
     policy = ('INTERVAL=1\nCPU_PCT_BIG=60\nCPU_PCT_LITTLE=60\nSCENE_ENABLED=1\n'
-              'SCENE_STATIC_PCT=75\nSCENE_INTERACTIVE_PCT=75\nWALT_CAP_ENABLED=1\n')
+              'SCENE_STATIC_PCT=75\nSCENE_INTERACTIVE_PCT=75\nWALT_CAP_ENABLED=1\n'
+              'GPU_PCT=70\nFG_IGNORE_PKGS=com.test.ignore\n')
 
-    def write_mode(mode):
+    def write_mode(mode, gpu_enabled=False):
         path = config.with_suffix('.new')
-        path.write_text(policy + f'LIMIT_MODE={mode}\n')
+        path.write_text(policy + f'LIMIT_MODE={mode}\n' + ('GPU_CAP_ENABLED=1\n' if gpu_enabled else ''))
         os.replace(path, config)
 
     def apply_cmd(*args, check=True):
@@ -83,60 +98,217 @@ def run_fixture(root, archive=None):
     def read_status():
         return dict(line.split('=', 1) for line in (mod / 'run/status').read_text().splitlines())
 
-    def api():
-        return json.loads(sp.check_output(['sh', mod / 'webroot/api.sh', 'status'], text=True))
+    def api_cmd(*args, check=True):
+        return sp.run(['sh', mod / 'app/api.sh', *args], text=True, capture_output=True,
+                      check=check, timeout=16)
+
+    def api(command='status'):
+        return json.loads(api_cmd(command).stdout)
+
+    daemon_env = None
+    if asynchronous:
+        shim = root / 'async-cpufreq.so'
+        sp.run(compiler + ['-shared', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-o', str(shim),
+                           str(ROOT / 'tests/async_cpufreq.c'), '-ldl'], check=True)
+        daemon_env = dict(os.environ, LD_PRELOAD=str(shim), KTU_TEST_ASYNC_CPU_ROOT=str(cpu))
 
     children = []
+    write_mode('advanced')
     if archive:
-        assert api()['alive'] == 0
+        stopped = api()
+        assert stopped['alive'] == 0 and stopped['walt_supported'] is True
+        assert stopped['runtime_sample'] == 'stopped' and stopped['configured_mode'] == 'advanced'
+        assert stopped['limit_mode'] == '' and stopped['cpu'] == []
+        assert stopped['sampled_at_boottime_ms'] == 0 and stopped['module_version_code'] == 1407
+        assert stopped['gpu_supported'] is True and stopped['gpu_requested'] is False
+        assert stopped['walt_state'] == stopped['gpu_state'] == 'stopped'
+        before = config.read_bytes(), config.stat().st_mtime_ns
+        assert api('conf_get')['WALT_CAP_ENABLED'] == '1'
+        assert (config.read_bytes(), config.stat().st_mtime_ns) == before
+        assert api('mode_get')['configured_mode'] == 'advanced'
+        assert api('conf_get')['GPU_PCT'] == '70' and api('conf_get')['GPU_CAP_ENABLED'] == '0'
+        for key, value in (('GPU_CAP_ENABLED', '2'), ('GPU_PCT', '101'), ('GPU_PCT', '0'), ('GPU_PCT', 'nan')):
+            assert api_cmd('conf_set', key, value, check=False).returncode != 0
+        for obsolete in ('AUX_ENABLED', 'FAS_MODE', 'CPU_GOVERNOR', 'TOP_SHAVE'):
+            assert obsolete not in api('conf_get')
+            assert api_cmd('conf_set', obsolete, '1', check=False).returncode != 0
+        assert (config.read_bytes(), config.stat().st_mtime_ns) == before
     try:
         write_mode('advanced')
-        daemon = sp.Popen([prog, '--daemon', '--config', config], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        daemon = sp.Popen([prog, '--daemon', '--config', config], stdout=sp.DEVNULL,
+                          stderr=sp.DEVNULL, env=daemon_env)
         children.append(daemon)
-        wait_until(lambda: pair() == (800000, 1200000) and vector() == pair(), daemon)
+        try:
+            wait_until(lambda: pair() == (1200000, 1600000) and vector() == pair() and
+                       read_status()['walt_state'] == 'active', daemon, seconds=4 if asynchronous else 8)
+        except AssertionError:
+            print(f'CPU={pair()}, WALT={vector()}, state={read_status()}', file=sys.stderr)
+            print((mod / 'powerd.log').read_text(), file=sys.stderr)
+            raise
+        if asynchronous:
+            assert (mod / 'powerd.log').read_text().count('WALT high_perf cap: 同步上限') == 1
+            print('PASS async CPU QoS: old immediate readback is not adopted; delayed target drives WALT')
+            apply_cmd('--stop')
+            assert daemon.wait(5) == 0
+            assert pair() == (2000000, 3000000) and vector() == (2147483647,)*2
+            return
         assert apply_cmd('--probe').stdout.strip() == str(daemon.pid)
         assert apply_cmd('--daemon', check=False).returncode != 0
         assert apply_cmd('--once', check=False).returncode != 0
         assert read_status()['limit_mode'] == 'advanced'
+        assert gpu_value() == 900000000 and read_status()['gpu_state'] == 'disabled'
+        assert not (mod / 'powerd.gpu-ledger').exists()
         if archive:
-            assert api()['alive'] == 1 and api()['fg'] == 'com.test.daily'
-        print('PASS core: advanced applies ordinary ceilings and WALT; duplicate writers rejected')
+            state = api()
+            assert state['alive'] == 1 and state['fg'] == 'com.test.daily'
+            assert state['status_schema'] == 2 and state['runtime_sample'] == 'current'
+            assert state['core_version'] == '1.4.7' and state['sample_interval_sec'] == 1
+            assert abs(state['sampled_at_boottime_ms'] - int(time.clock_gettime(time.CLOCK_BOOTTIME)*1000)) < 3000
+            assert state['cpu'] == [
+                {'pol':'policy0','current_khz':400000,'max_khz':1200000,'target_khz':1200000,'configured_khz':1200000,'cap_state':'active'},
+                {'pol':'policy6','current_khz':1000000,'max_khz':1600000,'target_khz':1600000,'configured_khz':1600000,'cap_state':'active'},
+            ]
+            assert state['pid'] == str(daemon.pid)
+            pid,start = apply_cmd('--probe-detail').stdout.split()
+            assert [pid,start] == [read_status()['writer_pid'],read_status()['writer_start']]
+            assert (mod/'powerd.lock/pid').read_text().split() == [pid,start]
+            assert state['fg_src'] == 'freqcap_accessibility'
+            assert state['walt_requested'] is True and state['walt_state'] == 'active'
+            assert state['walt_active_clusters'] == 2
+            assert state['walt_supported'] is True and state['walt_reason'] == 'none'
+            assert state['gpu_current_hz'] == 450000000 and state['gpu_cap_hz'] == 900000000
+            all_clusters = api('clusters')
+            assert all_clusters['gpu'] == {'supported': True, 'backend': 'kgsl', 'max_hz': 900000000,
+                                           'frequencies_hz': [300000000, 450000000, 600000000, 700000000, 900000000]}
+            clusters = all_clusters['cpu']
+            assert [(p['pol'], p['key'], p['pct']) for p in clusters] == [
+                ('policy0', 'little', 60), ('policy6', 'big', 60),
+            ]
+            assert api_cmd('conf_set', 'WALT_CAP_ENABLED', '0').stdout.strip() == 'OK'
+            assert api('conf_get')['WALT_CAP_ENABLED'] == '0'
+            wait_until(lambda: api()['walt_state'] == 'disabled', daemon)
+            assert vector() == (2147483647,)*2 and pair() == (1200000, 1600000)
+            assert api()['walt_requested'] is False
+            assert api_cmd('conf_set', 'WALT_CAP_ENABLED', '1').stdout.strip() == 'OK'
+            wait_until(lambda: api()['walt_state'] == 'active', daemon)
+            assert api()['pid'] == str(daemon.pid) and vector() == pair()
+            print('PASS UI API: supported config only, exact cluster keys, verified WALT state without restart', flush=True)
+        print('PASS core: advanced applies ordinary ceilings and WALT; duplicate writers rejected', flush=True)
 
-        write_mode('basic')
+        if archive:
+            assert api_cmd('conf_set', 'GPU_CAP_ENABLED', '1').stdout.strip() == 'OK'
+        else:
+            write_mode('advanced', gpu_enabled=True)
+        wait_until(lambda: read_status()['gpu_state'] == 'active' and gpu_value() == 600000000, daemon)
+        if archive:
+            state = api()
+            assert state['gpu_requested'] is True and state['gpu_state'] == 'active'
+            assert (state['gpu_current_hz'], state['gpu_cap_hz']) == (450000000, 600000000)
+            assert api_cmd('conf_set', 'GPU_PCT', '80').stdout.strip() == 'OK'
+            wait_until(lambda: api()['gpu_state'] == 'active' and api()['gpu_cap_hz'] == 700000000, daemon)
+            assert api_cmd('conf_set', 'GPU_PCT', '70').stdout.strip() == 'OK'
+            wait_until(lambda: api()['gpu_state'] == 'active' and api()['gpu_cap_hz'] == 600000000, daemon)
+        assert (gpu / 'min_pwrlevel').read_text() == '4\n'
+        assert (gpu / 'thermal_pwrlevel').read_text() == '0\n'
+        assert (gpu / 'max_gpuclk').read_text() == '900000000\n'
+        print('PASS GPU: writes only max_pwrlevel, verifies readback, independent of CPU scene multiplier')
+
+        # Kin-style FreqCap publisher takes precedence over stale external hints.
+        native_fg.write_text('com.test.game\n')
+        wait_until(lambda: read_status()['fg'] == 'com.test.game' and read_status()['scene'] == 'game', daemon)
+        native_fg.unlink()
+        wait_until(lambda: read_status()['fg'] == 'com.test.daily', daemon)
+        print('PASS foreground: private app publisher takes precedence; cpuset/external remains fallback')
+
+        if archive:
+            assert api_cmd('mode_set', 'smart').stdout.strip() == 'OK'
+            wait_until(lambda: api()['limit_mode'] == 'smart', daemon)
+            smart_state = api()
+            assert smart_state['configured_mode'] == 'smart'
+            assert smart_state['smart_state'] in {'waiting', 'moderate', 'light_idle'}
+            assert all(row['target_khz'] <= row['configured_khz'] for row in smart_state['cpu'])
+            assert api_cmd('mode_set', 'basic').stdout.strip() == 'OK'
+            assert api('conf_get')['SCENE_ENABLED'] == '1'
+            assert api('mode_get')['configured_mode'] == 'basic'
+        else:
+            write_mode('basic', gpu_enabled=True)
         wait_until(lambda: pair() == (1200000, 1600000) and vector() == pair() and
                    read_status()['limit_mode'] == 'basic', daemon)
+        if archive:
+            assert api('mode_get')['mode'] == 'basic'
+            assert api()['pid'] == str(daemon.pid)
+        assert gpu_value() == 600000000
         fg.write_text('com.test.game\n')
         wait_until(lambda: pair() == (2000000, 3000000) and vector() == (2147483647,)*2 and
-                   read_status()['game_pkg'] == 'com.test.game', daemon)
+                   read_status()['game_pkg'] == 'com.test.game' and gpu_value() == 900000000, daemon)
         if archive:
-            assert api()['state'] == 'game' and api()['game_pkg'] == 'com.test.game'
-        print('PASS core: basic ceiling; game returns both caps and publishes legacy status')
+            state = api()
+            assert state['state'] == 'game' and state['game_pkg'] == 'com.test.game'
+            assert state['walt_requested'] is True and state['walt_state'] == 'idle'
+            assert state['walt_active_clusters'] == 0 and state['walt_reason'] == 'scene_exempt'
+            assert state['gpu_state'] == 'idle' and state['gpu_cap_hz'] == 900000000
+        fg.write_text('com.test.daily\n')
+        wait_until(lambda: gpu_value() == 600000000, daemon)
+        fg.write_text('com.test.ignore\n')
+        wait_until(lambda: read_status()['scene'] == 'blacklist' and gpu_value() == 900000000, daemon)
+        print('PASS core: game and ignored app return owned caps and publish the reason')
 
         fg.write_text('com.test.daily\n')
-        wait_until(lambda: vector() == (1200000, 1600000), daemon)
+        wait_until(lambda: vector() == (1200000, 1600000) and gpu_value() == 600000000, daemon)
+        if archive:
+            assert api_cmd('conf_set', 'GPU_CAP_ENABLED', '0').stdout.strip() == 'OK'
+            wait_until(lambda: api()['gpu_state'] == 'disabled' and gpu_value() == 900000000, daemon)
+            assert api_cmd('conf_set', 'GPU_CAP_ENABLED', '1').stdout.strip() == 'OK'
+            wait_until(lambda: api()['gpu_state'] == 'active' and gpu_value() == 600000000, daemon)
+        # Preserve competing limits, even across ordinary foreground switches.
+        gpu_max.write_text('1\n')
+        wait_until(lambda: read_status()['gpu_state'] == 'yielded', daemon)
+        fg.write_text('com.test.other\n')
+        wait_until(lambda: read_status()['fg'] == 'com.test.other', daemon)
+        assert gpu_value() == 700000000 and read_status()['gpu_state'] == 'yielded'
         (high / 'scaling_max_freq').write_text('1000000\n')
         wait_until(lambda: vector() == (1200000, 2147483647), daemon)
         assert pair() == (1200000, 1000000)
-        write_mode('off')
+        if archive:
+            by_pol = {row['pol']: row for row in api()['cpu']}
+            assert by_pol['policy6']['max_khz'] == 1000000 and by_pol['policy6']['target_khz'] == 1600000
+            assert by_pol['policy6']['cap_state'] == 'yielded'
+        if archive:
+            assert api_cmd('mode_set', 'off').stdout.strip() == 'OK'
+        else:
+            write_mode('off', gpu_enabled=True)
         assert daemon.wait(8) == 0
+        assert gpu_value() == 700000000 and read_status()['gpu_state'] == 'stopped'
         assert pair() == (2000000, 1000000) and vector() == (2147483647,)*2
         assert read_status()['state'] == 'stopped'
         if archive:
-            assert api()['alive'] == 0 and api()['limit_mode'] == 'off'
+            state = api()
+            assert state['alive'] == 0 and state['limit_mode'] == 'off'
+            assert state['runtime_sample'] == 'stopped' and state['configured_mode'] == 'off'
+            assert state['cpu'] == [] and state['gpu_current_hz'] == 0
+            assert state['walt_requested'] is True and state['walt_state'] == 'stopped'
         apply_cmd('--daemon')
         assert apply_cmd('--probe', check=False).returncode == 1
         assert pair() == (2000000, 1000000) and vector() == (2147483647,)*2
         print('PASS core: runtime off and startup off keep external limits; WALT restored')
 
-        write_mode('basic')
         fg.write_text('com.test.daily\n')
-        first = sp.Popen([prog, '--daemon', '--config', config], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-        children.append(first)
-        wait_until(lambda: apply_cmd('--probe', check=False).stdout.strip() == str(first.pid), first)
+        if archive:
+            assert api_cmd('mode_set', 'basic').stdout.strip() == 'OK'
+            wait_until(lambda: api()['alive'] == 1 and api()['limit_mode'] == 'basic')
+            first_pid = api()['pid']
+            time.sleep(1.1)
+            assert api()['pid'] == first_pid  # No delayed stop may kill the new daemon.
+        else:
+            write_mode('basic')
+            first = sp.Popen([prog, '--daemon', '--config', config], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+            children.append(first)
+            wait_until(lambda: apply_cmd('--probe', check=False).stdout.strip() == str(first.pid), first)
         second = sp.Popen([prog, 'restart', '--config', config], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         children.append(second)
         wait_until(lambda: apply_cmd('--probe', check=False).stdout.strip() == str(second.pid), second)
-        assert first.wait(5) == 0
+        if not archive:
+            assert first.wait(5) == 0
         apply_cmd('stop')
         assert second.wait(5) == 0
         assert pair() == (2000000, 1000000) and vector() == (2147483647,)*2
@@ -146,7 +318,102 @@ def run_fixture(root, archive=None):
             assert (p / 'scaling_min_freq').read_text() == '400000\n'
             assert (p / 'scaling_governor').read_text() == 'walt\n'
         print('PASS core: restart swaps verified instance; stop restores owned caps without min/governor changes')
+
+        # Device with the same CPU topology but no WALT cap file (e.g. Dimensity).
+        walt.unlink()
+        fg.write_text('com.test.daily\n')
+        gpu_max.write_text('0\n')
+        write_mode('basic', gpu_enabled=True)
+        assert json.loads(apply_cmd('--capabilities').stdout) == {'walt_supported': False, 'gpu_supported': True}
+        if archive:
+            state = api()
+            assert state['walt_requested'] is True and state['walt_supported'] is False
+            assert state['walt_state'] == 'unsupported'
+        no_walt = sp.Popen([prog, '--daemon', '--config', config], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        children.append(no_walt)
+        wait_until(lambda: read_status()['walt_supported'] == '0' and read_status()['walt_state'] == 'unsupported' and
+                   read_status()['gpu_state'] == 'active' and gpu_value() == 600000000, no_walt)
+        if archive: assert api()['walt_state'] == 'unsupported' and api()['gpu_state'] == 'active'
+        apply_cmd('--stop')
+        assert no_walt.wait(5) == 0 and not walt.exists() and gpu_value() == 900000000
+        print('PASS capabilities: no WALT file hides WALT when running or stopped; GPU can still operate')
+        # Use the same policy reader as the daemon, not a shell imitation.
+        original_games = (mod / 'games.txt').read_bytes()
+        settings = policy + ('LIMIT_MODE=advanced\nGPU_CAP_ENABLED=1\nSCENE_READING_PCT=55\n'
+                             'SCENE_MEDIA_PKGS="com.test.game;com.test.movie" # old preferred scene\n'
+                             'SCENE_SOCIAL_PKGS=com.test.game com.test.movie\n')
+        config.write_text(settings)
+        fg.write_text('com.test.game\n')
+        overrides = mod / 'app_policies.tsv'
+
+        def read_policies():
+            return (api('app_policies_get') if archive else json.loads(apply_cmd('--app-policies').stdout))['policies']
+
+        def set_policy(pkg, key):
+            if archive:
+                assert api_cmd('app_policy_set', pkg, key).stdout.strip() == 'OK'
+            else:
+                rows = overrides.read_text().splitlines() if overrides.exists() else []
+                tmp = overrides.with_suffix('.new')
+                tmp.write_text(''.join(row+'\n' for row in rows if row.partition('\t')[0] != pkg) + f'{pkg}\t{key}\n')
+                os.replace(tmp, overrides)
+
+        assert read_policies() == {'com.test.game': 'game', 'com.test.movie': 'media'}
+        if archive:
+            for pkg, key in (('com..bad','game'), ('x','game'), ('com.good\ncom.bad','game'), ('com.ok','unknown')):
+                assert api_cmd('app_policy_set',pkg,key,check=False).returncode != 0
+            assert not overrides.exists()
+            for command in ('ds_get','ds_state','ds_set','ds_add','ds_del'):
+                assert api_cmd(command,check=False).returncode != 0
+        runner = sp.Popen([prog, '--daemon', '--config', config], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        children.append(runner)
+        wait_until(lambda: read_status()['scene'] == 'game' and gpu_value() == 900000000, runner)
+        set_policy('com.test.game','reading')
+        assert read_policies()['com.test.game'] == 'reading'
+        wait_until(lambda: read_status()['scene'] == 'reading' and gpu_value() == 600000000, runner)
+        assert apply_cmd('--probe').stdout.strip() == str(runner.pid)
+        set_policy('com.test.game','default')
+        assert 'com.test.game' not in read_policies()
+        wait_until(lambda: read_status()['scene'] == 'interactive', runner)
+        assert (mod / 'games.txt').read_bytes() == original_games and config.read_text() == settings
+        assert overrides.read_text().splitlines().count('com.test.game\tdefault') == 1
+        long_pkg = 'com.' + 'a'*246 + '.long'
+        assert len(long_pkg)==255
+        set_policy(long_pkg,'game')
+        fg.write_text(long_pkg+'\n')
+        wait_until(lambda: read_status()['game_pkg'] == long_pkg and gpu_value() == 900000000, runner)
+        assert read_policies()[long_pkg] == 'game'
+        set_policy('com.test.ignore','game')
+        fg.write_text('com.test.ignore\n')
+        wait_until(lambda: read_status()['scene'] == 'blacklist', runner)
+        set_policy('com.test.future','camera')
+        assert read_policies()['com.test.future'] == 'camera'
+        if archive:
+            jobs = [sp.Popen(['sh', mod/'app/api.sh','app_policy_set',f'com.parallel.app{i}','music'],
+                             stdout=sp.PIPE, stderr=sp.PIPE, text=True) for i in range(8)]
+            for child in jobs:
+                out, err = child.communicate(timeout=15)
+                assert child.returncode==0 and out.strip()=='OK', (out,err)
+            saved = read_policies()
+            assert all(saved[f'com.parallel.app{i}']=='music' for i in range(8))
+        # An unreadable policy snapshot is not a successful reset. The daemon
+        # preserves its last valid snapshot rather than reverting all apps.
+        fg.write_text('com.test.future\n')
+        wait_until(lambda: read_status()['scene'] == 'camera', runner)
+        good = overrides.read_bytes()
+        overrides.with_suffix('.new').write_bytes(good+b'com.test.bad\tbogus\n')
+        os.replace(overrides.with_suffix('.new'),overrides)
+        assert apply_cmd('--app-policies',check=False).returncode != 0
+        wait_until(lambda: '应用策略读取失败' in (mod/'powerd.log').read_text(), runner)
+        assert read_status()['scene'] == 'camera'
+        apply_cmd('--stop')
+        assert runner.wait(5) == 0
+        print('PASS per-app strategy: legacy precedence, exact override/reset, live CPU/GPU scene, concurrent API, failed snapshot')
+
     finally:
+        # Also covers daemon processes started by the API rather than Popen.
+        if apply_cmd('--probe', check=False).returncode == 0:
+            apply_cmd('--stop', check=False)
         for p in children:
             if p.poll() is None:
                 p.terminate()
@@ -154,6 +421,11 @@ def run_fixture(root, archive=None):
 
 
 if __name__ == '__main__':
-    archive = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
-    with tempfile.TemporaryDirectory(prefix='ktu-core-test-') as path:
-        run_fixture(Path(path), archive)
+    asynchronous = '--async-cpu' in sys.argv[1:]
+    args = [p for p in sys.argv[1:] if p != '--async-cpu']
+    archive = Path(args[0]).resolve() if args else None
+    if not asynchronous:
+        with tempfile.TemporaryDirectory(prefix='ktu-core-test-') as path:
+            run_fixture(Path(path), archive)
+    with tempfile.TemporaryDirectory(prefix='ktu-async-cpu-test-') as path:
+        run_fixture(Path(path), asynchronous=True)

@@ -20,12 +20,19 @@
 #include <stdarg.h>
 
 #include "walt_cap.h"
+#include "gpu_cap.h"
 #include "device_info.h"
+#include "app_policy.h"
+#include "smart_policy.h"
+#include "smart_sample.h"
 #include "version.h"
 
 #define MAX_POL 8
 #define VERSION KTU_BUILD
 #define FG_TTL_SEC 15
+#ifndef KTU_FG_APP
+#define KTU_FG_APP "/data/user_de/0/com.ktwo.freqcap/files/topapp.txt"
+#endif
 #ifndef KTU_FG_PUSH
 #define KTU_FG_PUSH "/sdcard/Android/FreqCap/topapp.txt"
 #endif
@@ -33,7 +40,8 @@
 #define KTU_FG_PUSH_ALT "/storage/emulated/0/Android/FreqCap/topapp.txt"
 #endif
 
-enum limit_mode { LIMIT_ADVANCED, LIMIT_BASIC, LIMIT_OFF };
+/* advanced/scene: historical scene-aware frequency mode; smart: Kin+ABS policy. */
+enum limit_mode { LIMIT_ADVANCED, LIMIT_BASIC, LIMIT_OFF, LIMIT_SMART };
 #ifndef KTU_CPU_ROOT
 #define KTU_CPU_ROOT "/sys/devices/system/cpu"
 #endif
@@ -51,13 +59,16 @@ struct conf {
     char fg_ignore_pkgs[2048];
     int scene_enabled;
     int walt_cap_enabled;
+    int gpu_cap_enabled, gpu_pct;
     enum limit_mode limit_mode;
 };
+
+enum cpu_note { CPU_NONE, CPU_SETTLING, CPU_EXTERNAL, CPU_FLOOR, CPU_SUFFICIENT, CPU_IO };
 
 struct policy {
     int id;
     char max_path[160];
-    char min_path[160];
+    char min_path[160], cur_path[160];
     unsigned long avail_max;
     unsigned long avail[64];
     int navail;
@@ -65,7 +76,9 @@ struct policy {
     unsigned long baseline_max;
     unsigned long owned_max;
     unsigned long last_observed_max;
-    unsigned long writes;
+    unsigned long pending_from, pending_target;
+    long long pending_until;
+    enum cpu_note note;
     int owns_cap;
     char yielded_context[160];
 };
@@ -75,30 +88,45 @@ static struct policy g_pol[MAX_POL];
 static int g_npol;
 static volatile sig_atomic_t g_stop;
 
-static char g_fg[128];
+static char g_fg[256];
 static char g_fg_src[32];
-static char g_fg_prev[128];
-static char g_games[4096];
-static char g_games_path[512];
-static time_t g_games_mtime;
+static char g_games_path[512], g_app_policies_path[512];
+static struct app_policies g_app_policies;
+static struct smart_policy g_smart;
+static struct smart_sampler g_smart_sampler;
+static struct smart_decision g_smart_decision;
+static char g_smart_path[512];
+static int g_smart_active;
+
+struct file_stamp {
+    dev_t dev;
+    ino_t ino;
+    off_t size;
+    struct timespec modified;
+};
+static struct file_stamp g_app_policy_stamps[3];
+static int g_app_policies_loaded, g_app_policies_failed;
 
 static struct {
     int static_pct, camera_pct, nav_pct, reading_pct;
-    int social_pct, music_pct, media_pct, interactive_pct;
-    char camera_pkgs[2048], nav_pkgs[2048], reading_pkgs[2048];
-    char social_pkgs[2048], music_pkgs[2048], media_pkgs[2048];
+    int social_pct, music_pct, media_pct;
 } g_scene;
 
-static int g_is_game;
 static int g_screen_on = 1;
 static char g_scene_name[32];
 static char g_log_path[512];
-static char g_cap_journal_path[512];
+static char g_cap_journal_path[512], g_boot_id[64];
 static unsigned int g_config_generation;
+static struct gpu_cap g_gpu_cap;
+static int g_gpu_supported, g_gpu_ready;
+static int g_log_stopping;
+static char g_gpu_last[40];
 static long long g_config_stamp;
+static unsigned long long g_writer_start;
 static struct walt_cap g_walt_cap;
 static int g_walt_order[MAX_POL];
 static int g_walt_cap_ready, g_walt_order_ready, g_walt_order_count;
+static int g_walt_update_failed;
 static long long g_walt_retry_at;
 
 static struct device_info g_dev;
@@ -108,6 +136,9 @@ static char g_exe[512];
 
 static void mkdir_p(const char *path);
 static int read_all(const char *path, char *buf, size_t n);
+static void current_context(char *out, size_t n);
+static int exempt_scene(void);
+static int walt_node_present(void);
 
 static int daemon_lock(void)
 {
@@ -240,6 +271,85 @@ static long long now_ms(void)
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* Diagnostic bookkeeping only. Never throttle sysfs reads, journals or status. */
+#define LOG_WINDOW_MS (5 * 60 * 1000)
+struct log_window { long long next; unsigned count; };
+
+/* Return the number of events covered by this line, including this event. */
+static unsigned log_event(struct log_window *w, long long now)
+{
+    if (w->count < UINT_MAX) ++w->count;
+    if (now < w->next) return 0;
+    unsigned n = w->count;
+    w->count = 0;
+    w->next = now + LOG_WINDOW_MS;
+    return n;
+}
+
+/* Keep independent windows for routine transitions, external takeovers and
+ * each error reason. Flapping back to 'active' must not re-arm an error or
+ * swallow the first takeover. Identical samples aren't events. */
+struct backend_log {
+    char last[64];
+    struct log_window normal, external, node_io, topology, cpu_io;
+};
+static unsigned backend_log_event(struct backend_log *log, const char *state, const char *reason)
+{
+    char key[sizeof log->last];
+    snprintf(key, sizeof key, "%s/%s", state, reason);
+    if (!strcmp(log->last, key) && strcmp(state, "unavailable")) return 0;
+    snprintf(log->last, sizeof log->last, "%s", key);
+    struct log_window *window = &log->normal;
+    if (!strcmp(state, "yielded")) window = &log->external;
+    if (!strcmp(state, "unavailable"))
+        window = !strcmp(reason, "topology") ? &log->topology :
+                 !strcmp(reason, "cpu_io") ? &log->cpu_io : &log->node_io;
+    return log_event(window, now_ms());
+}
+
+/* Keep one bounded predecessor instead of erasing all diagnostic history.
+ * If rotation/reopen fails, stderr stays on the old inode and is not truncated. */
+static void rotate_log(void)
+{
+    char previous[sizeof g_log_path + 8];
+    snprintf(previous, sizeof previous, "%s.1", g_log_path);
+    int err = 0;
+    if (rename(g_log_path, previous) != 0) err = errno;
+    else {
+        int fd = open(g_log_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0644);
+        if (fd < 0) err = errno;
+        else {
+            if (fd != STDERR_FILENO) {
+                if (dup2(fd, STDERR_FILENO) < 0) err = errno;
+                close(fd);
+            }
+        }
+        if (err) (void)rename(previous, g_log_path);
+    }
+    if (err) {
+        static struct log_window failures;
+        if (log_event(&failures, now_ms())) log_msg("日志轮转失败，保留原日志：%s", strerror(err));
+    } else log_msg("日志已轮转，前一段保留于 powerd.log.1");
+}
+
+static const char *mode_name(enum limit_mode mode)
+{
+    return mode == LIMIT_OFF ? "off" : mode == LIMIT_SMART ? "smart" :
+           mode == LIMIT_BASIC ? "basic" : "advanced";
+}
+
+static long long boottime_ms(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_BOOTTIME, &ts) != 0) return 0;
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static int poll_interval(void)
+{
+    return g_c.interval_sec < 1 ? 1 : g_c.interval_sec > 60 ? 60 : g_c.interval_sec;
+}
+
 static long long config_stamp(const struct stat *st)
 {
     return (long long)st->st_mtim.tv_sec * 1000000000LL + st->st_mtim.tv_nsec;
@@ -370,11 +480,18 @@ static int list_matches(const char *list, const char *pkg)
     return 0;
 }
 
+static int gpu_pct_value(const char *value)
+{
+    char *end;
+    long n = strtol(value, &end, 10);
+    return end != value && !*end && n >= 1 && n <= 100 ? (int)n : 70;
+}
+
 static void load_conf(const char *path, struct conf *c)
 {
     FILE *f = fopen(path, "r");
     if (!f) return;
-    int walt_cap_enabled = 1;
+    int walt_cap_enabled = 1, gpu_cap_enabled = 0, gpu_pct = 70;
     enum limit_mode mode = LIMIT_ADVANCED;
     char line[8192];
     while (fgets(line, sizeof line, f)) {
@@ -393,10 +510,13 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "SCENE_ENABLED")) c->scene_enabled = atoi(v);
         else if (!strcmp(k, "LIMIT_MODE")) {
             if (!strcmp(v, "off")) mode = LIMIT_OFF;
-            else if (!strcmp(v, "basic")) mode = LIMIT_BASIC;
+            else if (!strcmp(v, "smart")) mode = LIMIT_SMART;
+            else if (!strcmp(v, "basic")) mode = LIMIT_BASIC; /* Legacy no-multiplier configuration. */
             else if (!strcmp(v, "advanced") || !strcmp(v, "scene")) mode = LIMIT_ADVANCED;
         }
         else if (!strcmp(k, "WALT_CAP_ENABLED")) walt_cap_enabled = !strcmp(v, "1");
+        else if (!strcmp(k, "GPU_CAP_ENABLED")) gpu_cap_enabled = !strcmp(v, "1");
+        else if (!strcmp(k, "GPU_PCT")) gpu_pct = gpu_pct_value(v);
         else if (!strcmp(k, "SCENE_STATIC_PCT")) g_scene.static_pct = atoi(v);
         else if (!strcmp(k, "SCENE_CAMERA_PCT")) g_scene.camera_pct = atoi(v);
         else if (!strcmp(k, "SCENE_NAV_PCT")) g_scene.nav_pct = atoi(v);
@@ -404,43 +524,45 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "SCENE_SOCIAL_PCT")) g_scene.social_pct = atoi(v);
         else if (!strcmp(k, "SCENE_MUSIC_PCT")) g_scene.music_pct = atoi(v);
         else if (!strcmp(k, "SCENE_MEDIA_PCT")) g_scene.media_pct = atoi(v);
-        else if (!strcmp(k, "SCENE_INTERACTIVE_PCT")) g_scene.interactive_pct = atoi(v);
-        else if (!strcmp(k, "SCENE_CAMERA_PKGS")) snprintf(g_scene.camera_pkgs, sizeof g_scene.camera_pkgs, "%s", v);
-        else if (!strcmp(k, "SCENE_NAV_PKGS")) snprintf(g_scene.nav_pkgs, sizeof g_scene.nav_pkgs, "%s", v);
-        else if (!strcmp(k, "SCENE_READING_PKGS")) snprintf(g_scene.reading_pkgs, sizeof g_scene.reading_pkgs, "%s", v);
-        else if (!strcmp(k, "SCENE_SOCIAL_PKGS")) snprintf(g_scene.social_pkgs, sizeof g_scene.social_pkgs, "%s", v);
-        else if (!strcmp(k, "SCENE_MUSIC_PKGS")) snprintf(g_scene.music_pkgs, sizeof g_scene.music_pkgs, "%s", v);
-        else if (!strcmp(k, "SCENE_MEDIA_PKGS")) snprintf(g_scene.media_pkgs, sizeof g_scene.media_pkgs, "%s", v);
         else if (!strcmp(k, "FG_IGNORE_PKGS")) snprintf(c->fg_ignore_pkgs, sizeof c->fg_ignore_pkgs, "%s", v);
-        else if (!strcmp(k, "GAMES")) snprintf(g_games, sizeof g_games, "%s", v);
     }
     if (!ferror(f)) {
         c->walt_cap_enabled = walt_cap_enabled;
+        c->gpu_cap_enabled = gpu_cap_enabled;
+        c->gpu_pct = gpu_pct;
         c->limit_mode = mode;
     }
     fclose(f);
 }
 
-static void load_games_file(void)
+static struct file_stamp source_stamp(const char *path)
 {
-    if (!g_games_path[0]) return;
     struct stat st;
-    if (stat(g_games_path, &st) != 0) { g_games[0] = 0; g_games_mtime = 0; return; }
-    if (st.st_mtime == g_games_mtime) return;
-    FILE *f = fopen(g_games_path, "r");
-    if (!f) return;
-    g_games[0] = 0;
-    char line[256];
-    while (fgets(line, sizeof line, f)) {
-        char *hash = strchr(line, '#'); if (hash) *hash = 0;
-        trim_value(line);
-        if (!line[0] || !valid_package_name(line)) continue;
-        size_t used = strlen(g_games), left = sizeof g_games - used;
-        if (left > 2) snprintf(g_games + used, left, "%s%s", used ? " " : "", line);
+    if (stat(path, &st) != 0) return (struct file_stamp){0};
+    return (struct file_stamp){st.st_dev, st.st_ino, st.st_size, st.st_mtim};
+}
+
+static int same_stamp(struct file_stamp a, struct file_stamp b)
+{
+    return a.dev == b.dev && a.ino == b.ino && a.size == b.size &&
+           a.modified.tv_sec == b.modified.tv_sec && a.modified.tv_nsec == b.modified.tv_nsec;
+}
+
+static void reload_app_policies(void)
+{
+    struct file_stamp next[3] = {source_stamp(g_c.config), source_stamp(g_games_path),
+                                 source_stamp(g_app_policies_path)};
+    int changed = !g_app_policies_loaded;
+    for (size_t i = 0; i < 3; ++i) changed |= !same_stamp(next[i], g_app_policy_stamps[i]);
+    if (!changed) return;
+    if (app_policies_load(&g_app_policies, g_c.config, g_games_path, g_app_policies_path) != 0) {
+        if (!g_app_policies_failed) log_msg("应用策略读取失败，保留上次有效快照");
+        g_app_policies_failed = 1;
+        return;
     }
-    fclose(f);
-    g_games_mtime = st.st_mtime;
-    g_config_generation++;
+    memcpy(g_app_policy_stamps, next, sizeof next);
+    g_app_policies_loaded = 1;
+    g_app_policies_failed = 0;
 }
 
 static void discover(void)
@@ -455,6 +577,7 @@ static void discover(void)
         p->id = id;
         snprintf(p->max_path, sizeof p->max_path, "%s/scaling_max_freq", dir);
         snprintf(p->min_path, sizeof p->min_path, "%s/scaling_min_freq", dir);
+        snprintf(p->cur_path, sizeof p->cur_path, "%s/scaling_cur_freq", dir);
         snprintf(path, sizeof path, "%s/scaling_available_frequencies", dir);
         if (read_all(path, buf, sizeof buf) == 0) {
             char *save = NULL;
@@ -471,16 +594,6 @@ static void discover(void)
     }
     for (int a = 0; a < g_npol; a++) for (int b = a + 1; b < g_npol; b++)
         if (g_pol[b].avail_max < g_pol[a].avail_max) { struct policy t = g_pol[a]; g_pol[a] = g_pol[b]; g_pol[b] = t; }
-}
-
-static int list_contains(const char *list, const char *pkg)
-{
-    if (!list || !*list || !pkg || !*pkg) return 0;
-    char tmp[4096]; snprintf(tmp, sizeof tmp, "%s", list);
-    char *save = NULL;
-    for (char *t = strtok_r(tmp, ",; \t", &save); t; t = strtok_r(NULL, ",; \t", &save))
-        if (!strcmp(t, pkg)) return 1;
-    return 0;
 }
 
 static int foreground_blacklisted(const char *pkg)
@@ -505,11 +618,13 @@ static int foreground_blacklisted(const char *pkg)
 static int helper_process(const char *pkg)
 {
     static const char *fragments[] = {"systemui", "system_server", "surfaceflinger", "providers",
-        "android.process", "ttsengine", "ttsaccessibility", "accessibilityengine", "accessibilityservice"};
+        "android.process", "ttsengine", "ttsaccessibility", "accessibilityengine", "accessibilityservice",
+        "sandboxed_process", "privileged_process"};
     if (!valid_package_name(pkg)) return 1;
     for (size_t i = 0; i < sizeof fragments / sizeof fragments[0]; i++)
         if (strstr(pkg, fragments[i])) return 1;
     if (!strncmp(pkg, "com.baidu.input", 15) || strstr(pkg, ".inputmethod")) return 1;
+    if (!strncmp(pkg, "com.google.android.webview", 26)) return 1;
     return 0;
 }
 
@@ -518,8 +633,9 @@ static int read_fresh_push(const char *path, char *out, size_t n)
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) return -1;
     struct stat st;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size >= (off_t)n) { close(fd); return -1; }
-    long long stamp = (long long)st.st_mtime * 1000LL;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size >= (off_t)n ||
+        st.st_size > 256) { close(fd); return -1; }
+    long long stamp = (long long)st.st_mtim.tv_sec * 1000LL + st.st_mtim.tv_nsec / 1000000;
     long long age = (long long)time(NULL) * 1000LL - stamp;
     if (age < -1000 || age >= FG_TTL_SEC * 1000LL) { close(fd); return -1; }
     ssize_t r;
@@ -554,6 +670,9 @@ static int scan_cgroup(const char *path, char *out, size_t n)
         if (end == t || *end || pid <= 0 || pid > 4194304) continue;
         char proc[64], cmd[256]; snprintf(proc, sizeof proc, "/proc/%ld/cmdline", pid);
         if (read_all(proc, cmd, sizeof cmd) != 0) continue;
+        /* Kin TopAppCandidates: WebView sandbox/privileged helpers are not a
+         * second focused app; inspect suffix before stripping process name. */
+        if (strstr(cmd, ":sandboxed_process") || strstr(cmd, ":privileged_process")) continue;
         char *colon = strchr(cmd, ':'); if (colon) *colon = 0;
         if (helper_process(cmd)) continue;
         if (!found[0]) snprintf(found, sizeof found, "%s", cmd);
@@ -574,8 +693,9 @@ static int read_top_app(char *out, size_t n)
 
 static void detect_foreground(void)
 {
-    char buf[256];
+    char buf[512]; /* 255-byte package plus optional newline, whitespace or process suffix. */
     static const char *paths[] = {
+        KTU_FG_APP,
         KTU_FG_PUSH,
         KTU_FG_PUSH_ALT,
     };
@@ -595,16 +715,6 @@ static void detect_foreground(void)
     g_fg[0] = g_fg_src[0] = 0;
 }
 
-static int in_game_list(const char *pkg)
-{
-    return list_contains(g_games, pkg);
-}
-
-static int pkg_in_list(const char *list, const char *pkg)
-{
-    return list_contains(list, pkg);
-}
-
 static int scene_pct(void)
 {
     snprintf(g_scene_name, sizeof g_scene_name, "interactive");
@@ -613,11 +723,12 @@ static int scene_pct(void)
         snprintf(g_scene_name, sizeof g_scene_name, "blacklist");
         return 100;
     }
-    if (pkg[0] && in_game_list(pkg)) {
+    enum app_strategy strategy = app_policies_find(&g_app_policies, pkg);
+    if (strategy == APP_GAME) {
         snprintf(g_scene_name, sizeof g_scene_name, "game");
         return 100;
     }
-    if (g_c.limit_mode == LIMIT_BASIC) {
+    if (g_c.limit_mode == LIMIT_BASIC && !g_c.scene_enabled) {
         snprintf(g_scene_name, sizeof g_scene_name, "basic");
         return 100;
     }
@@ -628,37 +739,70 @@ static int scene_pct(void)
     }
     if (!pkg[0]) {
         snprintf(g_scene_name, sizeof g_scene_name, "unknown");
-        return g_scene.interactive_pct;
+        return 100;
     }
-    if (pkg_in_list(g_scene.media_pkgs, pkg)) {
-        snprintf(g_scene_name, sizeof g_scene_name, "media"); return g_scene.media_pct;
+    const char *name = NULL;
+    int pct = 100;
+    switch (strategy) {
+    case APP_MEDIA: name = "media"; pct = g_scene.media_pct; break;
+    case APP_MUSIC: name = "music"; pct = g_scene.music_pct; break;
+    case APP_SOCIAL: name = "social"; pct = g_scene.social_pct; break;
+    case APP_READING: name = "reading"; pct = g_scene.reading_pct; break;
+    case APP_NAVIGATION: name = "navigation"; pct = g_scene.nav_pct; break;
+    case APP_CAMERA: name = "camera"; pct = g_scene.camera_pct; break;
+    default: break;
     }
-    if (pkg_in_list(g_scene.music_pkgs, pkg)) {
-        snprintf(g_scene_name, sizeof g_scene_name, "music"); return g_scene.music_pct;
-    }
-    if (pkg_in_list(g_scene.social_pkgs, pkg)) {
-        snprintf(g_scene_name, sizeof g_scene_name, "social"); return g_scene.social_pct;
-    }
-    if (pkg_in_list(g_scene.reading_pkgs, pkg)) {
-        snprintf(g_scene_name, sizeof g_scene_name, "reading"); return g_scene.reading_pct;
-    }
-    if (pkg_in_list(g_scene.nav_pkgs, pkg)) {
-        snprintf(g_scene_name, sizeof g_scene_name, "navigation"); return g_scene.nav_pct;
-    }
-    if (pkg_in_list(g_scene.camera_pkgs, pkg)) {
-        snprintf(g_scene_name, sizeof g_scene_name, "camera"); return g_scene.camera_pct;
-    }
-    return g_scene.interactive_pct;
+    if (name) snprintf(g_scene_name, sizeof g_scene_name, "%s", name);
+    return pct;
+}
+
+enum cluster_slot { CL_BIG, CL_MID2, CL_MID, CL_LITTLE };
+static enum cluster_slot cluster_slot_for_index(int idx, int total)
+{
+    if (total <= 1 || idx == total - 1) return CL_BIG;
+    if (idx == 0) return CL_LITTLE;
+    if (idx == total - 2) return g_c.pct_mid2 ? CL_MID2 : CL_MID;
+    if (idx == total - 3) return CL_MID;
+    return CL_LITTLE;
 }
 
 static int pct_for_index(int idx, int total)
 {
-    if (total <= 1) return g_c.pct_big > 0 ? g_c.pct_big : 100;
-    if (idx == total - 1) return g_c.pct_big;
-    if (idx == 0) return g_c.pct_little;
-    if (idx == total - 2) return g_c.pct_mid2 ? g_c.pct_mid2 : g_c.pct_mid;
-    if (idx == total - 3) return g_c.pct_mid;
-    return g_c.pct_little;
+    switch (cluster_slot_for_index(idx, total)) {
+    case CL_BIG: return total <= 1 && g_c.pct_big <= 0 ? 100 : g_c.pct_big;
+    case CL_MID2: return g_c.pct_mid2;
+    case CL_MID: return g_c.pct_mid;
+    case CL_LITTLE: return g_c.pct_little;
+    }
+    return 100;
+}
+
+static void print_clusters(void)
+{
+    static const char *const names[] = {"big", "mid2", "mid", "little"};
+    discover();
+    fputs("{\"cpu\":[", stdout);
+    for (int i = 0; i < g_npol; ++i) {
+        const struct policy *p = &g_pol[i];
+        char path[192], cpus[192] = "";
+        snprintf(path, sizeof path, "%s/cpufreq/policy%d/related_cpus", KTU_CPU_ROOT, p->id);
+        if (read_all(path, cpus, sizeof cpus) == 0) trim_value(cpus);
+        else cpus[0] = 0;
+        if (strspn(cpus, "0123456789, -") != strlen(cpus)) cpus[0] = 0;
+        printf("%s{\"pol\":\"policy%d\",\"idx\":%d,\"key\":\"%s\",\"cpus\":\"%s\",\"pct\":%d,\"max\":%lu,\"freqs\":[",
+               i ? "," : "", p->id, i, names[cluster_slot_for_index(i, g_npol)], cpus,
+               pct_for_index(i, g_npol), p->avail_max);
+        for (int j = 0; j < p->navail; ++j) printf("%s%lu", j ? "," : "", p->avail[j]);
+        fputs("]}", stdout);
+    }
+    int support = gpu_cap_probe(&g_gpu_cap) == 0;
+    unsigned long max = support && g_gpu_cap.frequency_count ?
+        g_gpu_cap.frequencies_hz[g_gpu_cap.frequency_count - 1] : 0;
+    printf("],\"gpu\":{\"supported\":%s,\"backend\":\"%s\",\"max_hz\":%lu,\"frequencies_hz\":[",
+           support ? "true" : "false", support ? g_gpu_cap.backend : "", max);
+    for (size_t j = 0; support && j < g_gpu_cap.frequency_count; ++j)
+        printf("%s%lu", j ? "," : "", g_gpu_cap.frequencies_hz[j]);
+    puts("]}}");
 }
 
 static unsigned long snap_limit(const struct policy *p, unsigned long value)
@@ -672,12 +816,33 @@ static unsigned long snap_limit(const struct policy *p, unsigned long value)
 static void compute_limits(void)
 {
     int scene = scene_pct();
+    g_smart_active = 0;
+    if (g_c.limit_mode == LIMIT_SMART && g_smart_path[0]) {
+        int exempt = !strcmp(g_scene_name, "blacklist") || !strcmp(g_scene_name, "unknown");
+        int game = !strcmp(g_scene_name, "game");
+        struct smart_sample sample = smart_sample_read(&g_smart_sampler, boottime_ms(),
+                                                       poll_interval(), g_screen_on, game, exempt);
+        g_smart_decision = smart_policy_tick(&g_smart, &sample);
+        g_smart_active = !game && !exempt && g_smart_decision.state != SMART_WAITING;
+        if (g_smart.model_dirty && g_smart_path[0]) {
+            char model[SMART_MODEL_BUFFER];
+            if (smart_model_encode(&g_smart, model, sizeof model) > 0 && write_text(g_smart_path, model) == 0)
+                g_smart.model_dirty = 0;
+        }
+    }
     for (int i = 0; i < g_npol; i++) {
         int pct = pct_for_index(i, g_npol) * scene / 100;
         if (!strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist")) pct = 100;
         if (pct <= 0) pct = 1;
         if (pct > 100) pct = 100;
         unsigned long v = g_pol[i].avail_max * (unsigned long)pct / 100UL;
+        /* Unverified samples fall back to this same scene cap. The user cap
+         * remains an upper bound; the adaptive policy may only tighten it. */
+        if (g_smart_active) {
+            unsigned long dynamic = smart_cap_khz(g_smart_decision.state, g_smart_decision.alpha,
+                                                   i, g_npol, g_pol[i].avail_max);
+            if (dynamic < v) v = dynamic;
+        }
         g_pol[i].limit = snap_limit(&g_pol[i], v);
     }
 }
@@ -708,93 +873,276 @@ static int screen_is_on(void)
     return 1;
 }
 
-static void save_cap_journal(void)
+static int save_cap_journal(void)
 {
-    if (g_c.dry_run || !g_cap_journal_path[0]) return;
-    char tmp[600]; snprintf(tmp, sizeof tmp, "%s.tmp", g_cap_journal_path);
-    FILE *f = fopen(tmp, "w"); if (!f) return;
-    for (int i = 0; i < g_npol; i++) if (g_pol[i].baseline_max)
-        fprintf(f, "policy%d=%lu %lu %d %s\n", g_pol[i].id, g_pol[i].baseline_max,
-                g_pol[i].owned_max, g_pol[i].owns_cap,
-                g_pol[i].yielded_context[0] ? g_pol[i].yielded_context : "-");
-    fclose(f); rename(tmp, g_cap_journal_path);
+    if (g_c.dry_run) return 0;
+    if (!g_cap_journal_path[0] || !g_boot_id[0]) { errno = EINVAL; return -1; }
+    char text[3200];
+    size_t off = (size_t)snprintf(text, sizeof text, "KTU-CPU2 %s\n", g_boot_id);
+    for (int i = 0; i < g_npol; ++i) {
+        const struct policy *p = &g_pol[i];
+        if (!p->baseline_max) continue;
+        int n = snprintf(text + off, sizeof text - off, "policy%d=%lu %lu %d %s %lu %lu\n",
+                         p->id, p->baseline_max, p->owned_max, p->owns_cap,
+                         p->yielded_context[0] ? p->yielded_context : "-",
+                         p->pending_from, p->pending_target);
+        if (n < 0 || (size_t)n >= sizeof text - off) return -1;
+        off += (size_t)n;
+    }
+    return write_text(g_cap_journal_path, text);
 }
 
 static void load_cap_journal(void)
 {
-    FILE *f = fopen(g_cap_journal_path, "r"); if (!f) return;
-    char line[512];
+    if (!g_boot_id[0]) return;
+    FILE *f = fopen(g_cap_journal_path, "r");
+    if (!f) return;
+    char line[512], header[90];
+    snprintf(header, sizeof header, "KTU-CPU2 %s\n", g_boot_id);
+    if (!fgets(line, sizeof line, f) || strcmp(line, header)) { fclose(f); return; }
     while (fgets(line, sizeof line, f)) {
-        int id = -1, owns = 0; unsigned long base = 0, owned = 0; char ctx[160] = "";
-        if (sscanf(line, "policy%d=%lu %lu %d %159s", &id, &base, &owned, &owns, ctx) < 4) continue;
-        for (int i = 0; i < g_npol; i++) if (g_pol[i].id == id) {
-            unsigned long cur = read_ul(g_pol[i].max_path);
-            g_pol[i].baseline_max = base;
-            if (owns && cur == owned) { g_pol[i].owns_cap = 1; g_pol[i].owned_max = owned; }
-            else if (cur) { g_pol[i].baseline_max = cur; g_pol[i].owns_cap = 0; g_pol[i].owned_max = 0; }
-            if (ctx[0] && strcmp(ctx, "-")) snprintf(g_pol[i].yielded_context, sizeof g_pol[i].yielded_context, "%s", ctx);
+        int id = -1, owns = 0;
+        unsigned long base = 0, owned = 0, from = 0, target = 0;
+        char ctx[160] = "";
+        if (sscanf(line, "policy%d=%lu %lu %d %159s %lu %lu", &id, &base, &owned,
+                   &owns, ctx, &from, &target) != 7 || !base ||
+            (owns != 0 && (owns != 1 || !owned || owned >= base)) ||
+            (!!from != !!target) || (target && (target > base || target == from))) continue;
+        for (int i = 0; i < g_npol; ++i) if (g_pol[i].id == id) {
+            struct policy *p = &g_pol[i];
+            unsigned long cur = read_ul(p->max_path);
+            p->baseline_max = base;
+            if (target || (owns && (!cur || cur == owned))) {
+                p->owns_cap = owns;
+                p->owned_max = owns ? owned : 0;
+            } else if (cur) {
+                p->baseline_max = cur;
+            }
+            p->pending_from = from;
+            p->pending_target = target;
+            p->pending_until = target ? now_ms() + 500 : 0;
+            p->last_observed_max = target ? from : cur;
+            if (strcmp(ctx, "-")) snprintf(p->yielded_context, sizeof p->yielded_context, "%s", ctx);
         }
     }
     fclose(f);
 }
 
-static int release_owned_caps(void)
+static void cpu_external(struct policy *p, unsigned long cur, const char *ctx)
+{
+    /* Logging is process-local: never use a log deadline to gate observation,
+     * ownership changes or the on-disk ledger. Slots follow the discovered policies. */
+    static struct { char ctx[160]; struct log_window window; } events[MAX_POL];
+    size_t i = (size_t)(p - g_pol);
+    int first = !events[i].ctx[0] || strcmp(events[i].ctx, ctx) || strcmp(p->yielded_context, ctx);
+    if (first) {
+        events[i].window = (struct log_window){0};
+        snprintf(events[i].ctx, sizeof events[i].ctx, "%s", ctx);
+    }
+    unsigned n = log_event(&events[i].window, now_ms());
+    if (first) log_msg("policy%d CPU 上限交还系统：%lu -> %lu（%s）", p->id, p->last_observed_max, cur, ctx);
+    else if (n) log_msg("policy%d 外部上限变化 %u 次，当前 %lu kHz（%s）", p->id, n, cur, ctx);
+    p->owns_cap = 0;
+    p->owned_max = 0;
+    p->baseline_max = p->last_observed_max = cur;
+    p->note = CPU_EXTERNAL;
+    snprintf(p->yielded_context, sizeof p->yielded_context, "%s", ctx);
+}
+
+/* The write updates a frequency QoS request; the effective sysfs value can
+ * lag until the cpufreq worker runs. An old value is neither ownership nor an
+ * external rewrite. Hold intent until the exact target or a competing value. */
+static int observe_cpu_request(struct policy *p, unsigned long cur, const char *ctx)
+{
+    if (!p->pending_target) return 1;
+    if (!cur || cur == p->pending_from) {
+        p->note = cur && now_ms() < p->pending_until ? CPU_SETTLING : CPU_IO;
+        return 0;
+    }
+    unsigned long requested = p->pending_target, previous = p->pending_from;
+    p->pending_target = p->pending_from = 0;
+    p->pending_until = 0;
+    if (cur == requested) {
+        p->owns_cap = cur < p->baseline_max;
+        p->owned_max = p->owns_cap ? cur : 0;
+        p->last_observed_max = cur;
+        p->note = CPU_NONE;
+        static struct log_window writes[MAX_POL][2];
+        if (g_log_stopping || log_event(&writes[p - g_pol][!!p->owns_cap], now_ms()))
+            log_msg("policy%d %s scaling_max_freq %lu -> %lu（scene=%s，已回读）", p->id,
+                    p->owns_cap ? "应用" : "恢复", previous, cur, g_scene_name);
+    } else cpu_external(p, cur, ctx);
+    (void)save_cap_journal();
+    return 1;
+}
+
+static int confirm_cpu_request(struct policy *p, const char *ctx, int budget_ms)
+{
+    const long long deadline = now_ms() + budget_ms;
+    do {
+        if (observe_cpu_request(p, read_ul(p->max_path), ctx)) return 0;
+        if (now_ms() >= deadline) break;
+        const struct timespec delay = { .tv_nsec = 5000000L };
+        nanosleep(&delay, NULL);
+    } while (1);
+    return -1;
+}
+
+static int set_cpu_limit(struct policy *p, unsigned long cur, unsigned long next, const char *ctx)
+{
+    if (cur == next) return 0;
+    p->pending_from = cur;
+    p->pending_target = next;
+    p->pending_until = now_ms() + 500;
+    if (save_cap_journal() != 0) {
+        p->pending_from = p->pending_target = 0;
+        p->pending_until = 0;
+        p->note = CPU_IO;
+        return -1;
+    }
+    unsigned long verified = read_ul(p->max_path), min = read_ul(p->min_path);
+    if (verified != cur || !min || min >= next || write_ul(p->max_path, next) != 0) {
+        p->pending_from = p->pending_target = 0;
+        p->pending_until = 0;
+        if (verified && verified != cur) cpu_external(p, verified, ctx);
+        else if (min && min >= next && next < cur) p->note = CPU_FLOOR;
+        else p->note = CPU_IO;
+        (void)save_cap_journal();
+        return p->note == CPU_EXTERNAL ? 0 : -1;
+    }
+    p->note = CPU_SETTLING;
+    return confirm_cpu_request(p, ctx, 35);
+}
+
+static int release_cpu_policy(struct policy *p, const char *ctx, int wait_ms)
+{
+    if (p->pending_target && confirm_cpu_request(p, ctx, wait_ms) != 0) return -1;
+    if (!p->owns_cap) return 0;
+    unsigned long cur = read_ul(p->max_path);
+    if (!cur) return -1;
+    if (cur != p->owned_max) {
+        cpu_external(p, cur, ctx);
+        (void)save_cap_journal();
+        return 0;
+    }
+    return set_cpu_limit(p, cur, p->baseline_max, ctx);
+}
+
+static int release_owned_caps(int wait_ms)
 {
     if (g_c.dry_run) return 0;
+    char ctx[160];
+    current_context(ctx, sizeof ctx);
     int pending = 0;
-    for (int i = 0; i < g_npol; i++) {
+    const long long until = now_ms() + wait_ms;
+    for (int i = 0; i < g_npol; ++i) {
+        long long time_left = until - now_ms();
         struct policy *p = &g_pol[i];
-        if (!p->owns_cap || !p->owned_max) continue;
-        unsigned long cur = read_ul(p->max_path), mn = read_ul(p->min_path);
-        if (!cur) { pending = 1; continue; }
-        if (cur == p->owned_max && p->baseline_max > cur) {
-            if ((mn && p->baseline_max < mn) || write_ul(p->max_path, p->baseline_max) != 0) {
-                pending = 1; continue;
-            }
-            cur = read_ul(p->max_path);
-            if (!cur || cur == p->owned_max) { pending = 1; continue; }
-            log_msg("policy%d restore scaling_max_freq %lu -> %lu", p->id, p->owned_max, cur);
-        }
-        p->baseline_max = cur;
-        p->last_observed_max = cur;
-        p->owns_cap = 0; p->owned_max = 0;
+        int rc = release_cpu_policy(p, ctx, time_left > 0 ? (int)time_left : 0);
+        time_left = until - now_ms();
+        if (rc < 0 && p->pending_target && time_left > 0 &&
+            confirm_cpu_request(p, ctx, (int)time_left) == 0)
+            rc = release_cpu_policy(p, ctx, 0);
+        if (rc < 0) pending = 1;
     }
-    save_cap_journal();
-    if (pending) log_msg("CPU 上限恢复未确认，保留账本");
+    if (pending && wait_ms) log_msg("CPU 上限恢复未确认，保留账本");
     return pending ? -1 : 0;
 }
 
 static void current_context(char *out, size_t n)
 {
-    snprintf(out, n, "%s|%s|%u", g_fg[0] ? g_fg : "-", g_scene_name, g_config_generation);
+    if (strlen(g_fg) < 126) {
+        snprintf(out, n, "%s|%s|%u", g_fg[0] ? g_fg : "-", g_scene_name, g_config_generation);
+    } else {
+        /* Preserve short legacy contexts; long valid package names must not
+         * truncate away scene and config generation from the ownership key. */
+        unsigned long long hash = 14695981039346656037ULL;
+        for (const unsigned char *p = (const unsigned char *)g_fg; *p; ++p) {
+            hash ^= *p;
+            hash *= 1099511628211ULL;
+        }
+        snprintf(out, n, "@%016llx|%s|%u", hash, g_scene_name, g_config_generation);
+    }
+}
+
+static int exempt_scene(void)
+{
+    return !strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist");
+}
+
+static int walt_node_present(void)
+{
+    struct stat st;
+    return stat(KTU_WALT_CAP_NODE, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static void print_capabilities(void)
+{
+    printf("{\"walt_supported\":%s,\"gpu_supported\":%s}\n",
+           walt_node_present() ? "true" : "false", gpu_cap_probe(&g_gpu_cap) == 0 ? "true" : "false");
+}
+
+static void init_gpu_cap(void)
+{
+    char journal[512];
+    snprintf(journal, sizeof journal, "%s/powerd.gpu-ledger", g_c.module_dir);
+    g_gpu_supported = gpu_cap_probe(&g_gpu_cap) == 0;
+    if (!g_c.dry_run && g_gpu_supported)
+        g_gpu_ready = gpu_cap_init(&g_gpu_cap, journal, g_boot_id) == 0;
+    if (g_gpu_supported)
+        log_msg("GPU cap 后端=%s 可用频点=%zu 读写=%s", g_gpu_cap.backend,
+                g_gpu_cap.frequency_count, g_gpu_ready ? "就绪" : "未启用");
+}
+
+static int apply_gpu_cap(int live)
+{
+    if (!g_gpu_ready || g_c.dry_run) return 0;
+    int enable = live && g_c.gpu_cap_enabled && !exempt_scene();
+    /* Foreground unknown is not a game. Keep an existing independent GPU
+     * ceiling; a transient boost/min floor is handled inside gpu_cap_update. */
+    /* GPU percentage is global, not per foreground app; keep an external
+     * decision across ordinary app switches. An explicit re-enable or an
+     * exempt session starts a new ownership period. */
+    char ctx[80];
+    snprintf(ctx, sizeof ctx, "gpu|%d|%d|%d", g_c.limit_mode, enable, g_c.gpu_pct);
+    int rc = gpu_cap_update(&g_gpu_cap, enable, g_c.gpu_pct, ctx);
+    if (rc > 0) {
+        struct gpu_cap_reading result = gpu_cap_read(&g_gpu_cap);
+        log_msg("GPU max %s：%lu Hz（%s）", !strcmp(result.state, "active") ? "生效" : "恢复",
+                result.cap_hz, g_gpu_cap.backend);
+    }
+    if (rc < 0 && !live) log_msg("GPU 上限恢复未确认，保留账本");
+    return rc < 0 ? -1 : 0;
 }
 
 static void init_walt_cap(void)
 {
-    char path[512], boot[64];
+    char path[512];
     if (g_c.dry_run) return;
     snprintf(path, sizeof path, "%s/powerd.walt-ledger", g_c.module_dir);
-    if (read_all("/proc/sys/kernel/random/boot_id", boot, sizeof boot) == 0) {
-        trim_value(boot);
-        g_walt_cap_ready = walt_cap_init(&g_walt_cap, path, boot) == 0;
-    }
-    if (!g_walt_cap_ready && g_c.walt_cap_enabled)
+    g_walt_cap_ready = walt_cap_init(&g_walt_cap, path, g_boot_id) == 0;
+    if (!g_walt_cap_ready && g_c.walt_cap_enabled && walt_node_present())
         log_msg("WALT cap: 无法初始化恢复账本，跳过");
 }
 
-static unsigned int live_walt_target(const struct policy *p)
+static int uses_walt_governor(const struct policy *p)
 {
-    /* Never turn the WALT layer into a second enforcer after cpufreq yielded.
-     * Use a verified, KTU-owned scaling_max_freq, not the requested ceiling. */
-    if (!p->owns_cap) return 0;
-    unsigned long max = read_ul(p->max_path), min = read_ul(p->min_path);
-    if (!min || max <= min || max != p->owned_max || max >= p->baseline_max || max > INT_MAX)
-        return 0;
     char path[192], gov[32];
     snprintf(path, sizeof path, "%s/cpufreq/policy%d/scaling_governor", KTU_CPU_ROOT, p->id);
     if (read_all(path, gov, sizeof gov) != 0) return 0;
     trim_value(gov);
-    return strcmp(gov, "walt") == 0 ? (unsigned int)max : 0;
+    return !strcmp(gov, "walt");
+}
+
+static unsigned int live_walt_target(const struct policy *p)
+{
+    /* Do not turn WALT into a second enforcer after cpufreq yields. Only
+     * mirror an exact, confirmed, KTU-owned max; not the configured target. */
+    if (!p->owns_cap || p->pending_target) return 0;
+    unsigned long max = read_ul(p->max_path), min = read_ul(p->min_path);
+    if (!min || max <= min || max != p->owned_max || max >= p->baseline_max || max > INT_MAX)
+        return 0;
+    return uses_walt_governor(p) ? (unsigned int)max : 0;
 }
 
 static int apply_walt_cap(int running)
@@ -804,7 +1152,7 @@ static int apply_walt_cap(int running)
     current_context(context, sizeof context);
     unsigned int targets[MAX_POL] = {0};
     int any = 0;
-    if (running && (!strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist"))) return 0;
+    if (running && exempt_scene()) return 0;
     if (running && g_c.walt_cap_enabled) {
         for (int i = 0; i < g_npol; i++) {
             targets[i] = live_walt_target(&g_pol[i]);
@@ -832,19 +1180,73 @@ static int apply_walt_cap(int running)
         return 0;
     }
     int rc = walt_cap_update(&g_walt_cap, KTU_WALT_CAP_NODE, want, g_npol, context);
-    if (rc > 0) log_msg("WALT high_perf cap: %s", want ? "同步上限" : "恢复原配置");
+    g_walt_update_failed = rc < 0;
+    static struct log_window writes[2], release_errors;
+    if (rc > 0 && (g_log_stopping || log_event(&writes[want != NULL], now)))
+        log_msg("WALT high_perf cap: %s", want ? "同步上限" : "恢复原配置");
     if (rc < 0 && want) g_walt_retry_at = now + 10000;
-    if (rc < 0 && !running) log_msg("WALT high_perf cap: 恢复未确认，保留账本");
+    if (rc < 0 && !running && (g_log_stopping || log_event(&release_errors, now)))
+        log_msg("WALT high_perf cap: 恢复未确认，保留账本");
     return rc < 0 ? -1 : 0;
+}
+
+static const char *walt_status(int live, int supported, unsigned int *active, const char **reason)
+{
+    *active = 0;
+    *reason = "none";
+    if (!supported) return "unsupported";
+    if (!live) return "stopped";
+    if (g_c.dry_run) return g_c.walt_cap_enabled ? "idle" : "disabled";
+    unsigned int current[WALT_CAP_MAX];
+    int n = walt_cap_read_live(KTU_WALT_CAP_NODE, current);
+    if (n < 0 || !g_walt_cap_ready) { *reason = "node_io"; return "unavailable"; }
+    if ((g_c.walt_cap_enabled && g_npol != n) || (g_walt_cap.count && g_walt_cap.count != n)) {
+        *reason = "topology"; return "unavailable";
+    }
+    char context[WALT_CAP_CONTEXT];
+    current_context(context, sizeof context);
+    int yielded = 0, pending = 0;
+    if (g_walt_cap.count == n) {
+        yielded = !strcmp(g_walt_cap.context, context) && g_walt_cap.yielded != 0;
+        for (int i = 0; i < n; ++i) {
+            const struct walt_cap_slot *slot = &g_walt_cap.slot[i];
+            if (slot->pending) pending = 1;
+            if (slot->owned && current[i] == slot->owned) ++*active;
+            else if (slot->owned && !slot->pending) yielded = 1;
+        }
+    }
+    if (g_walt_update_failed) { *reason = "node_io"; return "unavailable"; }
+    if (pending || (!g_c.walt_cap_enabled && *active)) return "pending";
+    if (!g_c.walt_cap_enabled) return "disabled";
+    if (*active) return "active";
+    if (exempt_scene()) { *reason = "scene_exempt"; return "idle"; }
+    if (yielded) { *reason = "node_external"; return "yielded"; }
+    int notes = 0, capable = 0, gov = 0;
+    for (int i = 0; i < g_npol; ++i) {
+        const struct policy *p = &g_pol[i];
+        notes |= 1 << p->note;
+        gov |= uses_walt_governor(p);
+        capable |= live_walt_target(p) != 0;
+    }
+    if (capable && !g_walt_order_ready) { *reason = "topology"; return "unavailable"; }
+    if (notes & (1 << CPU_SETTLING)) { *reason = "cpu_settling"; return "pending"; }
+    if (notes & (1 << CPU_IO)) { *reason = "cpu_io"; return "unavailable"; }
+    if (!gov) { *reason = "governor"; return "idle"; }
+    if (notes & (1 << CPU_EXTERNAL)) { *reason = "cpu_external"; return "yielded"; }
+    if (notes & (1 << CPU_FLOOR)) { *reason = "cpu_floor"; return "idle"; }
+    if (notes & (1 << CPU_SUFFICIENT)) { *reason = "cpu_sufficient"; return "idle"; }
+    /* A verified CPU ceiling can coexist with an already tighter WALT limit. */
+    *reason = capable ? "walt_sufficient" : "no_cpu_cap";
+    return "idle";
 }
 
 static void publish_device(void)
 {
     if (!g_dev_ok) return;
-    char path[512], block[1024], node[64], extra[64];
+    char path[512], block[1024], extra[128];
     device_info_block(&g_dev, block, sizeof block);
-    int has_node = read_all(KTU_WALT_CAP_NODE, node, sizeof node) == 0;
-    snprintf(extra, sizeof extra, "walt_cap_node=%s\n", has_node ? "yes" : "no");
+    snprintf(extra, sizeof extra, "walt_cap_node=%s\ngpu_cap_backend=%s\n",
+             walt_node_present() ? "yes" : "no", g_gpu_supported ? g_gpu_cap.backend : "none");
     strncat(block, extra, sizeof block - strlen(block) - 1);
     snprintf(path, sizeof path, "%s/run", g_c.module_dir);
     mkdir_p(path);
@@ -855,14 +1257,9 @@ static void publish_device(void)
 static void log_device_compat(void)
 {
     if (!g_dev_ok) return;
-    char node[64], sum[512];
-    int has_node = read_all(KTU_WALT_CAP_NODE, node, sizeof node) == 0;
-    int walt_gov = 0;
-    for (int i = 0; i < g_npol; i++) {
-        char p[192], gov[32];
-        snprintf(p, sizeof p, "%s/cpufreq/policy%d/scaling_governor", KTU_CPU_ROOT, g_pol[i].id);
-        if (read_all(p, gov, sizeof gov) == 0) { trim_value(gov); if (!strcmp(gov, "walt")) walt_gov = 1; }
-    }
+    char sum[512];
+    int has_node = walt_node_present(), walt_gov = 0;
+    for (int i = 0; i < g_npol; ++i) walt_gov |= uses_walt_governor(&g_pol[i]);
     device_info_summary(&g_dev, sum, sizeof sum);
     log_msg("设备识别 %s", sum);
     log_msg("适配结论 %s：%s（policies=%d governor_walt=%s）",
@@ -876,10 +1273,10 @@ static void log_device_compat(void)
 static int publish_pid(void)
 {
     char path[512], buf[128];
-    unsigned long long start = proc_start(getpid());
-    if (!start) { errno = EIO; return -1; }
+    g_writer_start = proc_start(getpid());
+    if (!g_writer_start) { errno = EIO; return -1; }
     snprintf(path, sizeof path, "%s/powerd.lock/pid", g_c.module_dir);
-    snprintf(buf, sizeof buf, "%d %llu\n", (int)getpid(), start);
+    snprintf(buf, sizeof buf, "%d %llu\n", (int)getpid(), g_writer_start);
     return write_text(path, buf);
 }
 
@@ -890,13 +1287,38 @@ static void clear_pid(void)
     unlink(path);
 }
 
+static unsigned long read_frequency_sample(const char *path)
+{
+    char buf[64], *end;
+    if (read_all(path, buf, sizeof buf) != 0 || buf[0] < '0' || buf[0] > '9') return 0;
+    errno = 0;
+    unsigned long v = strtoul(buf, &end, 10);
+    if (errno || end == buf) return 0;
+    while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n') ++end;
+    return *end ? 0 : v;
+}
+
+static const char *cpu_cap_state(const struct policy *p, unsigned long max)
+{
+    if (!max) return "unavailable";
+    if (exempt_scene()) return p->pending_target || (p->owns_cap && max == p->owned_max) ? "pending" : "idle";
+    if (p->note == CPU_IO) return "unavailable";
+    if (p->pending_target) return "pending";
+    if (p->note == CPU_EXTERNAL || (p->owns_cap && max != p->owned_max)) return "yielded";
+    if (p->note == CPU_FLOOR) return "floor";
+    if (p->owns_cap && max == p->owned_max) return "active";
+    if (p->note == CPU_SUFFICIENT) return "sufficient";
+    return "idle";
+}
+
 static void publish_fg(const char *state)
 {
-    char path[512], buf[1024];
+    char path[512], buf[4096];
     const int live = !strcmp(state, "running");
     const int game = live && !strcmp(g_scene_name, "game");
     const char *fg = live ? g_fg : "";
     const char *mode = g_c.limit_mode == LIMIT_OFF ? "off" :
+                       g_c.limit_mode == LIMIT_SMART ? "smart" :
                        g_c.limit_mode == LIMIT_BASIC ? "basic" : "advanced";
     const char *status = game ? "game" : state;
     snprintf(path, sizeof path, "%s/state", g_c.module_dir);
@@ -910,12 +1332,72 @@ static void publish_fg(const char *state)
     snprintf(buf, sizeof buf, "%ld %s %d\n", (long)time(NULL), *fg ? fg : "-", !g_screen_on);
     write_text(path, buf);
     snprintf(path, sizeof path, "%s/run/status", g_c.module_dir);
-    snprintf(buf, sizeof buf,
-             "state=%s\nfg=%s\nscene=%s\nengine=bin\ngame_pkg=%s\nscreen=%s\nsoc=%s\n"
-             "last_seen=%lld\nlimit_mode=%s\nwalt_cap_enabled=%d\ngpu_result=%luMHz\n",
-             status, fg, live ? g_scene_name : "", game ? fg : "",
+    unsigned int walt_active;
+    const int walt_supported = walt_node_present();
+    const char *reason;
+    const char *walt = walt_status(live, walt_supported, &walt_active, &reason);
+    struct gpu_cap_reading gr = gpu_cap_read(&g_gpu_cap);
+    const char *gpu_state = gr.state;
+    if (g_gpu_supported) {
+        if (!g_gpu_ready) gpu_state = "unavailable";
+        else if (strcmp(gr.state, "pending") && strcmp(gr.state, "unavailable")) {
+            if (!live) gpu_state = "stopped";
+            else if (strcmp(gr.state, "active")) {
+                if (!g_c.gpu_cap_enabled) gpu_state = "disabled";
+                else if (exempt_scene()) gpu_state = "idle";
+            }
+        }
+    }
+    if (!gpu_state) gpu_state = "unsupported";
+    static struct backend_log walt_log;
+    unsigned n_walt = live && walt_supported ? backend_log_event(&walt_log, walt, reason) : 0;
+    if (n_walt) log_msg("WALT 状态=%s 原因=%s 生效簇=%u 场景=%s（合计 %u 次）",
+                        walt, reason, walt_active, g_scene_name, n_walt);
+    if (live && g_gpu_supported && strcmp(g_gpu_last, gpu_state)) {
+        snprintf(g_gpu_last, sizeof g_gpu_last, "%s", gpu_state);
+        log_msg("GPU 状态=%s 节点上限=%lu Hz 场景=%s", gpu_state, gr.cap_hz, g_scene_name);
+    }
+    if (!live) gr.current_hz = gr.cap_hz = 0;
+    char gpu[32] = "";
+    if (gr.current_hz) snprintf(gpu, sizeof gpu, "%lu MHz", gr.current_hz / 1000000UL);
+    int n = snprintf(buf, sizeof buf,
+             "status_schema=2\ncore_version=" KTU_VERSION "\n"
+             "writer_pid=%d\nwriter_start=%llu\nwriter_boot_id=%s\n"
+             "sampled_at_boottime_ms=%lld\nsample_interval_sec=%d\n"
+             "state=%s\nfg=%s\nfg_src=%s\nscene=%s\nengine=bin\ngame_pkg=%s\nscreen=%s\nsoc=%s\n"
+             "last_seen=%lld\nlimit_mode=%s\nwalt_cap_enabled=%d\nwalt_supported=%d\nwalt_state=%s\n"
+             "walt_active_clusters=%u\nwalt_reason=%s\ngpu_result=%s\ngpu_supported=%d\ngpu_cap_enabled=%d\n"
+             "gpu_pct=%d\ngpu_state=%s\ngpu_current_hz=%lu\ngpu_cap_hz=%lu\n"
+             "smart_state=%s\nsmart_alpha=%d\nsmart_confidence=%d\nsmart_bucket=%d\n",
+             live && g_writer_start ? (int)getpid() : 0, live ? g_writer_start : 0,
+             g_boot_id, live ? boottime_ms() : 0LL, poll_interval(),
+             status, fg, live ? g_fg_src : "", live ? g_scene_name : "", game ? fg : "",
              g_screen_on ? "on" : "off", g_dev.soc, now_ms(), mode, g_c.walt_cap_enabled,
-             read_ul("/sys/class/kgsl/kgsl-3d0/gpuclk") / 1000000UL);
+             walt_supported, walt, walt_active, reason, gpu, g_gpu_supported, g_c.gpu_cap_enabled,
+             g_c.gpu_pct, gpu_state, gr.current_hz, gr.cap_hz,
+             g_c.limit_mode == LIMIT_SMART && live ? smart_state_name(g_smart_decision.state) : "inactive",
+             g_c.limit_mode == LIMIT_SMART && live ? g_smart_decision.alpha : 0,
+             g_c.limit_mode == LIMIT_SMART && live ? g_smart_decision.confidence : 0,
+             g_c.limit_mode == LIMIT_SMART && live ? g_smart_decision.bucket : -1);
+    if (n < 0 || (size_t)n >= sizeof buf) return;
+    size_t used = (size_t)n;
+    for (int i = 0; live && i < g_npol; ++i) {
+        const struct policy *p = &g_pol[i];
+        unsigned long current = read_frequency_sample(p->cur_path);
+        unsigned long max = read_frequency_sample(p->max_path);
+        static struct log_window cpu_errors[MAX_POL];
+        if (((p->note == CPU_IO && !exempt_scene()) || !max) && log_event(&cpu_errors[i], now_ms()))
+            log_msg("policy%d CPU 上限读写或回读未确认（scene=%s，保留恢复账本）", p->id, g_scene_name);
+        n = snprintf(buf + used, sizeof buf - used, "cpu_policy%d=%lu %lu %lu %s\n",
+                     p->id, current, max, exempt_scene() ? 0UL : p->limit, cpu_cap_state(p, max));
+        if (n < 0 || (size_t)n >= sizeof buf - used) return;
+        used += (size_t)n;
+        unsigned long configured = snap_limit(p, p->avail_max * (unsigned long)
+                                                (pct_for_index(i, g_npol) > 0 ? pct_for_index(i, g_npol) : 1) / 100UL);
+        n = snprintf(buf + used, sizeof buf - used, "cpu_config_policy%d=%lu\n", p->id, configured);
+        if (n < 0 || (size_t)n >= sizeof buf - used) return;
+        used += (size_t)n;
+    }
     write_text(path, buf);
 }
 
@@ -927,74 +1409,70 @@ static void print_status(void)
 
 static void apply_once(void)
 {
-    int sp = scene_pct();
-    if (!strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist")) {
+    if (exempt_scene()) {
         (void)apply_walt_cap(0);
-        int owned = 0;
-        for (int i = 0; i < g_npol; ++i) owned |= g_pol[i].owns_cap;
-        if (owned) release_owned_caps();
+        (void)release_owned_caps(0);
         return;
     }
-    char ctx[160]; current_context(ctx, sizeof ctx);
-    for (int i = 0; i < g_npol; i++) {
-        struct policy *p = &g_pol[i]; unsigned long cur = read_ul(p->max_path), mn = read_ul(p->min_path);
-        if (!cur) continue;
+    char ctx[160];
+    current_context(ctx, sizeof ctx);
+    for (int i = 0; i < g_npol; ++i) {
+        struct policy *p = &g_pol[i];
+        unsigned long cur = read_ul(p->max_path), mn = read_ul(p->min_path);
+        p->note = CPU_NONE;
+        if (!observe_cpu_request(p, cur, ctx)) continue;
+        if (!cur || !mn) { p->note = CPU_IO; continue; }
         if (!p->baseline_max) p->baseline_max = cur;
-        unsigned long target = p->limit;
-        if (target > p->baseline_max) target = p->baseline_max;
         if (!p->last_observed_max) p->last_observed_max = cur;
-        /* A changed sysfs value is an external decision, whether or not KTU owns a cap. */
-        if (cur != p->last_observed_max && !(p->owns_cap && cur == p->owned_max)) {
-            p->owns_cap = 0; p->owned_max = 0; p->baseline_max = cur; p->last_observed_max = cur;
-            snprintf(p->yielded_context, sizeof p->yielded_context, "%s", ctx);
-            save_cap_journal(); continue;
+        if (cur != p->last_observed_max) {
+            cpu_external(p, cur, ctx);
+            (void)save_cap_journal();
+            continue;
         }
-        if (mn && target <= mn) {
-            /* Do not lower max to min (which would pin the policy); let the system control both. */
-            if (!g_c.dry_run && p->owns_cap && cur == p->owned_max && p->baseline_max >= mn && p->baseline_max > cur)
-                (void)write_ul(p->max_path, p->baseline_max);
-            p->owns_cap = 0; p->owned_max = 0; p->last_observed_max = read_ul(p->max_path);
-            snprintf(p->yielded_context, sizeof p->yielded_context, "%s", ctx);
-            save_cap_journal(); continue;
+        if (p->yielded_context[0] && !strcmp(p->yielded_context, ctx)) {
+            p->note = CPU_EXTERNAL;
+            continue;
         }
-        if (!p->owns_cap && p->yielded_context[0] && !strcmp(p->yielded_context, ctx)) continue;
-        if (p->yielded_context[0] && strcmp(p->yielded_context, ctx)) p->yielded_context[0] = 0;
-        if (cur == target) { p->last_observed_max = cur; continue; }
-        if (cur < target && !p->owns_cap) { p->last_observed_max = cur; continue; }
-        if (g_c.dry_run) { printf("dry-run policy%d scaling_max_freq %lu -> %lu scene=%s(%d%%)\n",p->id,cur,target,g_scene_name,sp);fflush(stdout);continue; }
-        /* Persist intent before touching sysfs, so a crash between write and readback is recoverable. */
-        p->owned_max = target;
-        p->owns_cap = target != p->baseline_max;
-        save_cap_journal();
-        if (write_ul(p->max_path, target) == 0) {
-            unsigned long actual = read_ul(p->max_path);
-            if (!actual) { p->owns_cap = 0; p->owned_max = 0; save_cap_journal(); continue; }
-            p->owns_cap = actual != p->baseline_max; p->owned_max = p->owns_cap ? actual : 0;
-            p->last_observed_max = actual; p->writes++;
-            log_msg("policy%d scaling_max_freq %lu -> %lu (fg=%s scene=%s; min/governor untouched)",p->id,cur,actual,g_fg[0]?g_fg:"-",g_scene_name);
-            save_cap_journal();
-        } else { p->owns_cap = 0; p->owned_max = 0; save_cap_journal(); }
+        p->yielded_context[0] = 0;
+        unsigned long target = p->limit < p->baseline_max ? p->limit : p->baseline_max;
+        if (target <= mn) {
+            /* Do not introduce a fixed frequency. If we held a ceiling,
+             * restore it only after confirming we are still its owner. */
+            if (release_cpu_policy(p, ctx, 0) == 0) p->note = CPU_FLOOR;
+            continue;
+        }
+        if (!p->owns_cap && cur <= target) { p->note = CPU_SUFFICIENT; continue; }
+        if (g_c.dry_run) {
+            printf("dry-run policy%d scaling_max_freq %lu -> %lu scene=%s\n", p->id, cur, target, g_scene_name);
+            fflush(stdout);
+            continue;
+        }
+        (void)set_cpu_limit(p, cur, target, ctx);
     }
 }
 
 static void usage(void)
 {
-    printf("powerd - KTU core " VERSION "\n用法: powerd [--daemon|--stop|--restart|--status|--probe|--device|--once] [--config PATH] [--dry-run] [--set KEY=VALUE]...\n    --device  识别当前机型并输出 KEY=VALUE（不启动守护）\n");
+    printf("powerd - KTU core " VERSION "\n用法: powerd [--daemon|--stop|--restart|--status|--probe|--probe-detail|--device|--clusters|--capabilities|--app-policies|--once] [--config PATH] [--dry-run] [--set KEY=VALUE]...\n    --device  识别当前机型并输出 KEY=VALUE（不启动守护）\n    --app-policies  只读输出有效应用分类（JSON）\n");
 }
 
 int main(int argc, char **argv)
 {
     const char *mode="--daemon", *config=NULL; int once=0;
     memset(&g_c,0,sizeof g_c);
-    g_c.interval_sec=3;g_c.pct_big=44;g_c.pct_mid2=50;g_c.pct_mid=48;g_c.pct_little=60;g_c.scene_enabled=0;
-    g_scene.static_pct=100;g_scene.camera_pct=80;g_scene.nav_pct=65;g_scene.reading_pct=45;g_scene.social_pct=55;g_scene.music_pct=40;g_scene.media_pct=60;g_scene.interactive_pct=75;
+    g_c.interval_sec=3;g_c.pct_big=44;g_c.pct_mid2=50;g_c.pct_mid=48;g_c.pct_little=60;g_c.scene_enabled=0;g_c.walt_cap_enabled=1;g_c.gpu_pct=70;
+    g_scene.static_pct=100;g_scene.camera_pct=80;g_scene.nav_pct=65;g_scene.reading_pct=45;g_scene.social_pct=55;g_scene.music_pct=40;g_scene.media_pct=60;
     snprintf(g_c.log_level,sizeof g_c.log_level,"info");
     for(int i=1;i<argc;i++){
         if(!strcmp(argv[i],"--daemon")||!strcmp(argv[i],"start"))mode="--daemon";
         else if(!strcmp(argv[i],"--stop")||!strcmp(argv[i],"stop"))mode="--stop";
         else if(!strcmp(argv[i],"--status")||!strcmp(argv[i],"status"))mode="--status";
         else if(!strcmp(argv[i],"--probe")||!strcmp(argv[i],"probe"))mode="--probe";
+        else if(!strcmp(argv[i],"--probe-detail"))mode="--probe-detail";
         else if(!strcmp(argv[i],"--device")||!strcmp(argv[i],"device"))mode="--device";
+        else if(!strcmp(argv[i],"--clusters"))mode="--clusters";
+        else if(!strcmp(argv[i],"--app-policies"))mode="--app-policies";
+        else if(!strcmp(argv[i],"--capabilities"))mode="--capabilities";
         else if(!strcmp(argv[i],"--restart")||!strcmp(argv[i],"restart"))mode="--restart";
         else if(!strcmp(argv[i],"--config")&&i+1<argc)config=argv[++i];
         else if(!strcmp(argv[i],"--dry-run"))g_c.dry_run=1;
@@ -1029,11 +1507,23 @@ int main(int argc, char **argv)
                   snprintf(g_c.config, sizeof g_c.config, "%s/powerd.conf", g_c.module_dir)) >= (int)sizeof g_c.config) {
         log_msg("模块或配置路径过长"); return 1;
     }
+    snprintf(g_games_path, sizeof g_games_path, "%s/games.txt", g_c.module_dir);
+    snprintf(g_app_policies_path, sizeof g_app_policies_path, "%s/app_policies.tsv", g_c.module_dir);
+    if (!strcmp(mode, "--app-policies")) {
+        if (app_policies_load(&g_app_policies, g_c.config, g_games_path, g_app_policies_path) != 0)
+            return 1;
+        app_policies_print(&g_app_policies);
+        app_policies_free(&g_app_policies);
+        return 0;
+    }
     if (!strcmp(mode, "--status")) { print_status(); return 0; }
-    if (!strcmp(mode, "--probe")) {
+    if (!strcmp(mode, "--capabilities")) { print_capabilities(); return 0; }
+    if (!strcmp(mode, "--clusters")) { load_conf(g_c.config, &g_c); print_clusters(); return 0; }
+    if (!strcmp(mode, "--probe") || !strcmp(mode, "--probe-detail")) {
         struct daemon_ref ref;
         if (!running_daemon(&ref)) return 1;
-        printf("%d\n", (int)ref.pid);
+        if (!strcmp(mode, "--probe-detail")) printf("%d %llu\n", (int)ref.pid, ref.start);
+        else printf("%d\n", (int)ref.pid);
         return 0;
     }
     int stop_request = !strcmp(mode, "--stop");
@@ -1045,7 +1535,7 @@ int main(int argc, char **argv)
     snprintf(run, sizeof run, "%s/run", g_c.module_dir); mkdir_p(run);
     if (!once && !stop_request) {
         snprintf(g_log_path, sizeof g_log_path, "%s/powerd.log", g_c.module_dir);
-        int fd = open(g_log_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+        int fd = open(g_log_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0644);
         if (fd >= 0) { if (fd != STDERR_FILENO) { dup2(fd, STDERR_FILENO); close(fd); } }
     }
     g_dev_ok = device_info_read("", getenv("KTU_NO_GETPROP") ? 0 : 1, &g_dev) == 0;
@@ -1053,60 +1543,70 @@ int main(int argc, char **argv)
     discover();
     { struct stat cs; if (stat(g_c.config, &cs) == 0) g_config_stamp = config_stamp(&cs); }
     snprintf(g_cap_journal_path, sizeof g_cap_journal_path, "%s/powerd.cap-ledger", g_c.module_dir);
-    snprintf(g_games_path, sizeof g_games_path, "%s/games.txt", g_c.module_dir);
-    load_games_file(); load_cap_journal();
+    if (read_all("/proc/sys/kernel/random/boot_id", g_boot_id, sizeof g_boot_id) == 0)
+        trim_value(g_boot_id);
+    reload_app_policies(); load_cap_journal();
+    smart_policy_reset(&g_smart);
+    snprintf(g_smart_path, sizeof g_smart_path, "%s/run/smart-model", g_c.module_dir);
+    char learned[SMART_MODEL_BUFFER];
+    if (read_all(g_smart_path, learned, sizeof learned) == 0 && smart_model_decode(&g_smart, learned) != 0)
+        log_msg("智能模型无效，使用中性初始状态");
     g_screen_on = screen_is_on();
-    detect_foreground(); compute_limits(); init_walt_cap();
+    detect_foreground(); compute_limits(); init_walt_cap(); init_gpu_cap();
     int rc = 0;
     if (stop_request || g_c.limit_mode == LIMIT_OFF || g_stop) goto stopped;
-    if (!g_npol) { log_msg("未找到 cpufreq policy"); rc = 1; goto stopped; }
+    if (!g_npol && !g_gpu_supported) { log_msg("未找到可用 CPU 或 GPU 限频节点"); rc = 1; goto stopped; }
     log_device_compat();
     publish_device();
     if (once) {
-        apply_once(); apply_walt_cap(1); publish_fg("running");
+        apply_once(); apply_walt_cap(1); apply_gpu_cap(1); publish_fg("running");
+        app_policies_free(&g_app_policies);
         daemon_unlock(); return 0;
     }
     if (publish_pid() != 0) { log_msg("无法发布守护 PID：%s", strerror(errno)); rc = 1; goto stopped; }
-    log_msg("守护已启动 policies=%d interval=%ds fg=%s(%s) scene=%s", g_npol, g_c.interval_sec,
-            *g_fg ? g_fg : "-", *g_fg_src ? g_fg_src : "-", g_scene_name);
+    log_msg("守护已启动 mode=%s policies=%d interval=%ds fg=%s(%s) scene=%s", mode_name(g_c.limit_mode),
+            g_npol, g_c.interval_sec, *g_fg ? g_fg : "-", *g_fg_src ? g_fg_src : "-", g_scene_name);
     long long next_check = 0;
     while (!g_stop) {
         struct stat st;
         if (stat(g_c.config, &st) == 0 && config_stamp(&st) != g_config_stamp) {
             g_config_stamp = config_stamp(&st);
+            enum limit_mode old_mode = g_c.limit_mode;
             load_conf(g_c.config, &g_c);
+            if (old_mode != g_c.limit_mode) {
+                log_msg("模式切换 %s -> %s", mode_name(old_mode), mode_name(g_c.limit_mode));
+                smart_policy_reset(&g_smart);
+                memset(&g_smart_sampler, 0, sizeof g_smart_sampler);
+            }
             ++g_config_generation;
         }
         if (g_c.limit_mode == LIMIT_OFF || g_stop) break;
-        g_screen_on = screen_is_on(); load_games_file(); detect_foreground();
-        if (strcmp(g_fg, g_fg_prev)) {
-            log_msg("前台 %s -> %s (%s)", *g_fg_prev ? g_fg_prev : "-", *g_fg ? g_fg : "-",
-                    *g_fg_src ? g_fg_src : "-");
-            snprintf(g_fg_prev, sizeof g_fg_prev, "%s", g_fg);
-        }
+        g_screen_on = screen_is_on(); reload_app_policies(); detect_foreground();
+        char previous_scene[sizeof g_scene_name];
+        snprintf(previous_scene, sizeof previous_scene, "%s", g_scene_name);
         compute_limits();
-        int game = !strcmp(g_scene_name, "game");
-        if (game != g_is_game) log_msg("场景切换 %s -> %s (fg=%s)",
-                                       g_is_game ? "game" : "daily", game ? "game" : "daily", g_fg);
-        g_is_game = game;
-        apply_once(); apply_walt_cap(1); publish_fg("running");
+        if (strcmp(previous_scene, g_scene_name))
+            log_msg("场景切换 %s -> %s (fg=%s)", previous_scene, g_scene_name, *g_fg ? g_fg : "-");
+        apply_once(); apply_walt_cap(1); apply_gpu_cap(1); publish_fg("running");
         long long now = now_ms();
         if (now >= next_check) {
             next_check = now + 5000;
-            if (*g_log_path && stat(g_log_path, &st) == 0 && st.st_size > 512 * 1024) {
-                int fd = open(g_log_path, O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW);
-                if (fd >= 0) { close(fd); log_msg("日志超过0.5MB，已截断"); }
-            }
+            if (*g_log_path && stat(g_log_path, &st) == 0 && st.st_size > 512 * 1024)
+                rotate_log();
         }
-        int seconds = g_c.interval_sec < 1 ? 1 : g_c.interval_sec > 60 ? 60 : g_c.interval_sec;
+        int seconds = poll_interval();
         /* A termination signal interrupts this wait. */
         struct timespec delay = { .tv_sec = seconds };
         while (!g_stop && nanosleep(&delay, &delay) != 0 && errno == EINTR) {}
     }
 stopped:
+    g_log_stopping = 1;
     if (apply_walt_cap(0) != 0) rc = 1;
-    if (release_owned_caps() != 0) rc = 1;
+    if (apply_gpu_cap(0) != 0) rc = 1;
+    if (release_owned_caps(400) != 0) rc = 1;
+    log_msg("守护已停止，%s", rc ? "请检查前述错误及恢复账本" : "退出恢复流程完成（仅处理自持上限）");
     publish_fg("stopped"); clear_pid();
+    app_policies_free(&g_app_policies);
     daemon_unlock();
     if (stop_request && rc == 0) puts("stopped");
     return rc;

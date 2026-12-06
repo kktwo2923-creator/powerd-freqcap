@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,8 +25,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ktwo.freqcap.data.CpuConfigEstimate
 import com.ktwo.freqcap.data.Freshness
-import com.ktwo.freqcap.data.Status
+import com.ktwo.freqcap.data.LimitMode
+import com.ktwo.freqcap.data.RuntimeSample
+import com.ktwo.freqcap.data.TelemetrySnapshot
 import com.ktwo.freqcap.ui.AppVm
 import com.ktwo.freqcap.ui.CardDesc
 import com.ktwo.freqcap.ui.ChoiceDialog
@@ -49,97 +51,125 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 日志行数可选项（§2.2：100 / 200 / 500，默认 200）。 */
-private val LogLineOptions = listOf(100, 200, 500)
+/** 精简日志默认展示，保留更多行数供需要时排查。 */
+private val LogLineOptions = listOf(50, 100, 200)
 
 @Composable
 fun HomeScreen(vm: AppVm) {
-    val status by vm.status.collectAsStateWithLifecycle()
-    val freshness by vm.statusFreshness.collectAsStateWithLifecycle()
-    val statusAge by vm.statusAgeSec.collectAsStateWithLifecycle()
+    val telemetry by vm.telemetry.collectAsStateWithLifecycle()
+    val status = telemetry.status
+    val freshness = telemetry.freshness
+    val liveStatus = telemetry.liveStatus
     val homeLoading by vm.homeLoading.collectAsStateWithLifecycle()
     val logText by vm.logText.collectAsStateWithLifecycle()
     val logLines by vm.logLines.collectAsStateWithLifecycle()
     val autoRefresh by vm.autoRefresh.collectAsStateWithLifecycle()
     val lastRefresh by vm.lastRefresh.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
-
+    val orig by vm.orig.collectAsStateWithLifecycle()
+    val clusters by vm.clusters.collectAsStateWithLifecycle()
+    val modeTarget by vm.modeTarget.collectAsStateWithLifecycle()
+    val saving by vm.saving.collectAsStateWithLifecycle()
+    val waltBusy by vm.waltBusy.collectAsStateWithLifecycle()
+    val configuredMode = telemetry.configuredMode ?: LimitMode.fromWire(orig["LIMIT_MODE"])
     var showLogMenu by remember { mutableStateOf(false) }
-
-    // 首次进入即打开 3 秒轮询（§2.2 自动刷新默认开）。
-    LaunchedEffect(Unit) { vm.setAutoRefresh(true) }
 
     ScreenColumn(vm) {
         // ── 卡片：运行状态 ───────────────────────────────────────────────
         SettingCard(
             title = "运行状态",
             icon = Icons.Bolt,
-            trailing = { StateTag(status, freshness) },
+            trailing = { StateTag(telemetry) },
         ) {
-            val st = status
-            if (homeLoading && st == null) {
+            if (homeLoading && status == null) {
                 EmptyState(listOf("加载中…"))
             } else {
                 WeightedRow {
+                    DeviceCell("配置模式", Fmt.modeText(configuredMode), Modifier.weight(1f))
                     DeviceCell(
-                        label = "当前状态",
-                        value = Fmt.currentStateText(st),
-                        modifier = Modifier.weight(1f),
-                    )
-                    DeviceCell(
-                        label = "GPU",
-                        value = st?.gpuResult?.ifEmpty { "—" } ?: "—",
-                        modifier = Modifier.weight(1f),
+                        "当前场景",
+                        when (telemetry.runtimeSample) {
+                            RuntimeSample.Stopped -> "守护未运行"
+                            RuntimeSample.Waiting -> "等待采样"
+                            else -> if (freshness == Freshness.Stale) "状态已过期"
+                                else Fmt.sceneText(status?.scene)
+                        },
+                        Modifier.weight(1f),
                     )
                 }
+                if (modeTarget != null) CardDesc("正在切换到「${Fmt.modeText(modeTarget)}」…")
                 Spacer(Modifier.height(10.dp))
                 WeightedRow {
                     DeviceCell(
                         label = "守护进程",
-                        value = if (st != null && st.alive) "PID " + st.pid else "未运行",
-                        modifier = Modifier.weight(1f),
-                    )
-                    DeviceCell(
-                        label = "SoC",
-                        value = st?.soc?.ifEmpty { "—" } ?: "—",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                WeightedRow {
-                    // 引擎：脚本引擎功能少，这里直接标出来，免得功能"配了没效果"
-                    DeviceCell(
-                        label = "运行引擎",
-                        value = when (st?.engine) {
-                            "sh" -> "脚本"
-                            null -> "—"
-                            else -> "二进制"
+                        value = when {
+                            telemetry.runtimeSample == RuntimeSample.Stopped -> "未运行"
+                            telemetry.runtimeSample == RuntimeSample.Waiting -> "等待新样本"
+                            freshness == Freshness.Stale -> "状态已过期"
+                            liveStatus == null -> "未确认"
+                            liveStatus.pid.isBlank() -> "运行中"
+                            else -> "PID ${liveStatus.pid}"
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    DeviceCell(
-                        label = "屏幕",
-                        value = if (st?.screen == "off") "息屏" else "亮屏",
-                        modifier = Modifier.weight(1f),
-                    )
+                    DeviceCell("SoC", status?.soc?.ifBlank { "—" } ?: "—", Modifier.weight(1f))
                 }
+                // 运行状态固定四格：配置模式、运行模式、守护进程、SoC。
                 Spacer(Modifier.height(14.dp))
                 WeightedRow {
-                    SecondaryBtn(
-                        text = "刷新",
-                        modifier = Modifier.weight(1f),
-                    ) { vm.refreshHome(manual = true) }
+                    SecondaryBtn("刷新", modifier = Modifier.weight(1f)) {
+                        vm.refreshHome(manual = true)
+                    }
                     PrimaryBtn(
                         text = "重启守护",
                         modifier = Modifier.weight(1f),
-                        enabled = !busy,
+                        enabled = !busy && modeTarget == null && !saving && !waltBusy &&
+                            configuredMode != null && configuredMode != LimitMode.Off,
                     ) { vm.restartDaemon() }
                 }
             }
         }
 
+        val moduleCode = status?.moduleVersionCode
+        if (moduleCode != null && moduleCode < 1407) {
+            SettingCard(title = "配套模块需要升级", icon = Icons.Info) {
+                val moduleName = Fmt.versionText(vm.prop.collectAsStateWithLifecycle().value.version)
+                CardDesc("当前生效模块：$moduleName（$moduleCode）。安装配套 v1.4.7 模块并重启后，普通应用才不会叠加默认交互倍率。")
+            }
+        }
+
+        SettingCard(title = "各簇 CPU 上限与实测", icon = Icons.Chip) {
+            val rows = CpuConfigEstimate.overview(orig, clusters, telemetry)
+            CardDesc("配置上限＝已保存百分比对应的可用频点；普通应用不叠加额外倍率。明确场景/息屏或智能策略可进一步下调目标；节点上限/当前＝实际读回，亦可能由系统、温控或其他模块改写。")
+            if (liveStatus?.cpu.isNullOrEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                CardDesc(when {
+                    freshness == Freshness.Stale -> "样本已过期，实时目标及节点读数已隐藏；配置估算仍可查看。"
+                    telemetry.runtimeSample == RuntimeSample.Stopped -> "守护未运行；配置估算仍可查看，暂无实时读数。"
+                    telemetry.runtimeSample == RuntimeSample.Waiting -> "等待守护采样；配置估算仍可查看。"
+                    liveStatus != null -> "当前模块未提供 CPU 节点读数；配置估算仍可查看。"
+                    else -> "尚未取得有效实时读数；配置估算仍可查看。"
+                })
+            }
+            if (rows.isEmpty()) CardDesc("暂未检测到 CPU 簇，且守护没有提供 CPU 数据。")
+            for (row in rows) {
+                Spacer(Modifier.height(10.dp))
+                Text(row.pol, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                val configured = Fmt.freqTextKhz(row.configuredKhz ?: 0L).ifBlank { "未知" }
+                val percent = row.configuredPct?.let { "（配置 $it%）" }.orEmpty()
+                val source = if (row.configuredFromCore) "（守护报告）" else if (row.configuredKhz != null) "（本地估算）" else ""
+                CardDesc("配置上限：$configured$percent$source")
+                CardDesc("场景后目标：${Fmt.freqTextKhz(row.sceneTargetKhz ?: 0L).ifBlank { "—" }}")
+                CardDesc("节点上限：${Fmt.freqTextKhz(row.nodeMaxKhz ?: 0L).ifBlank { "—" }} · 当前：${Fmt.freqTextKhz(row.currentKhz ?: 0L).ifBlank { "—" }}")
+                row.capState?.let { CardDesc(Fmt.cpuCapText(it)) }
+            }
+            if (rows.any { it.configuredKhz == null }) {
+                CardDesc("配置上限未知：需已保存的百分比及对应簇的频点表；不以场景目标或节点上限反推。")
+            }
+        }
+
         // ── 卡片：前台检测 / 应用检测 ─────────────────────────────────────
-        ForegroundCard(vm)
+        ForegroundCard(vm, telemetry)
 
         // ── 卡片：运行日志 ───────────────────────────────────────────────
         SettingCard(
@@ -170,7 +200,7 @@ fun HomeScreen(vm: AppVm) {
         // ── 卡片：工作原理 ───────────────────────────────────────────────
         SettingCard(title = "工作原理", icon = Icons.Chip) {
             CardDesc(
-                "常态按百分比锁定 CPU / GPU 上限；检测到游戏在前台时解锁频率并把节点权限交给系统，退出后按宽限时间复位。修改配置后需重启守护进程生效。"
+                "「限频」使用配置的 CPU / GPU 上限与应用场景倍率；「智能」在配置上限内，用 Kin / ABS 的负载与热状态自适应调整。上限不等于当前频率；游戏和豁免应用会交还 KTU 持有的限制。"
             )
         }
 
@@ -178,10 +208,10 @@ fun HomeScreen(vm: AppVm) {
         if (lastRefresh.isNotEmpty() || freshness != Freshness.Fresh) {
             FooterText(
                 buildString {
-                    if (lastRefresh.isNotEmpty()) append("上次刷新 ").append(lastRefresh)
+                    if (lastRefresh.isNotEmpty()) append("日志更新 ").append(lastRefresh)
                     when (freshness) {
-                        Freshness.Stale -> append(" · 数据已过期（${statusAge} 秒未更新）")
-                        Freshness.Unknown -> append(" · 尚未读取成功")
+                        Freshness.Stale -> append(" · 样本已过期（${telemetry.ageSec} 秒前采样）")
+                        Freshness.Unknown -> if (telemetry.runtimeSample != RuntimeSample.Stopped) append(" · 无有效采样") else Unit
                         Freshness.Fresh -> Unit
                     }
                 }
@@ -229,7 +259,9 @@ private fun DeviceCell(label: String, value: String, modifier: Modifier = Modifi
 
 /** 「运行状态」卡片右上角标签（§2.1 状态标签配色）。 */
 @Composable
-private fun StateTag(status: Status?, freshness: Freshness) {
+private fun StateTag(sample: TelemetrySnapshot) {
+    val status = sample.liveStatus
+    val freshness = sample.freshness
     val muted = MiuixTheme.colorScheme.onSurfaceContainerVariant
     val mutedBg = MiuixTheme.colorScheme.surfaceContainerHigh
     if (freshness == Freshness.Stale) {
@@ -237,175 +269,71 @@ private fun StateTag(status: Status?, freshness: Freshness) {
         return
     }
     if (freshness == Freshness.Unknown) {
-        Tag(text = "未知", fg = muted, bg = mutedBg)
+        Tag(text = Fmt.badgeText(sample), fg = muted, bg = mutedBg)
         return
     }
     val fg = when {
         status == null -> muted
         !status.alive -> Tok.Red
-        status.paused -> muted
+        status.paused || status.limitMode == LimitMode.Off -> muted
         status.state == "game" -> com.ktwo.freqcap.ui.AppSettings.accentForTheme()
         else -> Tok.Green
     }
     val bg = when {
         status == null -> mutedBg
         !status.alive -> Tok.Red.copy(alpha = 0.14f)
-        status.paused -> mutedBg
+        status.paused || status.limitMode == LimitMode.Off -> mutedBg
         status.state == "game" -> com.ktwo.freqcap.ui.AppSettings.accentForTheme().copy(alpha = 0.14f)
         else -> Tok.Green.copy(alpha = 0.14f)
     }
-    Tag(text = Fmt.stateTagText(status), fg = fg, bg = bg)
+    Tag(text = Fmt.badgeText(sample), fg = fg, bg = bg)
 }
 
 
-/** 卡片「前台检测」：App 自己读系统前台窗口，判定命中的名单与场景。 */
+/** 直接显示核心状态，不重复探测或在 App 内重算场景。 */
 @Composable
-private fun ForegroundCard(vm: AppVm) {
-    val fg by vm.foreground.collectAsStateWithLifecycle()
-    val detectOn by vm.detectOn.collectAsStateWithLifecycle()
+private fun ForegroundCard(vm: AppVm, sample: TelemetrySnapshot) {
+    val status = sample.liveStatus
+    val freshness = sample.freshness
     val apps by vm.apps.collectAsStateWithLifecycle()
-    val games by vm.games.collectAsStateWithLifecycle()
-
-    val stats = remember(apps, games) { vm.appStats }
-    val listsReady = vm.listsReady
-
+    val pkg = status?.fg.orEmpty()
+    val label = remember(apps, pkg) { apps.firstOrNull { it.pkg == pkg }?.label ?: pkg }
     SettingCard(
         title = "前台检测",
         icon = Icons.Search,
-        trailing = {
-            SmallButton("刷新") {
-                vm.startDetectLoop()
-                vm.detectNow()
-            }
-        },
+        trailing = { SmallButton("刷新") { vm.refreshStatus() } },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (fg.pkg.isNotEmpty()) {
-                com.ktwo.freqcap.ui.AppIcon(pkg = fg.pkg, label = fg.label, size = 44.dp)
+            if (pkg.isNotEmpty()) {
+                com.ktwo.freqcap.ui.AppIcon(pkg = pkg, label = label, size = 44.dp)
                 Spacer(Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when {
-                        fg.pkg.isNotEmpty() -> fg.label.ifEmpty { fg.pkg }
-                        fg.error.isNotEmpty() -> fg.error
-                        fg.label.isNotEmpty() -> fg.label
-                        else -> "读取中…"
+                        pkg.isNotEmpty() -> label
+                        freshness == Freshness.Stale -> "状态已过期"
+                        sample.runtimeSample == RuntimeSample.Stopped -> "守护未运行"
+                        sample.runtimeSample == RuntimeSample.Waiting -> "等待守护采样"
+                        status == null -> "尚未读取有效状态"
+                        status.screen == "off" -> "息屏 · 暂无前台包名"
+                        else -> "未识别到唯一前台应用"
                     },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurfaceContainer,
                 )
-                if (fg.pkg.isNotEmpty()) {
-                    Text(
-                        text = fg.pkg + if (fg.isPip) " · 小窗" else "",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
-                    )
+                if (pkg.isNotEmpty() && label != pkg) {
+                    Text(pkg, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceContainerVariant)
                 }
             }
-            val (tagText, tagFg, tagBg) = when (fg.scene) {
-                "游戏" -> Triple("游戏", Tok.Green, Tok.Green.copy(alpha = 0.14f))
-                "待判定" -> Triple("待判定", Tok.Amber, Tok.Amber.copy(alpha = 0.16f))
-                "未命中" -> Triple("未命中", MiuixTheme.colorScheme.onSurfaceContainerVariant, MiuixTheme.colorScheme.surfaceContainerHigh)
-                "非游戏" -> Triple("非游戏", MiuixTheme.colorScheme.onSurfaceContainerVariant, MiuixTheme.colorScheme.surfaceContainerHigh)
-                "" -> Triple("—", MiuixTheme.colorScheme.onSurfaceContainerVariant, MiuixTheme.colorScheme.surfaceContainerHigh)
-                else -> Triple(fg.scene, com.ktwo.freqcap.ui.AppSettings.accentForTheme(), com.ktwo.freqcap.ui.AppSettings.accentForTheme().copy(alpha = 0.12f))
-            }
-            Tag(text = tagText, fg = tagFg, bg = tagBg)
         }
-
         Spacer(Modifier.height(12.dp))
         WeightedRow {
-            DeviceCell(label = "屏幕", value = if (fg.screenOn) "亮屏" else "息屏", modifier = Modifier.weight(1f))
-            DeviceCell(
-                label = "检测耗时",
-                value = if (fg.costMs > 0) "${fg.costMs} ms" else "—",
-                modifier = Modifier.weight(1f),
-            )
+            DeviceCell("检测来源", Fmt.foregroundSourceText(status?.fgSource), Modifier.weight(1f))
+            DeviceCell("核心场景", Fmt.sceneText(status?.scene), Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
-        WeightedRow {
-            DeviceCell(
-                label = "检测来源",
-                value = fg.source.ifEmpty { "—" },
-                modifier = Modifier.weight(1f),
-            )
-            DeviceCell(label = "更新时间", value = fg.at.ifEmpty { "—" }, modifier = Modifier.weight(1f))
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "自动检测",
-                    fontSize = 15.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceContainer,
-                )
-                Text(
-                    text = "前台守护 fgd 优先，未运行时回退亮屏 0.6 秒轮询",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceContainerHigh,
-                )
-            }
-            Switch(checked = detectOn, onCheckedChange = { vm.setDetectOn(it) })
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "应用检测",
-                fontSize = 15.sp,
-                color = MiuixTheme.colorScheme.onSurfaceContainer,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = if (!listsReady) "名单加载中…"
-                else "已安装 ${stats.total} · 命中 ${stats.hit} · 未命中 ${stats.miss}",
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        val st = vm.status.collectAsStateWithLifecycle().value
-        val moduleScene = when {
-            st == null -> ""
-            !st.alive -> "未运行"
-            st.paused -> "已暂停"
-            st.state == "game" -> "游戏"
-            else -> Fmt.sceneSuffix(st.scene).removePrefix(" · ").ifEmpty { "日用" }
-        }
-        if (moduleScene.isNotEmpty()) {
-            val mine = if (fg.scene.isEmpty()) "—" else fg.scene
-            val same = when {
-                mine == "待判定" || mine == "—" -> true
-                mine == moduleScene -> true
-                (mine == "未命中" || mine == "非游戏") && (moduleScene == "日用" || moduleScene == "息屏") -> true
-                moduleScene == "游戏" && mine == "游戏" -> true
-                else -> false
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "模块侧判定",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = moduleScene,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurfaceContainer,
-                )
-                Spacer(Modifier.width(8.dp))
-                Tag(
-                    text = if (same) "一致" else "不一致",
-                    fg = if (same) Tok.Green else Tok.Amber,
-                    bg = if (same) Tok.Green.copy(alpha = 0.14f) else Tok.Amber.copy(alpha = 0.16f),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-        CardDesc("前台由模块守护 fgd 统一检测，App / 二进制引擎 / 脚本引擎都读同一份 run/app_fg。")
+        CardDesc("屏幕：${Fmt.screenText(status?.screen)} · 使用模块报告的前台包名、来源和场景。")
     }
 }

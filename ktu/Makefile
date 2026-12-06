@@ -1,15 +1,16 @@
 # KTU —— 自适配动态限频的极简核心
 CC     ?= gcc
+STRIP  ?= strip
 CFLAGS := -O2 -static -Wall -Wextra -Wno-unused-parameter
 
 TARGET := powerd
 TOOL   := ktufps
-SRC    := src/ktuned_powerd.c src/walt_cap.c src/device_info.c
+SRC    := src/ktuned_powerd.c src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c
 FPS_SRC := tools/ktufps.c tools/fps_proc.c tools/fps_symbols.c tools/fps_trace.c tools/fps_bpf.c tools/fps_sample.c
 
 all: $(TARGET) $(TOOL)
 
-$(TARGET): $(SRC) src/walt_cap.h src/device_info.h src/version.h
+$(TARGET): $(SRC) src/walt_cap.h src/gpu_cap.h src/device_info.h src/app_policy.h src/smart_policy.h src/smart_sample.h src/version.h
 	$(CC) $(CFLAGS) -o $@ $(SRC)
 
 $(TOOL): $(FPS_SRC) tools/fps_probe.h tools/fps_sample.h src/version.h
@@ -18,11 +19,23 @@ $(TOOL): $(FPS_SRC) tools/fps_probe.h tools/fps_sample.h src/version.h
 test: $(TOOL)
 	@set -eu; d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_ktufps" tests/test_ktufps.c tools/fps_proc.c tools/fps_symbols.c tools/fps_sample.c; \
-	"$$d/test_ktufps"
-	CC="$(CC)" python3 tests/test_powerd.py $(TEST_ARCHIVE)
+	"$$d/test_ktufps"; \
+	$(CC) $(CFLAGS) -Werror -DKTU_GPU_SYSFS_ROOT='"'"$$d"'/sys"' \
+		-Wl,--wrap=write,--wrap=open -o "$$d/test_gpu_cap" tests/test_gpu_cap.c src/gpu_cap.c; \
+	"$$d/test_gpu_cap"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_smart_policy" tests/test_smart_policy.c src/smart_policy.c; \
+	"$$d/test_smart_policy"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_no_interactive" tests/test_no_interactive_multiplier.c src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c; \
+	"$$d/test_no_interactive"; \
+	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime -o "$$d/test_log_guard" tests/test_log_guard.c src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c; \
+	"$$d/test_log_guard"
+	CC="$(CC)" python3 tests/test_powerd.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
+	python3 tests/test_retire_sleep.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
+	$(if $(TEST_ARCHIVE),python3 tests/test_apps_inventory.py "$(TEST_ARCHIVE)")
+	$(if $(TEST_ARCHIVE),python3 tests/test_native_status.py "$(TEST_ARCHIVE)")
 
-package: all
-	python3 package.py "$(BASE)" "$(OUT)"
+package: $(TARGET) $(if $(strip $(FPS_OUT)),$(TOOL))
+	python3 package.py "$(BASE)" "$(OUT)" --strip "$(STRIP)" $(if $(strip $(FPS_OUT)),--fps-out "$(FPS_OUT)") $(if $(strip $(APP_APK)),--app-apk "$(APP_APK)",--no-app-apk)
 
 clean:
 	rm -f $(TARGET) $(TOOL)

@@ -20,6 +20,9 @@ struct walt_cap {
 
 /* Map each WALT cluster slot to an index in the supplied cpufreq policy list. */
 int walt_cap_policy_order(const char *cpu_root, const int *policy_ids, int count, int *order);
+/* Read the live vector without changing ledger ownership. Returns slot count,
+ * or -1 with errno identifying a missing, inaccessible or malformed node. */
+int walt_cap_read_live(const char *node, unsigned int values[WALT_CAP_MAX]);
 int walt_cap_init(struct walt_cap *cap, const char *journal, const char *boot_id);
 /* Targets are in kHz, in WALT cluster order. Zero releases that entry. NULL
  * releases all. Returns 1 on a verified write, 0 for no change, -1 on failure. */

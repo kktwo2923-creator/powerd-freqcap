@@ -117,12 +117,12 @@ fun AppShell(vm: AppVm) {
                 Lifecycle.Event.ON_START -> {
                     vm.start()
                     vm.startPolling()
-                    if (com.ktwo.freqcap.ui.AppSettings.swForegroundDetect) vm.startDetectLoop()
-                    if (com.ktwo.freqcap.ui.AppSettings.swAutoRefresh) vm.setAutoRefresh(true) else vm.setAutoRefresh(false)
+                    vm.startLogPolling()
+                    vm.syncConfig()
                 }
                 Lifecycle.Event.ON_STOP -> {
                     vm.stopPolling()
-                    vm.stopDetect()
+                    vm.stopLogPolling()
                 }
                 else -> Unit
             }
@@ -140,7 +140,7 @@ fun AppShell(vm: AppVm) {
 
     var tab by remember { mutableIntStateOf(0) }
     val phase by vm.phase.collectAsStateWithLifecycle()
-    val status by vm.status.collectAsStateWithLifecycle()
+    val telemetry by vm.telemetry.collectAsStateWithLifecycle()
     val toast by vm.toast.collectAsStateWithLifecycle()
 
     // 双层 LayerBackdrop：卡片采样 bgBackdrop（背景光斑），底栏采样 contentBackdrop（含页面）
@@ -168,12 +168,12 @@ fun AppShell(vm: AppVm) {
                 when (phase) {
                     Phase.Loading -> FullScreenText(listOf("正在连接设备…"))
                     Phase.NoRoot -> ErrorPage(
-                        lines = listOf("无法调用 WebUI 接口", "请在 KernelSU / APatch 中授予本应用 root 权限后重试"),
+                        lines = listOf("无法获取 root 权限", "请在 Root 管理器中授予本应用权限后重试"),
                         diag = "",
                         onRetry = { vm.retry() },
                     )
                     Phase.NoModule -> ErrorPage(
-                        lines = listOf("找不到模块目录", "请确认模块已正确安装并重启"),
+                        lines = listOf("未找到配套 FreqCap 模块", "请安装与此 App 配套的 KTU 模块，重启后再试"),
                         diag = vm.diag.collectAsStateWithLifecycle().value,
                         onRetry = { vm.retry() },
                     )
@@ -195,7 +195,7 @@ fun AppShell(vm: AppVm) {
                 NavBar(
                     tab = tab,
                     onTab = { tab = it },
-                    statusOk = status?.let { it.alive && !it.paused } == true,
+                    statusOk = telemetry.statusOk,
                     backdrop = contentBackdrop,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )

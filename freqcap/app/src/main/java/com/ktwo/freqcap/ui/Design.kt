@@ -472,20 +472,21 @@ fun SwitchField(
     label: String,
     checked: Boolean,
     summary: String? = null,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FieldLabel(label, Modifier.weight(1f))
             val bd = com.ktwo.freqcap.ui.LocalLayerBackdrop.current
-            if (com.ktwo.freqcap.ui.AppSettings.glassOn && bd != null) {
+            if (enabled && com.ktwo.freqcap.ui.AppSettings.glassOn && bd != null) {
                 com.kyant.backdrop.catalog.components.LiquidToggle(
                     selected = { checked },
                     onSelect = onCheckedChange,
                     backdrop = bd,
                 )
             } else {
-                Switch(checked = checked, onCheckedChange = onCheckedChange)
+                Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
             }
         }
         if (summary != null) HintText(summary)
@@ -871,7 +872,7 @@ fun DirtyChip(count: Int) {
 /** 页面骨架：纵向滚动 + 顶栏（标题 / 状态徽标 / 版本号）+ 底部为浮动导航预留空间。 */
 @Composable
 fun ScreenColumn(vm: com.ktwo.freqcap.ui.AppVm, content: @Composable ColumnScope.() -> Unit) {
-    val status by vm.status.collectAsStateWithLifecycle()
+    val telemetry by vm.telemetry.collectAsStateWithLifecycle()
     val prop by vm.prop.collectAsStateWithLifecycle()
     Column(
         modifier = Modifier
@@ -883,18 +884,18 @@ fun ScreenColumn(vm: com.ktwo.freqcap.ui.AppVm, content: @Composable ColumnScope
             .padding(bottom = 132.dp),
     ) {
         PageHeader(
-            badge = com.ktwo.freqcap.util.Fmt.badgeText(status),
-            kind = badgeKind(status),
+            badge = com.ktwo.freqcap.util.Fmt.badgeText(telemetry),
+            kind = badgeKind(telemetry),
             version = "版本 " + com.ktwo.freqcap.util.Fmt.versionText(prop.version),
         )
         content()
     }
 }
 
-fun badgeKind(s: com.ktwo.freqcap.data.Status?): BadgeKind = when {
-    s == null -> BadgeKind.MUTED
-    !s.alive || s.paused -> BadgeKind.WARN
-    else -> BadgeKind.OK
+fun badgeKind(sample: com.ktwo.freqcap.data.TelemetrySnapshot): BadgeKind = when {
+    sample.freshness == com.ktwo.freqcap.data.Freshness.Stale || sample.liveStatus?.paused == true -> BadgeKind.WARN
+    sample.statusOk -> BadgeKind.OK
+    else -> BadgeKind.MUTED
 }
 
 @Composable

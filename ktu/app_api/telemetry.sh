@@ -1,0 +1,206 @@
+# Called in a subshell. A PID alone does not identify the writer of run/status.
+read_saved_mode() {
+  local mode=$1
+  case "$mode" in basic|advanced|smart|off) printf '%s' "$mode" ;; *) printf advanced ;; esac
+}
+
+read_status_config() {
+  awk '
+    BEGIN { mode="advanced"; w=1; g=0; pct=70 }
+    function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+    index($0,"=") {
+      sep=index($0,"="); key=trim(substr($0,1,sep-1)); value=substr($0,sep+1)
+      if (key !~ /^(LIMIT_MODE|WALT_CAP_ENABLED|GPU_CAP_ENABLED|GPU_PCT)$/) next
+      sub(/#.*/, "", value); value=trim(value); q=substr(value,1,1)
+      if (length(value)>=2 && (q==sprintf("%c",34) || q==sprintf("%c",39)) && substr(value,length(value),1)==q)
+        value=substr(value,2,length(value)-2)
+      if (key=="LIMIT_MODE" && value ~ /^(basic|scene|advanced|smart|off)$/) mode=(value=="scene"?"advanced":value)
+      if (key=="WALT_CAP_ENABLED") w=(value ~ /^1$/?1:0)
+      if (key=="GPU_CAP_ENABLED") g=(value ~ /^1$/?1:0)
+      if (key=="GPU_PCT") pct=(value ~ /^[0-9]+$/ && value+0>=1 && value+0<=100?value+0:70)
+    }
+    END { print mode, w, g, pct }
+  ' "$CONF" 2>/dev/null
+}
+
+# Only interpolate canonical decimal numbers and separately escaped text.
+valid_dec() {
+  case "$1" in ''|*[!0-9]*|0?*) return 1 ;; esac
+  [ "${#1}" -le "$2" ]
+}
+
+json_number() {
+  if valid_dec "$1" "$2"; then printf '%s' "$1"; else printf 0; fi
+}
+
+read_identity() {
+  _pid= _start= _alive=0
+  local token p start extra
+  token=$("$MODDIR/bin/powerd" --probe-detail 2>/dev/null) || return 0
+  IFS=' ' read -r p start extra <<EOF
+$token
+EOF
+  if valid_dec "$p" 10 && [ "$p" -gt 1 ] && valid_dec "$start" 16 && [ "$start" != 0 ] && [ -z "$extra" ]; then
+    _pid=$p _start=$start _alive=1
+  fi
+}
+
+read_runtime_sample() {
+  _runtime=stopped _state=stopped _run_mode= _schema= _core_version=
+  _writer_pid= _writer_start= _writer_boot= _sample_ms=0 _interval=0 _last=
+  _fg= _fg_src= _game= _scene= _screen= _soc= _cpu= _cpu_data= _cpu_seen=' ' _cpu_config=' '
+  _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
+  _gpu= _gpu_state=stopped _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0
+  _walt_state=stopped _walt_n=0 _walt_enabled= _walt_supported= _walt_reason=none
+  read_identity
+  [ "$_alive" = 1 ] || return 0
+  _runtime=waiting _state=waiting
+  [ -r "$RUN_DIR/status" ] && [ -f "$RUN_DIR/status" ] && [ ! -L "$RUN_DIR/status" ] || return 0
+  local k v
+  while IFS='=' read -r k v; do
+    case "$k" in
+      status_schema) _schema=$v ;; core_version) _core_version=$v ;;
+      writer_pid) _writer_pid=$v ;; writer_start) _writer_start=$v ;; writer_boot_id) _writer_boot=$v ;;
+      sampled_at_boottime_ms) _sample_ms=$v ;; sample_interval_sec) _interval=$v ;; last_seen) _last=$v ;;
+      state) _state=$v ;; limit_mode) _run_mode=$v ;; fg) _fg=$v ;; fg_src) _fg_src=$v ;;
+      game_pkg) _game=$v ;; scene) _scene=$v ;; screen) _screen=$v ;; soc) _soc=$v ;;
+      walt_supported) _walt_supported=$v ;; walt_cap_enabled) _walt_enabled=$v ;;
+      walt_state) _walt_state=$v ;; walt_reason) _walt_reason=$v ;; walt_active_clusters) _walt_n=$v ;;
+      gpu_result) _gpu=$v ;; gpu_supported) _gpu_supported=$v ;; gpu_cap_enabled) _gpu_enabled=$v ;;
+      gpu_pct) _gpu_pct=$v ;; gpu_state) _gpu_state=$v ;; gpu_current_hz) _gpu_current=$v ;; gpu_cap_hz) _gpu_cap=$v ;;
+      smart_state) _smart_state=$v ;; smart_alpha) _smart_alpha=$v ;;
+      smart_confidence) _smart_confidence=$v ;; smart_bucket) _smart_bucket=$v ;;
+      cpu_config_policy[0-9]|cpu_config_policy[1-2][0-9]|cpu_config_policy3[01])
+        valid_dec "$v" 10 && _cpu_config="$_cpu_config${k#cpu_config_}:$v " ;;
+      cpu_policy[0-9]|cpu_policy[1-2][0-9]|cpu_policy3[01])
+        _cpu_data="${_cpu_data}${k#cpu_}=$v
+" ;;
+    esac
+  done < "$RUN_DIR/status"
+  local cpu_key cpu_data
+  while IFS='=' read -r cpu_key cpu_data; do
+    [ -n "$cpu_key" ] && add_cpu "$cpu_key" "$cpu_data"
+  done <<EOF
+$_cpu_data
+EOF
+  local boot='' seen_pid='' seen_start=''
+  read -r boot < /proc/sys/kernel/random/boot_id || return 0
+  if [ -r "$MODDIR/powerd.lock/pid" ]; then read -r seen_pid seen_start < "$MODDIR/powerd.lock/pid" || :; fi
+  case "$_state:$_run_mode" in running:basic|running:advanced|running:smart|game:basic|game:advanced|game:smart) ;; *) return 0 ;; esac
+  if [ "$_schema" = 2 ] && [ -n "$boot" ] && [ "$boot" = "$_writer_boot" ] &&
+     [ "$_pid" = "$_writer_pid" ] && [ "$_start" = "$_writer_start" ] &&
+     [ "$_pid" = "$seen_pid" ] && [ "$_start" = "$seen_start" ] &&
+     valid_dec "$_sample_ms" 16 && [ "$_sample_ms" != 0 ] &&
+     valid_dec "$_interval" 2 && [ "$_interval" -ge 1 ] && [ "$_interval" -le 60 ]; then
+    _runtime=current
+  fi
+}
+
+add_cpu() {
+  local pol="$1" cur max target state extra
+  case "$_cpu_seen" in *" $pol "*) return 0 ;; esac
+  IFS=' ' read -r cur max target state extra <<EOF
+$2
+EOF
+  [ -z "$extra" ] || return 0
+  valid_dec "$cur" 10 || cur=0
+  valid_dec "$max" 10 || max=0
+  valid_dec "$target" 10 || target=0
+  case "$state" in active|pending|yielded|floor|sufficient|unavailable|idle) ;; *) state=unavailable ;; esac
+  local config=0 entry
+  for entry in $_cpu_config; do
+    case "$entry" in "$pol":*) config=${entry#*:} ;; esac
+  done
+  [ -z "$_cpu" ] || _cpu="$_cpu,"
+  _cpu="$_cpu{\"pol\":\"$pol\",\"current_khz\":$cur,\"max_khz\":$max,\"target_khz\":$target,\"configured_khz\":$config,\"cap_state\":\"$state\"}"
+  _cpu_seen="$_cpu_seen$pol "
+}
+
+# Waiting/stopped responses still convey capability and configuration, not a
+# sample from another process. Start/stop races therefore cannot leak old data.
+clear_runtime_sample() {
+  _state=$_runtime _run_mode= _core_version= _sample_ms=0 _interval=0 _last=
+  _fg= _fg_src= _game= _scene= _screen= _soc= _cpu=
+  _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
+  _walt_enabled= _walt_supported= _walt_reason=none _walt_n=0 _walt_state=$_runtime
+  _gpu= _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0 _gpu_state=$_runtime
+}
+
+cmd_status() (
+  local mode w g pct version version_code caps
+  local cfg
+  cfg=$(read_status_config) || err '无法读取模块配置'
+  IFS=' ' read -r mode w g pct <<EOF
+$cfg
+EOF
+  read_runtime_sample
+  if [ "$_runtime" != current ]; then
+    clear_runtime_sample
+    if [ "$_runtime:$mode" = stopped:off ]; then _run_mode=off; fi
+  fi
+  if [ -z "$_soc" ]; then
+    _soc=$(getprop ro.soc.model 2>/dev/null)
+    [ -n "$_soc" ] || _soc=$(getprop ro.board.platform 2>/dev/null)
+  fi
+  case "$_fg_src" in freqcap_accessibility|top_app_cpuset) ;; *) _fg_src= ;; esac
+  valid_pkg "$_fg" || { _fg=; _fg_src=; }
+  valid_pkg "$_game" || _game=
+  case "$_screen" in on|off) ;; *) _screen= ;; esac
+  case "$_scene" in basic|interactive|static|game|blacklist|media|music|social|reading|navigation|camera|unknown) ;; *) _scene= ;; esac
+  case "$_walt_state" in active|idle|unsupported|unavailable|disabled|yielded|pending|stopped) ;; *) _walt_state=pending ;; esac
+  case "$_walt_reason" in none|scene_exempt|cpu_settling|cpu_external|cpu_floor|cpu_sufficient|governor|topology|node_io|no_cpu_cap|cpu_io|node_external|walt_sufficient) ;; *) _walt_reason=none ;; esac
+  case "$_walt_n" in [0-8]) ;; *) _walt_n=0 ;; esac
+  case "$_gpu_state" in active|idle|disabled|yielded|floor|pending|unavailable|unsupported|stopped) ;; *) _gpu_state=pending ;; esac
+  case "$_smart_state" in inactive|waiting|deep_idle|light_idle|moderate|heavy|sustained|gaming|exempt) ;; *) _smart_state= ;; esac
+  valid_dec "$_smart_alpha" 4 || _smart_alpha=0
+  valid_dec "$_smart_confidence" 4 || _smart_confidence=0
+  case "$_smart_bucket" in -1|[0-9]|10|11) ;; *) _smart_bucket=-1 ;; esac
+  version_code=$(awk -F= '$1=="versionCode"{print $2;exit}' "$MODDIR/module.prop" 2>/dev/null)
+  if [ -z "$_core_version" ]; then
+    version=$("$MODDIR/bin/powerd" --version 2>/dev/null)
+    _core_version=${version#ktu-}
+  fi
+  case "$_core_version" in *[!0-9.]*) _core_version= ;; esac
+  if [ -z "$_walt_supported" ] || [ -z "$_gpu_supported" ]; then
+    caps=$("$MODDIR/bin/powerd" --capabilities 2>/dev/null)
+    case "$_walt_supported:$caps" in :*'"walt_supported":true'*) _walt_supported=1 ;; esac
+    case "$_gpu_supported:$caps" in :*'"gpu_supported":true'*) _gpu_supported=1 ;; esac
+  fi
+  _walt_visible=false; [ "$_walt_supported" = 1 ] && _walt_visible=true
+  _gpu_visible=false; [ "$_gpu_supported" = 1 ] && _gpu_visible=true
+  _walt_requested=false; [ "$w" = 1 ] && _walt_requested=true
+  _gpu_requested=false; [ "$g" = 1 ] && _gpu_requested=true
+  if [ "$_walt_visible" = false ]; then
+    _walt_state=unsupported _walt_reason=none _walt_n=0
+  elif [ "$_runtime" = current ] && [ "$_walt_enabled" != "$w" ]; then
+    _walt_state=pending _walt_reason=none
+  fi
+  if [ "$_gpu_visible" = false ]; then _gpu_state=unsupported
+  elif [ "$_runtime" = current ] && { [ "$_gpu_enabled" != "$g" ] || { [ "$g" = 1 ] && [ "$_gpu_pct" != "$pct" ]; }; }; then _gpu_state=pending
+  fi
+  _paused=0; [ -f "$MODDIR/pause" ] && _paused=1
+  valid_dec "$_last" 16 || _last=''
+  case "$_gpu" in *[!a-zA-Z0-9\ .]*) _gpu= ;; esac
+  printf '{"status_schema":2,"core_version":"%s","module_version_code":%s,"runtime_sample":"%s","state":"%s","alive":%d,"paused":%d,"pid":"%s","configured_mode":"%s","limit_mode":"%s",' \
+    "$_core_version" "$(json_number "$version_code" 9)" "$_runtime" "$_state" "$_alive" "$_paused" "$_pid" "$(read_saved_mode "$mode")" "$_run_mode"
+  printf '"sampled_at_boottime_ms":%s,"sample_interval_sec":%s,"last_seen":"%s","screen":"%s","scene":"%s","soc":"%s","fg":"%s","fg_src":"%s","game_pkg":"%s","engine":"bin",' \
+    "$(json_number "$_sample_ms" 16)" "$(json_number "$_interval" 2)" "$_last" "$_screen" "$_scene" "$(jesc "$_soc")" "$_fg" "$_fg_src" "$_game"
+  printf '"walt_supported":%s,"walt_requested":%s,"walt_state":"%s","walt_reason":"%s","walt_active_clusters":%s,"gpu_supported":%s,"gpu_requested":%s,"gpu_state":"%s","gpu_result":"%s","gpu_current_hz":%s,"gpu_cap_hz":%s,"smart_state":"%s","smart_alpha":%s,"smart_confidence":%s,"smart_bucket":%s,"cpu":[%s]}\n' \
+    "$_walt_visible" "$_walt_requested" "$_walt_state" "$_walt_reason" "$_walt_n" "$_gpu_visible" "$_gpu_requested" "$_gpu_state" "$_gpu" \
+    "$(json_number "$_gpu_current" 12)" "$(json_number "$_gpu_cap" 12)" "$_smart_state" \
+    "$(json_number "$_smart_alpha" 4)" "$(json_number "$_smart_confidence" 4)" "$_smart_bucket" "$_cpu"
+)
+
+cmd_mode_get() (
+  local configured scene switching=0
+  configured=$(_mode_read)
+  read_runtime_sample
+  if [ "$_runtime" != current ]; then
+    _run_mode=
+    if [ "$_runtime:$configured" = stopped:off ]; then _run_mode=off; fi
+  fi
+  [ "$configured" = "$_run_mode" ] || switching=1
+  scene=$(_conf_read SCENE_ENABLED); [ "$scene" = 1 ] || scene=0
+  printf '{"mode":"%s","configured_mode":"%s","scene":%d,"alive":%d,"switching":%d}\n' \
+    "$_run_mode" "$configured" "$scene" "$_alive" "$switching"
+)

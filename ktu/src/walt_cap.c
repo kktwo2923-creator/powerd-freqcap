@@ -26,8 +26,10 @@ static int read_text(const char *path, char *text, size_t size)
         if (n <= 0) break;
         used += (size_t)n;
     } while (used < size);
+    int error = errno;
     close(fd);
-    if (n < 0 || used == size || memchr(text, '\0', used)) return -1;
+    if (n < 0) { errno = error; return -1; }
+    if (used == size || memchr(text, '\0', used)) { errno = EINVAL; return -1; }
     text[used] = '\0';
     return 0;
 }
@@ -62,6 +64,16 @@ static int vector_read(const char *path, unsigned int *value)
 {
     char text[256];
     return read_text(path, text, sizeof text) == 0 ? vector_parse(text, value) : -1;
+}
+
+int walt_cap_read_live(const char *node, unsigned int values[WALT_CAP_MAX])
+{
+    char text[256];
+    if (read_text(node, text, sizeof text) != 0) return -1;
+    int n = vector_parse(text, values);
+    if (n > 0) return n;
+    errno = EINVAL;
+    return -1;
 }
 
 static int vector_write(const char *path, const unsigned int *value, int count)
