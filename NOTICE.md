@@ -21,7 +21,7 @@ Copyright (C) 2024–2026 Ktwo
 |---|---|---|---|
 | [AutoSystemBoost](https://github.com/krilikd-factory/AutoSystemBoost)（commit `5039871`，作者 Dima Krylov） | `ktu/src/smart_policy.c`、`ktu/src/smart_policy.h`、`ktu/src/smart_sample.c` | MIT | 智能模式六态 FSM、频率包络、时段分桶、置信门控与会话学习。MIT 与 GPL-3.0 兼容；`smart_policy.*` 文件头的 SPDX 标识保留为 MIT。许可证原文见 [`ktu/ABS-LICENSE`](ktu/ABS-LICENSE) |
 | Kin / Kin-Daemon | `ktu/` 前台检测、场景与热决策设计；`dore/` 早期实现 | 按其上游仓库声明 | 仅作实现参考（前台优先、屏幕切换、负载迟滞、热源判定、按硬件比例缩放），不复制其守护进程、不读取其配置或运行态文件 |
-| [Soc-Freqcap](https://github.com/Mess1on/Soc-Freqcap)（作者 梦笙Mess1on） | `soc_ref/` | 按上游仓库声明 | **第三方模块的参考存档，不适用本仓库的 GPL-3.0 授权**；仅作历史对照，不参与构建 |
+| [Soc-Freqcap](https://github.com/Mess1on/Soc-Freqcap)（作者 梦笙Mess1on） | 设计参考（未随仓库分发） | 按上游仓库声明 | 早期模块形态、配置字段与场景分类的来源。本仓库**不包含**上游代码或二进制，如需参考请访问其原始仓库 |
 | 原 FreqCap 模块外壳（`powerd_freqcap` 历史发布包） | 打包底包（未入库） | 本项目作者所有 | 仅作为 `ktu/package.py` 的打包底包，脚本会校验其 SHA-256 |
 
 ## 3. 平台与系统接口

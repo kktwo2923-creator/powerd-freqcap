@@ -21,3 +21,14 @@ __pycache__/
 
 # 发布签名密钥（仅本机/CI 持有）
 freqcap/ktwo.jks
+
+# 构建产物（发布版二进制由 make 生成，不入库）
+ktu/powerd
+ktu/ktufps
+ktu/module/bin/powerd
+ktu/module/bin/ktufps
+dore/build-check/
+
+# 发布包与归档
+*.apk
+*.zip
