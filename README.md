@@ -89,7 +89,7 @@ FreqCap 是一款运行在 Root 环境（KernelSU / Magisk / APatch）下的 And
 
 ## 快速开始
 
-1. 从 Releases 下载模块 ZIP（`powerd_freqcap`），在 KernelSU / Magisk / APatch 中刷入并重启。
+1. 获取模块 ZIP（[Releases](https://github.com/kktwo2923-creator/powerd-freqcap/releases) 发布的 `powerd_freqcap` 包，或按[构建](#构建)自行打包），在 KernelSU / Magisk / APatch 中刷入并重启。
 2. 打开 **自适配动态限频** App（模块自带，或单独安装同签名 APK）。
 3. 首次启动会进入初始化：申请 Root 权限；可选在系统设置中启用无障碍服务（前台检测更准确，跳过也可用 cpuset 兜底）。
 4. 在首页选择运行模式（限频 / 智能 / 关闭）与各簇、GPU 上限百分比，改动即时生效。

@@ -61,6 +61,12 @@ The daemon is written in C, statically linked for aarch64, with no third-party r
 | Build (core) | `gcc` (musl or glibc, static), `make`, `python3` |
 | Build (app) | JDK 17, Android SDK 36, Gradle wrapper included |
 
+## Install
+
+1. Get the module ZIP (a [release](https://github.com/kktwo2923-creator/powerd-freqcap/releases) asset, or build it yourself — see below), flash it in KernelSU / Magisk / APatch and reboot.
+2. Open the FreqCap app, grant root on first run, optionally enable the accessibility service for accurate foreground detection.
+3. Pick a mode and per-cluster/GPU caps on the home screen — changes apply immediately.
+
 ## Build
 
 ```sh
