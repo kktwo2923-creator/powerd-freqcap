@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0 */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* A fixture-only sysfs shim. A write stores a QoS request immediately but
  * scaling_max_freq still returns the pre-write effective limit once. The
  * next read observes the workqueue's update. Ordinary files are untouched. */

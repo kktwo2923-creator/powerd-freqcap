@@ -90,9 +90,15 @@ class MainActivity : ComponentActivity() {
             }
             val controller = remember(schemeMode) { ThemeController(schemeMode) }
             MiuixTheme(controller = controller) {
-                val vm: AppVm = viewModel()
+                val setup: com.ktwo.freqcap.ui.SetupViewModel = viewModel()
+                val state by setup.state.collectAsStateWithLifecycle()
                 ApplyAccent()
-                AppShell(vm)
+                if (state.completed) {
+                    val vm: AppVm = viewModel()
+                    AppShell(vm)
+                } else {
+                    com.ktwo.freqcap.ui.screens.SetupScreen(setup)
+                }
             }
         }
     }
@@ -139,6 +145,7 @@ fun AppShell(vm: AppVm) {
     }
 
     var tab by remember { mutableIntStateOf(0) }
+    var showUpdateHelp by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val phase by vm.phase.collectAsStateWithLifecycle()
     val telemetry by vm.telemetry.collectAsStateWithLifecycle()
     val toast by vm.toast.collectAsStateWithLifecycle()
@@ -171,11 +178,13 @@ fun AppShell(vm: AppVm) {
                         lines = listOf("无法获取 root 权限", "请在 Root 管理器中授予本应用权限后重试"),
                         diag = "",
                         onRetry = { vm.retry() },
+                        onUpdates = { showUpdateHelp = true },
                     )
                     Phase.NoModule -> ErrorPage(
                         lines = listOf("未找到配套 FreqCap 模块", "请安装与此 App 配套的 KTU 模块，重启后再试"),
                         diag = vm.diag.collectAsStateWithLifecycle().value,
                         onRetry = { vm.retry() },
+                        onUpdates = { showUpdateHelp = true },
                     )
                     Phase.Ready -> {
                         Box(Modifier.fillMaxSize()) {
@@ -209,6 +218,10 @@ fun AppShell(vm: AppVm) {
             }
             if (splashOn) {
                 com.ktwo.freqcap.ui.SplashOverlay { splashOn = false }
+            }
+
+            if (showUpdateHelp) {
+                com.ktwo.freqcap.ui.screens.AboutSubPage(onBack = { showUpdateHelp = false }, vm = vm)
             }
 
             if (toast != null) {
@@ -249,7 +262,7 @@ fun FullScreenText(lines: List<String>) {
 }
 
 @Composable
-fun ErrorPage(lines: List<String>, diag: String, onRetry: (() -> Unit)? = null) {
+fun ErrorPage(lines: List<String>, diag: String, onRetry: (() -> Unit)? = null, onUpdates: (() -> Unit)? = null) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = Tok.PagePad),
         verticalArrangement = Arrangement.Center,
@@ -274,6 +287,10 @@ fun ErrorPage(lines: List<String>, diag: String, onRetry: (() -> Unit)? = null) 
                     minHeight = 40.dp,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            if (onUpdates != null) {
+                Spacer(Modifier.height(8.dp))
+                com.ktwo.freqcap.ui.SecondaryBtn("检查应用更新", Modifier.fillMaxWidth(), onClick = onUpdates)
             }
             if (diag.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))

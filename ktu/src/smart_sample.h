@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0 */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 #ifndef KTU_SMART_SAMPLE_H
 #define KTU_SMART_SAMPLE_H
 #include "smart_policy.h"

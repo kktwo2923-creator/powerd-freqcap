@@ -118,7 +118,7 @@ def build(args):
         s = set_key(s, 'version', f'v{version}')
         s = set_key(s, 'versionCode', code)
         s = set_key(s, 'description', 'KTU 原生 App 版：按应用选择策略，区分 CPU/GPU 节点读数和限频目标。')
-        # This offline ZIP is not published to the original OTA channel.
+        # The App handles OTA checks. Do not give the Root manager a conflicting legacy feed.
         return re.sub(r'^updateJson=.*\n?', '', s, flags=re.M)
 
     def conf(s):
@@ -176,11 +176,11 @@ exit 0
     update('uninstall.sh', uninstall)
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
-    files['updatelog.txt'] = (f'v{version} 原生 App 版。\n'
-                              '移除 WebUI，仅保留原生 App 接口。\n'
-                              '首页区分各簇实际频率、节点上限和限频目标；按守护真实采样时间判断是否过期。\n'
-                              '保留 CPU/GPU/WALT、应用策略和分身；限频含场景策略，智能接入 Kin / ABS 自适应引擎。\n'
-                              '优化前台推送和 GPU Boost 暂态，模块不强制 Doze。\n').encode()
+    files['updatelog.txt'] = (f'v{version} / {code} 原生 App 版。\n'
+                              '新增一次性初始化：引导 Root 授权和可选的无障碍前台检测。\n'
+                              '设置 → 关于：可检查和下载应用、模块更新。\n'
+                              '无障碍退出或提示失效后优先回到系统 top-app，排除常驻通话与 WebView 辅助进程。\n'
+                              '保留已配置的普通应用上限、场景策略、CPU/GPU/WALT 和智能模式。\n').encode()
     if args.app_apk:
         put_app(files, args.app_apk, args.aapt2, args.apksigner)
     else:

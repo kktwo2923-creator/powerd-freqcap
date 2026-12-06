@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0 */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 #ifndef KTU_WALT_CAP_H
 #define KTU_WALT_CAP_H
 

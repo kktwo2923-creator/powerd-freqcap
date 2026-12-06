@@ -70,10 +70,7 @@ fun AboutSection(vm: AppVm) {
             }
         }
 
-        SettingCard(title = "应用版本", icon = Icons.Info) {
-            KeyValueRow("版本", com.ktwo.freqcap.BuildConfig.VERSION_NAME)
-            CardDesc("此版本由配套模块 ZIP 分发，不使用旧的在线更新通道。")
-        }
+        OtaSection(prop.version, prop.versionCode.toIntOrNull())
 
         // ── 更新日志 ────────────────────────────────────────────────────
         SettingCard(title = "更新日志", icon = Icons.Info) {

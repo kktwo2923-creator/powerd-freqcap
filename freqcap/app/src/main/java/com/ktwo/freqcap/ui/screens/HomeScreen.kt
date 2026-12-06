@@ -114,7 +114,7 @@ fun HomeScreen(vm: AppVm) {
                     )
                     DeviceCell("SoC", status?.soc?.ifBlank { "—" } ?: "—", Modifier.weight(1f))
                 }
-                // 运行状态固定四格：配置模式、运行模式、守护进程、SoC。
+                // 运行状态固定四格：配置模式、当前场景、守护进程、SoC。
                 Spacer(Modifier.height(14.dp))
                 WeightedRow {
                     SecondaryBtn("刷新", modifier = Modifier.weight(1f)) {
@@ -134,7 +134,7 @@ fun HomeScreen(vm: AppVm) {
         if (moduleCode != null && moduleCode < 1407) {
             SettingCard(title = "配套模块需要升级", icon = Icons.Info) {
                 val moduleName = Fmt.versionText(vm.prop.collectAsStateWithLifecycle().value.version)
-                CardDesc("当前生效模块：$moduleName（$moduleCode）。安装配套 v1.4.7 模块并重启后，普通应用才不会叠加默认交互倍率。")
+                CardDesc("当前生效模块：$moduleName · 版本代码 $moduleCode。更新配套模块并重启后可使用新版应用列表和状态接口。")
             }
         }
 

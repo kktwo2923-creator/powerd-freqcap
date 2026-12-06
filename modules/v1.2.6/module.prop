@@ -1,7 +1,0 @@
-id=powerd_freqcap
-name=自适配动态限频
-versionCode=1370
-version=v1.2.6
-author=Ktwo
-description=自适配多SoC频率管理 v1.2.6：参考 AZenith 结构优化守护——inotify 事件唤醒、run/cmd 即时命令、run/app_state 外部上报（screen/charging）、两级宽限、预测温控（负载/充电偏置）、逐游戏 games.json、日志限流与状态去抖。内置 APP 1.0.10（113）。
-updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap

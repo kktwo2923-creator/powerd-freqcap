@@ -143,7 +143,16 @@ class ForegroundPublisherService : AccessibilityService() {
     private fun observe(event: ForegroundWindowEvent?, refresh: Boolean, focusedOnly: Boolean) {
         if (!canSample()) return
         val snapshot = applicationWindows(event?.windowId)
-        val pkg = selectForegroundPackage(event, snapshot, imePackages, focusedOnly) ?: return
+        val pkg = selectForegroundPackage(event, snapshot, imePackages, focusedOnly)
+        if (pkg == null) {
+            // A focus-only poll can miss during animation. A full observation
+            // with no usable app must hand back to the daemon's cpuset reader.
+            if (!focusedOnly && lastPackage != null) {
+                lastPackage = null
+                publish(null)
+            }
+            return
+        }
         if (refresh || pkg != lastPackage) {
             lastPackage = pkg
             lastHeartbeat = SystemClock.uptimeMillis()

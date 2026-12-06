@@ -2,17 +2,21 @@
 
 `ktu` 是自适配动态限频的 `bin/powerd` 替代实现：按场景控制 CPU `scaling_max_freq`，并可选同步 WALT 簇上限、单独设置 GPU 上限。系统或温控的较严限制优先；不改最低频、调速器或频率节点权限。
 
-## 1.4.7 原生 App 版
+## 1.4.3 原生 App 版
 
-模块 `powerd_freqcap`、**v1.4.7 / 1407**，App **1.0.20 / 123**，配套原签名。默认普通应用直接使用 CPU 配置上限；应用列表修复 PackageManager Binder 输出重定向失败，进入应用页会强制刷新；设置页显示无障碍启用状态，但应用列表不依赖无障碍。首页运行状态固定四格，守护日志按外部接管和 WALT 状态限流并保留摘要。此前的应用场景策略、智能模式和 CPU/GPU/WALT 行为不变；模块不含 `webroot`，原生 API 位于 `app/api.sh`，不接入旧 OTA。
+模块 `powerd_freqcap` 的显示版本为 **v1.4.3 / 1408**，App 为 **1.1.0 / 124**，配套原签名。显示版本改名不是回退：内部版本代码比 v1.4.7 / 1407 和 App 1.0.20 / 123 更高。保留普通应用直接按配置上限、应用场景、智能模式、四格首页以及 CPU/GPU/WALT 行为。模块不含 `webroot`，原生 API 位于 `app/api.sh`。
+
+App 首次打开会在启动守护轮询前显示初始化：主动请求 Root，可打开系统设置启用无障碍或跳过。完成记录保存在本机，不随应用更新重置。应用清单不需要开无障碍。
+
+「设置 → 关于」提供应用和模块 OTA：从既有 HTTPS 发布源按 `versionCode` 检查更新，按大小和服务端哈希验证下载（支持 SHA-256、兼容旧 MD5）。APK 另核对包名、版本和签名，由 Android 安装器确认；模块 ZIP 核对模块 ID 与版本后保存，交给 Root 管理器安装。系统的“允许来自此来源”仅在用户点击安装更新时引导，不在初始化时索取。
 
 打包时只取运行依赖，裁剪发布版 `powerd` 的调试符号；附带的 App 必须与原 APK 同包名、同签名且版本与源码一致。`ktufps` 不随模块启动，用 `FPS_OUT` 可单独导出。
 
 ```sh
 cd ktu
-make package BASE=/path/to/原始底包.zip OUT=/path/to/freqcap-module-v1.4.7-app-only.zip \
-    APP_APK=/path/to/已用原证书签名的FreqCap-1.0.20.apk
-make test TEST_ARCHIVE=/path/to/freqcap-module-v1.4.7-app-only.zip
+make package BASE=/path/to/原始底包.zip OUT=/path/to/freqcap-module-v1.4.3-1408-app-only.zip \
+    APP_APK=/path/to/已用原证书签名的FreqCap-1.1.0.apk
+make test TEST_ARCHIVE=/path/to/freqcap-module-v1.4.3-1408-app-only.zip
 ```
 
 `APP_APK` 留空时生成不内嵌 APK 的测试包，仍只有原生 App 接口。配套 App 的 Gradle 工程在 `freqcap/`，发布时使用已有 `FREQCAP_*` 签名配置。App 包含内置无障碍前台发布器（需在系统无障碍设置中启用），守护优先读它的私有 `topapp.txt`，否则走系统 cpuset。`ktu/module/` 是另一个仅含核心和配置的独立包目录（ID `ktune`）。
@@ -81,10 +85,11 @@ powerd --device          # 输出 KEY=VALUE
 
 前台来源只使用 FreqCap 自带无障碍组件与系统兜底：
 
-1. FreqCap 无障碍推送：`/sdcard/Android/FreqCap/topapp.txt` 及共享存储别名。
-2. top-app cpuset：先读 `cgroup.procs`，节点缺失/空时才读 `tasks`；只有唯一合法应用包名才采纳，多候选或截断均判未知。
+1. FreqCap 私有无障碍提示：`/data/user_de/0/com.ktwo.freqcap/files/topapp.txt`。退出、息屏或查不到可用窗口时撤销；异常退出遗留提示超过 5 秒失效，在下一轮采样回退。
+2. 系统 top-app cpuset：先读 `cgroup.procs`，没有可用候选才读 `tasks`；排除输入法、WebView 沙箱和常驻通话辅助进程，只有唯一合法应用包名才采纳。多个真实候选或列表截断则显示未知。
+3. 旧 FreqCap 共享 `topapp.txt` 仅在系统没有可用候选时兼容，15 秒失效，不能覆盖有效或有歧义的系统观测。
 
-推送新鲜度 15 秒，包名按 Android 包名规则校验，并剥离 `:remote` 子进程名。桌面、输入法及模块黑名单应用被识别为明确黑名单，不继承上一个应用的场景。
+包名按 Android 规则校验，并剥离 `:remote` 子进程名。系统豁免和旧游戏规则不继承上一个应用的场景。
 
 系统豁免优先。对其他应用，单应用覆盖优先于本模块的 `powerd.conf` / `games.txt`；若旧名单重叠，则按「游戏 → 视频 → 音乐 → 社交 → 阅读 → 导航 → 相机」决定默认分类。`powerd --app-policies` 只读输出与守护同源的有效映射，不读取其他模块的配置。
 
@@ -197,4 +202,4 @@ make test       # 不需 root，验证 ELF、目标隔离、ringbuf、统计和�
 
 ## 前台数据源
 
-KTU 只读取 FreqCap 自带无障碍组件写入的 `FreqCap/topapp.txt`、本模块 `games.txt` 与系统 cpuset；不读取其他模块或应用的文件。
+KTU 的前台检测只读 FreqCap 自带无障碍组件的私有提示、系统 top-app cpuset、兼容的旧 FreqCap 共享提示，不读取 Kin 的运行数据。

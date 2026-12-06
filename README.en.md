@@ -1,36 +1,94 @@
-# freqcap-stack
+<div align="center">
 
-#### Description
-自适配动态限频 全栈工程：dore C++核心 / freqcap Android APP / 模块打包 v1.3.6 (1371) 主线（含 1.2.6–1.3.6fix1 历史版本） / ref_pack 规格 / soc_ref 参考 / fgd 帧率守护
+# FreqCap — Adaptive Frequency Capping for Android
 
-#### Software Architecture
-Software architecture description
+**Cap CPU clusters and GPU by scenario**: low caps at idle for battery and thermals, automatic hand-back to the system in games and heavy loads, grace-period restore on exit.
 
-#### Installation
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-11%2B-3DDC84.svg)](#requirements)
+[![Root](https://img.shields.io/badge/KernelSU%20%7C%20Magisk%20%7C%20APatch-supported-black.svg)](#requirements)
+[![Arch](https://img.shields.io/badge/arch-arm64--v8a-informational.svg)](#requirements)
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+[简体中文](README.md) · English
 
-#### Instructions
+</div>
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+---
 
-#### Contribution
+## What it is
 
-1.  Fork the repository
-2.  Create Feat_xxx branch
-3.  Commit your code
-4.  Create Pull Request
+FreqCap is a root-level frequency manager for Android (KernelSU / Magisk / APatch). It does one thing only: **write an upper bound for each CPU cluster and the GPU**, and make every write reversible.
 
+- Caps clusters (prime / gold+ / gold / little) and GPU by percentage, cutting idle and light-load power and heat.
+- Detects games and heavy loads, then **releases only the caps it owns**, handing frequency control back to the system.
+- Applies per-scenario multipliers (video / music / social / reading / navigation / camera / screen-off).
+- Supports per-app policy overrides, an adaptive "smart" mode, Qualcomm WALT cluster caps, and GPU level caps.
 
-#### Gitee Feature
+The daemon is written in C, statically linked for aarch64, with no third-party runtime dependencies. The companion app is Kotlin + Jetpack Compose.
 
-1.  You can use Readme\_XXX.md to support different languages, such as Readme\_en.md, Readme\_zh.md
-2.  Gitee blog [blog.gitee.com](https://blog.gitee.com)
-3.  Explore open source project [https://gitee.com/explore](https://gitee.com/explore)
-4.  The most valuable open source project [GVP](https://gitee.com/gvp)
-5.  The manual of Gitee [https://gitee.com/help](https://gitee.com/help)
-6.  The most popular members  [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+## Features
+
+- **Cap-only, fully reversible** — writes `scaling_max_freq` (GPU: KGSL `max_pwrlevel` or devfreq `max_freq`) and nothing else: no min-freq changes, no governor changes, no permission takeover. Every write is journaled and restored only if the node still holds the value this module wrote. Stricter external or thermal limits always win.
+- **Three modes** — `scene` (scenario multipliers), `smart` (six-state FSM with load / thermal / time-of-day learning, only ever lowering within the configured cap), `off`.
+- **Scenario multipliers** for video, music, social, reading, navigation, camera and screen-off; normal apps use the configured cap directly.
+- **Per-app policy** — assign any installed package to one of eight classes; stored in `app_policies.tsv`, hot-reloaded.
+- **Three-tier foreground detection, zero forks** — accessibility push (`topapp.txt` with freshness checks) → `/dev/cpuset/top-app` → last-known-good. `dumpsys` is never used by default (WindowManager binder can stall in D state during fullscreen games).
+- **WALT native cluster cap** — maps cpufreq policies to WALT clusters via topology and writes the whole vector atomically; backs off as soon as anything else changes it.
+- **GPU caps** — KGSL writes `max_pwrlevel` only (avoiding `max_gpuclk`'s thermal QoS path); standard devfreq writes `max_freq`.
+- **Frequency snapping** — every target is snapped *down* to a real `scaling_available_frequencies` entry so the kernel cannot round it up.
+- **App** — first-run setup (root request, optional accessibility), four-tile home, app policy editor, OTA for module and app with hash and signature checks.
+- **ktufps** — cross-ROM frame-submission probe (tracefs / eBPF) built from the target's own `libgui.so` symbols. Standalone diagnostic; never started by the daemon.
+
+## Layout
+
+| Path | Description |
+|---|---|
+| `ktu/` | Current native core (C, static aarch64): daemon, policies, in-module API (`app_api/`), frame probe (`tools/`), tests, standalone module skeleton |
+| `freqcap/` | Android app (Kotlin / Compose): UI, data layer, root shell channel |
+| `dore/` | Earlier C++ daemon (complete v1.3.x implementation, CMake + tests), kept as algorithm/spec reference |
+| `fgd/` | Frame-rate / foreground guard experiments |
+| `ref_pack/` | Design specifications: calibration, dynamic-follow algorithm, state protocol, stability checklist, frame measurement, thread affinity |
+| `soc_ref/` | Archived upstream module reference (third party — see [NOTICE.md](NOTICE.md)) |
+
+## Requirements
+
+| Item | Requirement |
+|---|---|
+| OS | Android 11+ (`minSdk 30`; core verified on Android 14 and 17) |
+| Root | KernelSU, Magisk or APatch |
+| ABI | arm64-v8a |
+| SoC | Snapdragon 8 series (KGSL + WALT caps); Dimensity and others use `scaling_max_freq` only |
+| Build (core) | `gcc` (musl or glibc, static), `make`, `python3` |
+| Build (app) | JDK 17, Android SDK 36, Gradle wrapper included |
+
+## Build
+
+```sh
+# Native core: powerd + ktufps
+cd ktu && make && make test
+
+# Module package (needs the historical base ZIP; SHA-256 pinned in package.py)
+cd ktu && make package BASE=/path/to/base.zip OUT=/path/to/module.zip APP_APK=/path/to/signed.apk
+
+# Android app (release signing via FREQCAP_KEYSTORE / FREQCAP_STORE_PASSWORD / FREQCAP_KEY_PASSWORD)
+cd freqcap && ./gradlew :app:assembleRelease
+
+# Earlier C++ core
+cd dore && cmake -S . -B build && cmake --build build && ctest --test-dir build
+```
+
+`make test` needs no root and never writes to real frequency nodes: GPU, WALT and frequency tables are injected through wrappers and fixture directories.
+
+## Status files
+
+`<module>/run/status` (atomic sample: schema, writer PID/start/boot ID, per-policy current / node ceiling / policy target / state, foreground, WALT, GPU), `<module>/run/device`, `<module>/state`, `<module>/powerd.log`. The app reads the same data through the in-module `app/api.sh`; a sample is considered live only if PID, process start time and boot ID all match.
+
+## License
+
+GNU General Public License v3.0 — see [LICENSE](LICENSE). Third-party code and trademarks: [NOTICE.md](NOTICE.md).
+
+## Credits
+
+- [AutoSystemBoost](https://github.com/krilikd-factory/AutoSystemBoost) (MIT) — six-state FSM, frequency envelope, time-of-day bucketing and session learning behind smart mode;
+- Kin / Kin-Daemon — reference for foreground priority, screen transitions, load hysteresis and thermal decisions;
+- [Soc-Freqcap](https://github.com/Mess1on/Soc-Freqcap) — the module shape and configuration vocabulary this project started from.

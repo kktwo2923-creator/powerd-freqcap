@@ -1,7 +1,0 @@
-[soc]
-soc = "SM8845"
-aliases = ["SM8845"]
-[cluster.mid]
-soft_limit_pct = 72
-[cluster.prime]
-floor_pct = 40

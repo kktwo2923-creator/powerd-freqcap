@@ -1,9 +1,0 @@
-[soc]
-soc = "dimensity9400"
-aliases = ["MT6991", "mt6991", "dimensity9400", "d9400"]
-[policy.policy0]
-soft_limit = 2100000
-[policy.policy4]
-soft_limit = 2600000
-[policy.policy7]
-soft_limit = 2900000

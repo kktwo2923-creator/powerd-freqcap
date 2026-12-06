@@ -1,7 +1,0 @@
-id=powerd_freqcap
-name=自适配动态限频
-versionCode=1373
-version=v1.3.6fix3
-author=Ktwo
-description=自适配多SoC频率管理 v1.3.6fix3（1373）：修复 min 接管热切换残留、GPU 档位写失败/漂移、GOV/游戏保活/GPU Boost 热重载、配置并发与停止延迟；补全六态智能模式、SoC 预设与学习，移除未实现护栏键。内置 APP 1.0.10（113）。
-updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap

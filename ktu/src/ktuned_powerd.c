@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 // KTU: drop-in powerd core for powerd_freqcap.
 // Foreground detection is owned by FreqCap; CPU control is a relinquishable max ceiling only.
 #define _GNU_SOURCE
@@ -29,7 +29,17 @@
 
 #define MAX_POL 8
 #define VERSION KTU_BUILD
-#define FG_TTL_SEC 15
+#define FG_PRIVATE_TTL_MS 5000
+#define FG_LEGACY_TTL_MS 15000
+#ifndef KTU_TOP_APP_PROCS
+#define KTU_TOP_APP_PROCS "/dev/cpuset/top-app/cgroup.procs"
+#endif
+#ifndef KTU_TOP_APP_TASKS
+#define KTU_TOP_APP_TASKS "/dev/cpuset/top-app/tasks"
+#endif
+#ifndef KTU_TOP_APP_PROC_ROOT
+#define KTU_TOP_APP_PROC_ROOT "/proc"
+#endif
 #ifndef KTU_FG_APP
 #define KTU_FG_APP "/data/user_de/0/com.ktwo.freqcap/files/topapp.txt"
 #endif
@@ -621,6 +631,9 @@ static int helper_process(const char *pkg)
         "android.process", "ttsengine", "ttsaccessibility", "accessibilityengine", "accessibilityservice",
         "sandboxed_process", "privileged_process"};
     if (!valid_package_name(pkg)) return 1;
+    /* On OnePlus the persistent call UI remains in top-app off-call. It is
+     * not proof of focus; an actual call window can still report via a11y. */
+    if (!strcmp(pkg, "com.android.incallui")) return 1;
     for (size_t i = 0; i < sizeof fragments / sizeof fragments[0]; i++)
         if (strstr(pkg, fragments[i])) return 1;
     if (!strncmp(pkg, "com.baidu.input", 15) || strstr(pkg, ".inputmethod")) return 1;
@@ -628,20 +641,21 @@ static int helper_process(const char *pkg)
     return 0;
 }
 
-static int read_fresh_push(const char *path, char *out, size_t n)
+static int read_fresh_push(const char *path, long long ttl_ms, char *out, size_t n)
 {
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
     if (fd < 0) return -1;
     struct stat st;
+    struct timespec clock;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size >= (off_t)n ||
-        st.st_size > 256) { close(fd); return -1; }
+        st.st_size > 256 || clock_gettime(CLOCK_REALTIME, &clock) != 0) { close(fd); return -1; }
     long long stamp = (long long)st.st_mtim.tv_sec * 1000LL + st.st_mtim.tv_nsec / 1000000;
-    long long age = (long long)time(NULL) * 1000LL - stamp;
-    if (age < -1000 || age >= FG_TTL_SEC * 1000LL) { close(fd); return -1; }
+    long long age = (long long)clock.tv_sec * 1000LL + clock.tv_nsec / 1000000 - stamp;
+    if (age < -1000 || age >= ttl_ms) { close(fd); return -1; }
     ssize_t r;
     do { r = read(fd, out, n - 1); } while (r < 0 && errno == EINTR);
     close(fd);
-    if (r <= 0 || r != st.st_size) return -1;
+    if (r <= 0 || r != st.st_size || memchr(out, '\0', (size_t)r)) return -1;
     out[r] = 0; trim_value(out);
     char *colon = strchr(out, ':'); if (colon) *colon = 0;
     return valid_package_name(out) ? 0 : -1;
@@ -660,16 +674,21 @@ static int scan_cgroup(const char *path, char *out, size_t n)
         if (!r) break;
         used += (size_t)r;
     }
-    char extra; ssize_t more = read(fd, &extra, 1); close(fd);
-    if (more > 0) return -3; /* Full candidate list required before accepting a fallback. */
+    char extra;
+    ssize_t more;
+    do { more = read(fd, &extra, 1); } while (more < 0 && errno == EINTR);
+    close(fd);
+    if (more != 0) return -3; /* Full candidate list required before accepting a fallback. */
     buf[used] = 0;
     char found[256] = {0};
     char *save = NULL;
     for (char *t = strtok_r(buf, "\n", &save); t; t = strtok_r(NULL, "\n", &save)) {
         char *end = NULL; long pid = strtol(t, &end, 10);
         if (end == t || *end || pid <= 0 || pid > 4194304) continue;
-        char proc[64], cmd[256]; snprintf(proc, sizeof proc, "/proc/%ld/cmdline", pid);
-        if (read_all(proc, cmd, sizeof cmd) != 0) continue;
+        char proc[512], cmd[512];
+        int len = snprintf(proc, sizeof proc, "%s/%ld/cmdline", KTU_TOP_APP_PROC_ROOT, pid);
+        if (len < 0 || (size_t)len >= sizeof proc || read_all(proc, cmd, sizeof cmd) != 0) continue;
+        trim_value(cmd);
         /* Kin TopAppCandidates: WebView sandbox/privileged helpers are not a
          * second focused app; inspect suffix before stripping process name. */
         if (strstr(cmd, ":sandboxed_process") || strstr(cmd, ":privileged_process")) continue;
@@ -686,33 +705,33 @@ static int scan_cgroup(const char *path, char *out, size_t n)
 static int read_top_app(char *out, size_t n)
 {
     /* cgroup.procs wins; tasks is only the missing/empty-node fallback. */
-    int r = scan_cgroup("/dev/cpuset/top-app/cgroup.procs", out, n);
-    if (r == -1) r = scan_cgroup("/dev/cpuset/top-app/tasks", out, n);
+    int r = scan_cgroup(KTU_TOP_APP_PROCS, out, n);
+    if (r == -1) r = scan_cgroup(KTU_TOP_APP_TASKS, out, n);
     return r;
 }
 
 static void detect_foreground(void)
 {
     char buf[512]; /* 255-byte package plus optional newline, whitespace or process suffix. */
-    static const char *paths[] = {
-        KTU_FG_APP,
-        KTU_FG_PUSH,
-        KTU_FG_PUSH_ALT,
-    };
-    for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
-        if (read_fresh_push(paths[i], buf, sizeof buf) == 0) {
-            snprintf(g_fg, sizeof g_fg, "%s", buf);
-            snprintf(g_fg_src, sizeof g_fg_src, "freqcap_accessibility");
-            (void)time(NULL);
-            return;
-        }
+    g_fg[0] = g_fg_src[0] = 0;
+    if (read_fresh_push(KTU_FG_APP, FG_PRIVATE_TTL_MS, buf, sizeof buf) == 0) {
+        snprintf(g_fg, sizeof g_fg, "%s", buf);
+        snprintf(g_fg_src, sizeof g_fg_src, "freqcap_accessibility");
+        return;
     }
-    if (read_top_app(buf, sizeof buf) == 0) {
+    int r = read_top_app(buf, sizeof buf);
+    if (r == 0) {
         snprintf(g_fg, sizeof g_fg, "%s", buf);
         snprintf(g_fg_src, sizeof g_fg_src, "top_app_cpuset");
         return;
     }
-    g_fg[0] = g_fg_src[0] = 0;
+    /* Legacy FreqCap hints are a last resort on ROMs with no usable group.
+     * Never choose a file over an ambiguous or truncated kernel snapshot. */
+    if (r == -1 && (read_fresh_push(KTU_FG_PUSH, FG_LEGACY_TTL_MS, buf, sizeof buf) == 0 ||
+                    read_fresh_push(KTU_FG_PUSH_ALT, FG_LEGACY_TTL_MS, buf, sizeof buf) == 0)) {
+        snprintf(g_fg, sizeof g_fg, "%s", buf);
+        snprintf(g_fg_src, sizeof g_fg_src, "freqcap_accessibility");
+    }
 }
 
 static int scene_pct(void)

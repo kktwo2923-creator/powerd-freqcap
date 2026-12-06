@@ -50,37 +50,51 @@ object Shell {
     @Volatile
     private var suPath: String? = null
 
-    private suspend fun resolveSu(): String {
-        suPath?.let { return it }
+    private val suMutex = Mutex()
+
+    /** Initial setup is user-triggered and allows time to answer the Root manager. */
+    internal suspend fun requestRootForSetup() = withContext(Dispatchers.IO) {
+        resolveSu(timeoutMs = 45_000)
+        Unit
+    }
+
+    private suspend fun resolveSu(timeoutMs: Long = 6_000): String = suMutex.withLock {
+        suPath?.let { return@withLock it }
         for (cand in SU_CANDIDATES) {
-            val ok = try {
-                val p = ProcessBuilder(cand, "-c", "echo K2ROOT").redirectErrorStream(true).start()
-                p.outputStream.close()
-                // 先起读线程再 waitFor：su 首次授权会弹 Magisk/KSU 对话框，
-                // 同步 readBytes() 会一直阻塞，下面的 6 秒超时永远走不到，
-                // 表现就是「打开 APP 卡在加载中」。
-                val buf = java.io.ByteArrayOutputStream()
-                val reader = thread(isDaemon = true) {
-                    try {
-                        p.inputStream.copyTo(buf)
-                    } catch (_: Exception) {
+            val proc = try {
+                ProcessBuilder(cand, "-c", "id -u").redirectErrorStream(true).start()
+            } catch (_: java.io.IOException) {
+                continue // Try another executable only if this one could not start.
+            }
+            val output = java.io.ByteArrayOutputStream()
+            val reader = thread(isDaemon = true) {
+                runCatching {
+                    proc.inputStream.use { input ->
+                        val bytes = ByteArray(1024)
+                        while (true) {
+                            val n = input.read(bytes)
+                            if (n < 0) break
+                            if (output.size() + n <= 4096) output.write(bytes, 0, n)
+                        }
                     }
                 }
-                val finished = p.waitFor(6, TimeUnit.SECONDS)
-                if (!finished) {
-                    p.destroyForcibly()
-                    reader.join(300)
-                    false
-                } else {
-                    reader.join(500)
-                    buf.toString(Charsets.UTF_8.name()).contains("K2ROOT")
-                }
-            } catch (e: Exception) {
-                false
             }
-            if (ok) {
-                suPath = cand
-                return cand
+            try {
+                proc.outputStream.close()
+                val limit = android.os.SystemClock.elapsedRealtime() + timeoutMs
+                while (proc.isAlive && android.os.SystemClock.elapsedRealtime() < limit) kotlinx.coroutines.delay(50)
+                if (proc.isAlive) throw NoRootException()
+                reader.join(500)
+                if (!reader.isAlive && proc.exitValue() == 0 &&
+                    output.toString(Charsets.UTF_8.name()).lineSequence().any { it.trim() == "0" }) {
+                    suPath = cand
+                    return@withLock cand
+                }
+                // A denied grant must not trigger requests through other aliases of su.
+                throw NoRootException()
+            } finally {
+                if (proc.isAlive) proc.destroyForcibly()
+                runCatching { proc.inputStream.close() }
             }
         }
         throw NoRootException()

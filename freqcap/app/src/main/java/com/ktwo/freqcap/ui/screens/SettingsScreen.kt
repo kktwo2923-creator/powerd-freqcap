@@ -1,15 +1,11 @@
 package com.ktwo.freqcap.ui.screens
 
-import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ktwo.freqcap.service.ForegroundPublisherService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -148,7 +144,7 @@ fun SettingsScreen(vm: AppVm) {
         SectionCard(modifier = Modifier.padding(top = 12.dp)) {
             ArrowPreference(
                 title = "关于",
-                summary = "模块信息 · 更新日志 · 联系方式",
+                summary = "在线更新 · 模块信息 · 更新日志",
                 onClick = { showAbout = true },
             )
         }
@@ -261,16 +257,6 @@ fun SettingsScreen(vm: AppVm) {
         }
     }
 }
-
-private fun isForegroundServiceEnabled(context: Context): Boolean = runCatching {
-    val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-        ?: return@runCatching false
-    manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        .any { service ->
-            val info = service.resolveInfo.serviceInfo
-            info.packageName == context.packageName && info.name == ForegroundPublisherService::class.java.name
-        }
-}.getOrDefault(false)
 
 @Composable
 private fun SectionCard(

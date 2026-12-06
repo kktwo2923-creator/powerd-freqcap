@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# SPDX-License-Identifier: GPL-2.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Run in a fresh device temp directory containing ktufps and frames.jar.
 set -eu
 cd "$1"

@@ -36,12 +36,14 @@ def run_fixture(root, archive=None, asynchronous=False):
     prog = mod / 'bin/powerd'
     gpu = root / 'sys/class/kgsl/kgsl-3d0'
     defs = {'KTU_CPU_ROOT': cpu, 'KTU_WALT_CAP_NODE': walt, 'KTU_FG_PUSH': fg, 'KTU_FG_PUSH_ALT': fg,
-            'KTU_FG_APP': native_fg, 'KTU_GPU_SYSFS_ROOT': root / 'sys'}
+            'KTU_FG_APP': native_fg, 'KTU_GPU_SYSFS_ROOT': root / 'sys',
+            'KTU_TOP_APP_PROCS': root / 'top-app.procs', 'KTU_TOP_APP_TASKS': root / 'top-app.tasks',
+            'KTU_TOP_APP_PROC_ROOT': root / 'proc'}
     compiler = shlex.split(os.environ.get('CC', 'cc'))
     sp.run(compiler + ['-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter'] +
            [f'-D{k}="{p}"' for k, p in defs.items()] + ['-o', str(prog)] +
            [str(ROOT / f'src/{name}.c') for name in ('ktuned_powerd', 'walt_cap', 'gpu_cap', 'device_info', 'app_policy', 'smart_policy', 'smart_sample')], check=True)
-    assert sp.check_output([prog, '--version'], text=True).strip() == 'ktu-1.4.7'
+    assert sp.check_output([prog, '--version'], text=True).strip() == 'ktu-1.4.3'
     if archive:
         (mod / 'app').mkdir()
         with zipfile.ZipFile(archive) as z:
@@ -119,7 +121,7 @@ def run_fixture(root, archive=None, asynchronous=False):
         assert stopped['alive'] == 0 and stopped['walt_supported'] is True
         assert stopped['runtime_sample'] == 'stopped' and stopped['configured_mode'] == 'advanced'
         assert stopped['limit_mode'] == '' and stopped['cpu'] == []
-        assert stopped['sampled_at_boottime_ms'] == 0 and stopped['module_version_code'] == 1407
+        assert stopped['sampled_at_boottime_ms'] == 0 and stopped['module_version_code'] == 1408
         assert stopped['gpu_supported'] is True and stopped['gpu_requested'] is False
         assert stopped['walt_state'] == stopped['gpu_state'] == 'stopped'
         before = config.read_bytes(), config.stat().st_mtime_ns
@@ -162,7 +164,7 @@ def run_fixture(root, archive=None, asynchronous=False):
             state = api()
             assert state['alive'] == 1 and state['fg'] == 'com.test.daily'
             assert state['status_schema'] == 2 and state['runtime_sample'] == 'current'
-            assert state['core_version'] == '1.4.7' and state['sample_interval_sec'] == 1
+            assert state['core_version'] == '1.4.3' and state['sample_interval_sec'] == 1
             assert abs(state['sampled_at_boottime_ms'] - int(time.clock_gettime(time.CLOCK_BOOTTIME)*1000)) < 3000
             assert state['cpu'] == [
                 {'pol':'policy0','current_khz':400000,'max_khz':1200000,'target_khz':1200000,'configured_khz':1200000,'cap_state':'active'},
@@ -213,12 +215,38 @@ def run_fixture(root, archive=None, asynchronous=False):
         assert (gpu / 'max_gpuclk').read_text() == '900000000\n'
         print('PASS GPU: writes only max_pwrlevel, verifies readback, independent of CPU scene multiplier')
 
-        # Kin-style FreqCap publisher takes precedence over stale external hints.
+        # Real device topology: an ordinary app, the persistent call UI and WebView helpers.
+        procs, tasks = root/'top-app.procs', root/'top-app.tasks'
+        for pid, name in ((71, 'com.test.daily  '), (72, 'com.android.incallui'),
+                          (73, 'com.google.android.webview:sandboxed_process0'),
+                          (74, 'com.oplus.ttsaccessibilityengine:tts'), (75, 'com.test.other')):
+            proc = root/'proc'/str(pid)
+            proc.mkdir(parents=True)
+            (proc/'cmdline').write_bytes(name.encode() + b'\0')
+        procs.write_text('72\n73\n74\n71\n')
+        tasks.write_text('75\n')
+        fg.write_text('com.test.game\n')  # A compatibility hint must not mask the live cpuset.
         native_fg.write_text('com.test.game\n')
         wait_until(lambda: read_status()['fg'] == 'com.test.game' and read_status()['scene'] == 'game', daemon)
-        native_fg.unlink()
+        native_fg.unlink()  # Explicit disable / unbind.
+        wait_until(lambda: read_status()['fg'] == 'com.test.daily' and
+                   read_status()['fg_src'] == 'top_app_cpuset', daemon)
+        native_fg.write_text('com.test.game\n')
+        wait_until(lambda: read_status()['fg'] == 'com.test.game', daemon)
+        old = time.time() - 6
+        os.utime(native_fg, (old, old))  # Forced process death with no cleanup callback.
         wait_until(lambda: read_status()['fg'] == 'com.test.daily', daemon)
-        print('PASS foreground: private app publisher takes precedence; cpuset/external remains fallback')
+        procs.write_text('71\n72\n75\n')
+        wait_until(lambda: read_status()['fg'] == '' and read_status()['scene'] == 'unknown', daemon)
+        procs.unlink()
+        wait_until(lambda: read_status()['fg'] == 'com.test.other' and
+                   read_status()['fg_src'] == 'top_app_cpuset', daemon)
+        tasks.unlink()
+        native_fg.unlink()
+        fg.write_text('com.test.daily\n')
+        wait_until(lambda: read_status()['fg'] == 'com.test.daily' and
+                   read_status()['fg_src'] == 'freqcap_accessibility', daemon)
+        print('PASS foreground: native hint expiry/disable, real cpuset despite helper and old game, true ambiguity, tasks and legacy fallback')
 
         if archive:
             assert api_cmd('mode_set', 'smart').stdout.strip() == 'OK'

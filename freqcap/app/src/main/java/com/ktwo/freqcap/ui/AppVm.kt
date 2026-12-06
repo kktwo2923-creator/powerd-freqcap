@@ -122,10 +122,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     private var pollJob: Job? = null
+    private var connectJob: Job? = null
     private val statusMutex = Mutex()
 
-    /** 失败后重试：清缓存重新探测。 */
+    /** 失败后仅在用户点击重试时清缓存重新探测。 */
     fun retry() {
+        if (connectJob?.isActive == true) return
         Shell.reset()
         _phase.value = Phase.Loading
         _diag.value = ""
@@ -133,11 +135,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun start() {
-        if (_phase.value == Phase.Ready) return
-        viewModelScope.launch {
+        if (_phase.value != Phase.Loading || connectJob?.isActive == true) return
+        connectJob = viewModelScope.launch {
             try {
                 Shell.moduleDir()
                 _phase.value = Phase.Ready
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Shell.NoModuleException) {
                 _diag.value = e.diag
                 _phase.value = Phase.NoModule

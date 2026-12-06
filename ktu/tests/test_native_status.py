@@ -20,7 +20,7 @@ def run(root, archive):
     (root / 'bin/powerd').write_text('''#!/bin/sh
 case "$1" in
   --probe-detail) [ -f "$FIX_ID" ] && cat "$FIX_ID" ;;
-  --version) printf 'ktu-1.4.7\\n' ;;
+  --version) printf 'ktu-1.4.3\\n' ;;
   --capabilities) printf '{"walt_supported":true,"gpu_supported":true}\\n' ;;
   *) exit 42 ;;
 esac
@@ -35,7 +35,7 @@ esac
     def api(*args):
         return json.loads(sp.check_output(['sh', root/'app/api.sh', *args], text=True, env=env, timeout=5))
 
-    data = {'status_schema':2, 'core_version':'1.4.7', 'state':'game', 'limit_mode':'advanced',
+    data = {'status_schema':2, 'core_version':'1.4.3', 'state':'game', 'limit_mode':'advanced',
             'writer_pid':441, 'writer_start':5000, 'writer_boot_id':boot,
             'sampled_at_boottime_ms':4001, 'sample_interval_sec':60,
             'last_seen':3801, 'fg':'com.example.old', 'game_pkg':'com.example.old', 'scene':'game',

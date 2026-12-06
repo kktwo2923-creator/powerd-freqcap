@@ -1,7 +1,0 @@
-id=powerd_freqcap
-name=自适配动态限频
-versionCode=1296
-version=v1.2.9
-author=Ktwo
-description=自适配多SoC动态限频：日用可选辅助调速（保持原调速器），游戏可选系统或 FAS 帧感知接管；常态按百分比限频，退出自动恢复。已知表支持SM8850/SM8750/SM8845/SM8650/SM8550/SM7675及MT6993/MT6991/MT6989，未列机型全自适配。
-updateJson=https://ktwo.top:8443/ota/api/module.json?project=freqcap

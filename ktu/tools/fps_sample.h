@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0 */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 #ifndef KTU_FPS_SAMPLE_H
 #define KTU_FPS_SAMPLE_H
 
