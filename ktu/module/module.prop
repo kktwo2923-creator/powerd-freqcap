@@ -1,6 +1,6 @@
 id=ktune
 name=KTU 自适应动态限频核心
-version=v1.4.1
-versionCode=1401
+version=v1.4.4
+versionCode=1410
 author=Ktwo
 description=KTU 极简动态限频：仅限制 scaling_max_freq 与可选 WALT cap；支持基础、进阶和关闭，附带独立 ktufps 帧提交诊断。

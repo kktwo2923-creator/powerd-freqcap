@@ -33,6 +33,11 @@ json_number() {
   if valid_dec "$1" "$2"; then printf '%s' "$1"; else printf 0; fi
 }
 
+# Optional smart measurements retain -1 for unavailable; clamp nothing into a false reading.
+smart_number() {
+  if valid_dec "$1" "$2" && [ "$1" -le "$3" ]; then printf '%s' "$1"; else printf '%s' -1; fi
+}
+
 read_identity() {
   _pid= _start= _alive=0
   local token p start extra
@@ -50,6 +55,7 @@ read_runtime_sample() {
   _writer_pid= _writer_start= _writer_boot= _sample_ms=0 _interval=0 _last=
   _fg= _fg_src= _game= _scene= _screen= _soc= _cpu= _cpu_data= _cpu_seen=' ' _cpu_config=' '
   _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
+  _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
   _gpu= _gpu_state=stopped _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0
   _walt_state=stopped _walt_n=0 _walt_enabled= _walt_supported= _walt_reason=none
   read_identity
@@ -70,6 +76,9 @@ read_runtime_sample() {
       gpu_pct) _gpu_pct=$v ;; gpu_state) _gpu_state=$v ;; gpu_current_hz) _gpu_current=$v ;; gpu_cap_hz) _gpu_cap=$v ;;
       smart_state) _smart_state=$v ;; smart_alpha) _smart_alpha=$v ;;
       smart_confidence) _smart_confidence=$v ;; smart_bucket) _smart_bucket=$v ;;
+      smart_cpu_pct) _smart_cpu=$v ;; smart_cpu_peak_pct) _smart_peak=$v ;; smart_gpu_pct) _smart_gpu=$v ;;
+      smart_soc_mc) _smart_soc=$v ;; smart_skin_mc) _smart_skin=$v ;;
+      smart_learning) _smart_learning=$v ;; smart_reduced_policies) _smart_reduced=$v ;;
       cpu_config_policy[0-9]|cpu_config_policy[1-2][0-9]|cpu_config_policy3[01])
         valid_dec "$v" 10 && _cpu_config="$_cpu_config${k#cpu_config_}:$v " ;;
       cpu_policy[0-9]|cpu_policy[1-2][0-9]|cpu_policy3[01])
@@ -122,6 +131,7 @@ clear_runtime_sample() {
   _state=$_runtime _run_mode= _core_version= _sample_ms=0 _interval=0 _last=
   _fg= _fg_src= _game= _scene= _screen= _soc= _cpu=
   _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
+  _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
   _walt_enabled= _walt_supported= _walt_reason=none _walt_n=0 _walt_state=$_runtime
   _gpu= _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0 _gpu_state=$_runtime
 }
@@ -152,8 +162,8 @@ EOF
   case "$_walt_n" in [0-8]) ;; *) _walt_n=0 ;; esac
   case "$_gpu_state" in active|idle|disabled|yielded|floor|pending|unavailable|unsupported|stopped) ;; *) _gpu_state=pending ;; esac
   case "$_smart_state" in inactive|waiting|deep_idle|light_idle|moderate|heavy|sustained|gaming|exempt) ;; *) _smart_state= ;; esac
-  valid_dec "$_smart_alpha" 4 || _smart_alpha=0
-  valid_dec "$_smart_confidence" 4 || _smart_confidence=0
+  _smart_alpha=$(smart_number "$_smart_alpha" 4 1000)
+  _smart_confidence=$(smart_number "$_smart_confidence" 4 1000)
   case "$_smart_bucket" in -1|[0-9]|10|11) ;; *) _smart_bucket=-1 ;; esac
   version_code=$(awk -F= '$1=="versionCode"{print $2;exit}' "$MODDIR/module.prop" 2>/dev/null)
   if [ -z "$_core_version" ]; then
@@ -185,10 +195,14 @@ EOF
     "$_core_version" "$(json_number "$version_code" 9)" "$_runtime" "$_state" "$_alive" "$_paused" "$_pid" "$(read_saved_mode "$mode")" "$_run_mode"
   printf '"sampled_at_boottime_ms":%s,"sample_interval_sec":%s,"last_seen":"%s","screen":"%s","scene":"%s","soc":"%s","fg":"%s","fg_src":"%s","game_pkg":"%s","engine":"bin",' \
     "$(json_number "$_sample_ms" 16)" "$(json_number "$_interval" 2)" "$_last" "$_screen" "$_scene" "$(jesc "$_soc")" "$_fg" "$_fg_src" "$_game"
+  printf '"smart_cpu_pct":%s,"smart_cpu_peak_pct":%s,"smart_gpu_pct":%s,"smart_soc_mc":%s,"smart_skin_mc":%s,"smart_learning":%s,"smart_reduced_policies":%s,' \
+    "$(smart_number "$_smart_cpu" 3 100)" "$(smart_number "$_smart_peak" 3 100)" "$(smart_number "$_smart_gpu" 3 100)" \
+    "$(smart_number "$_smart_soc" 6 140000)" "$(smart_number "$_smart_skin" 6 140000)" \
+    "$(smart_number "$_smart_learning" 1 1)" "$(smart_number "$_smart_reduced" 1 8)"
   printf '"walt_supported":%s,"walt_requested":%s,"walt_state":"%s","walt_reason":"%s","walt_active_clusters":%s,"gpu_supported":%s,"gpu_requested":%s,"gpu_state":"%s","gpu_result":"%s","gpu_current_hz":%s,"gpu_cap_hz":%s,"smart_state":"%s","smart_alpha":%s,"smart_confidence":%s,"smart_bucket":%s,"cpu":[%s]}\n' \
     "$_walt_visible" "$_walt_requested" "$_walt_state" "$_walt_reason" "$_walt_n" "$_gpu_visible" "$_gpu_requested" "$_gpu_state" "$_gpu" \
     "$(json_number "$_gpu_current" 12)" "$(json_number "$_gpu_cap" 12)" "$_smart_state" \
-    "$(json_number "$_smart_alpha" 4)" "$(json_number "$_smart_confidence" 4)" "$_smart_bucket" "$_cpu"
+    "$_smart_alpha" "$_smart_confidence" "$_smart_bucket" "$_cpu"
 )
 
 cmd_mode_get() (

@@ -31,7 +31,7 @@ The daemon is written in C, statically linked for aarch64, with no third-party r
 - **Cap-only, fully reversible** — writes `scaling_max_freq` (GPU: KGSL `max_pwrlevel` or devfreq `max_freq`) and nothing else: no min-freq changes, no governor changes, no permission takeover. Every write is journaled and restored only if the node still holds the value this module wrote. Stricter external or thermal limits always win.
 - **Three modes** — `scene` (scenario multipliers), `smart` (six-state FSM with load / thermal / time-of-day learning, only ever lowering within the configured cap), `off`.
 - **Scenario multipliers** for video, music, social, reading, navigation, camera and screen-off; normal apps use the configured cap directly.
-- **Per-app policy** — assign any installed package to one of eight classes; stored in `app_policies.tsv`, hot-reloaded.
+- **Per-app policy and blacklist** — set a policy in Apps. A foreground blacklisted app returns only FreqCap-owned CPU, GPU and WALT limits to the system; leaving reapplies the policy. Choices in `app_policies.tsv` are hot-reloaded.
 - **Three-tier foreground detection, zero forks** — accessibility push (`topapp.txt` with freshness checks) → `/dev/cpuset/top-app` → last-known-good. `dumpsys` is never used by default (WindowManager binder can stall in D state during fullscreen games).
 - **WALT native cluster cap** — maps cpufreq policies to WALT clusters via topology and writes the whole vector atomically; backs off as soon as anything else changes it.
 - **GPU caps** — KGSL writes `max_pwrlevel` only (avoiding `max_gpuclk`'s thermal QoS path); standard devfreq writes `max_freq`.
@@ -72,7 +72,7 @@ The repository ships **source only** — release binaries, historical module arc
 # Native core: powerd + ktufps
 cd ktu && make && make test
 
-# Module package (needs the historical base ZIP; SHA-256 pinned in package.py)
+# Module package (original base ZIP or native module build 1408; SHA-256 pinned in package.py)
 cd ktu && make package BASE=/path/to/base.zip OUT=/path/to/module.zip APP_APK=/path/to/signed.apk
 
 # Android app (release signing via FREQCAP_KEYSTORE / FREQCAP_STORE_PASSWORD / FREQCAP_KEY_PASSWORD)

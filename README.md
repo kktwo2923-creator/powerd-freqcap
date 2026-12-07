@@ -32,7 +32,7 @@ FreqCap 是一款运行在 Root 环境（KernelSU / Magisk / APatch）下的 And
 - **只做上限，可撤销**：只写 `scaling_max_freq`（GPU 只写 `max_pwrlevel` 或 devfreq `max_freq`）。不改最低频、不改调速器参数、不接管频率节点权限；所有写入前先记录账本，关闭 / 退出 / 游戏交还时只恢复自己写过的值。系统或温控给出更严格的限制时立即让步。
 - **三档运行模式**：`限频`（场景倍率，`LIMIT_MODE=scene`）、`智能`（六态 FSM + 负载 / 温度 / 时段学习，`smart`）、`关闭`（`off`，恢复并停止守护）。
 - **场景限频**：视频、音乐、社交、阅读、导航、相机、息屏七类，默认名单内置，可自定义；普通应用与未知前台直接使用配置上限，不额外乘系数。
-- **单应用策略**：为任意已安装应用指定八个类别之一（含"普通应用"覆盖），写入模块内 `app_policies.tsv`，热加载、无需重启。
+- **单应用策略与黑名单**：在「应用」页为已安装应用指定策略。选择「黑名单 · 系统接管」时，只撤销 FreqCap 自己写过的 CPU、GPU 和 WALT 上限，离开该应用自动重新应用策略；保存写入 `app_policies.tsv`，热加载。
 - **前台检测三层，零 fork**：FreqCap 无障碍私有推送（`topapp.txt`，带新鲜度校验）→ `/dev/cpuset/top-app` 直读 → 上次有效前台兜底。默认**不执行 `dumpsys`**（游戏全屏时 WindowManager binder 可能进 D 态并阻塞主循环）。
 - **WALT 原生 cluster cap**：按 `cpu_capacity` / `topology/cluster_id` 把 cpufreq policy 映射到 WALT cluster，整组向量原子写入 `/proc/sys/walt/sched_high_perf_cluster_freq_cap`，外部改动即让步。
 - **GPU 上限**：KGSL 只写 `max_pwrlevel`（避开 `max_gpuclk` 的热限制 QoS 路径），标准 devfreq 只写 `max_freq`；GPU 上限独立于 CPU 场景倍率。
@@ -115,7 +115,7 @@ make package \
   APP_APK=/path/to/已签名的FreqCap.apk   # 留空则生成不内嵌 APK 的包
 ```
 
-`package.py` 会校验底包 SHA-256（`475379eb…ef6`）、只提取运行依赖、裁剪发布版 `powerd` 的调试符号，并校验内嵌 APK 的包名、版本与签名证书。
+`package.py` 只接受 SHA-256 固定的原始底包（`475379eb…ef6`）或原生版 1408 模块包（`3f50a902…fdd`）。打包时仅提取运行依赖、裁剪发布版 `powerd` 的调试符号，并校验内嵌 APK 的包名、版本与签名证书。
 
 只想装核心、不需要完整模块外壳时，`ktu/module/` 是一个独立的极简模块骨架（模块 ID `ktune`，含 `powerd.conf` 与启动脚本）：把 `make` 产出的 `powerd`（需要帧探针时再加 `ktufps`）复制到 `ktu/module/bin/`，整个目录就是一个可刷入的模块。
 

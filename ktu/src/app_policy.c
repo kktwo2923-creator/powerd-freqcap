@@ -23,7 +23,7 @@ struct app_policy_entry {
 };
 
 static const char *const names[APP_STRATEGY_COUNT] = {
-    "default", "game", "media", "music", "social", "reading", "navigation", "camera"
+    "default", "game", "media", "music", "social", "reading", "navigation", "camera", "blacklist"
 };
 static const char *const keys[APP_STRATEGY_COUNT] = {
     [APP_MEDIA] = "SCENE_MEDIA_PKGS", [APP_MUSIC] = "SCENE_MUSIC_PKGS",
@@ -115,7 +115,7 @@ static int load_conf(struct app_policies *p, FILE *f)
             ++v;
         }
         for (int i = APP_MEDIA; i < APP_STRATEGY_COUNT; ++i) {
-            if (strcmp(key, keys[i])) continue;
+            if (!keys[i] || strcmp(key, keys[i])) continue;
             free(values[i]);
             values[i] = strdup(v);
             if (!values[i]) rc = -1;
@@ -221,7 +221,7 @@ enum app_strategy app_policies_find(const struct app_policies *p, const char *pk
 void app_policies_print(const struct app_policies *p)
 {
     const char *sep = "";
-    fputs("{\"policies\":{", stdout);
+    fputs("{\"supports_blacklist\":true,\"policies\":{", stdout);
     for (size_t i = 0; i < p->count; ++i) {
         const struct app_policy_entry *e = &p->entries[i];
         if (e->strategy == APP_DEFAULT) continue;

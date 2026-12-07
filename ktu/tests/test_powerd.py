@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess as sp
@@ -37,16 +38,23 @@ def run_fixture(root, archive=None, asynchronous=False):
     gpu = root / 'sys/class/kgsl/kgsl-3d0'
     defs = {'KTU_CPU_ROOT': cpu, 'KTU_WALT_CAP_NODE': walt, 'KTU_FG_PUSH': fg, 'KTU_FG_PUSH_ALT': fg,
             'KTU_FG_APP': native_fg, 'KTU_GPU_SYSFS_ROOT': root / 'sys',
+            'KTU_SMART_SYSFS_ROOT': root / 'sys', 'KTU_SMART_PROC_STAT': root / 'proc.stat',
             'KTU_TOP_APP_PROCS': root / 'top-app.procs', 'KTU_TOP_APP_TASKS': root / 'top-app.tasks',
             'KTU_TOP_APP_PROC_ROOT': root / 'proc'}
     compiler = shlex.split(os.environ.get('CC', 'cc'))
     sp.run(compiler + ['-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter'] +
            [f'-D{k}="{p}"' for k, p in defs.items()] + ['-o', str(prog)] +
            [str(ROOT / f'src/{name}.c') for name in ('ktuned_powerd', 'walt_cap', 'gpu_cap', 'device_info', 'app_policy', 'smart_policy', 'smart_sample')], check=True)
-    assert sp.check_output([prog, '--version'], text=True).strip() == 'ktu-1.4.3'
+    header = (ROOT / 'src/version.h').read_text()
+    expected_version = re.search(r'^#define KTU_VERSION "([^"\n]+)"$', header, re.M)[1]
+    expected_code = int(re.search(r'^#define KTU_VERSION_CODE (\d+)$', header, re.M)[1])
+    assert sp.check_output([prog, '--version'], text=True).strip() == f'ktu-{expected_version}'
     if archive:
         (mod / 'app').mkdir()
         with zipfile.ZipFile(archive) as z:
+            props = dict(line.split('=', 1) for line in z.read('module.prop').decode().splitlines() if '=' in line)
+            assert props['id'] == 'powerd_freqcap'
+            assert props['version'] == f'v{expected_version}' and int(props['versionCode']) == expected_code
             for name in ('app/api.sh', 'powerd.sh', 'module.prop'):
                 (mod / name).write_bytes(z.read(name))
     (cpu / 'cpufreq').mkdir(parents=True)
@@ -121,7 +129,7 @@ def run_fixture(root, archive=None, asynchronous=False):
         assert stopped['alive'] == 0 and stopped['walt_supported'] is True
         assert stopped['runtime_sample'] == 'stopped' and stopped['configured_mode'] == 'advanced'
         assert stopped['limit_mode'] == '' and stopped['cpu'] == []
-        assert stopped['sampled_at_boottime_ms'] == 0 and stopped['module_version_code'] == 1408
+        assert stopped['sampled_at_boottime_ms'] == 0 and stopped['module_version_code'] == expected_code
         assert stopped['gpu_supported'] is True and stopped['gpu_requested'] is False
         assert stopped['walt_state'] == stopped['gpu_state'] == 'stopped'
         before = config.read_bytes(), config.stat().st_mtime_ns
@@ -164,7 +172,7 @@ def run_fixture(root, archive=None, asynchronous=False):
             state = api()
             assert state['alive'] == 1 and state['fg'] == 'com.test.daily'
             assert state['status_schema'] == 2 and state['runtime_sample'] == 'current'
-            assert state['core_version'] == '1.4.3' and state['sample_interval_sec'] == 1
+            assert state['core_version'] == expected_version and state['sample_interval_sec'] == 1
             assert abs(state['sampled_at_boottime_ms'] - int(time.clock_gettime(time.CLOCK_BOOTTIME)*1000)) < 3000
             assert state['cpu'] == [
                 {'pol':'policy0','current_khz':400000,'max_khz':1200000,'target_khz':1200000,'configured_khz':1200000,'cap_state':'active'},
@@ -253,8 +261,15 @@ def run_fixture(root, archive=None, asynchronous=False):
             wait_until(lambda: api()['limit_mode'] == 'smart', daemon)
             smart_state = api()
             assert smart_state['configured_mode'] == 'smart'
-            assert smart_state['smart_state'] in {'waiting', 'moderate', 'light_idle'}
+            assert smart_state['smart_state'] == 'waiting' and smart_state['smart_cpu_pct'] == -1
             assert all(row['target_khz'] <= row['configured_khz'] for row in smart_state['cpu'])
+            assert api('conf_get')['SMART_LEARN'] == '1'
+            assert api_cmd('conf_set','SMART_LEARN','2',check=False).returncode != 0
+            assert api_cmd('conf_set','SMART_LEARN','0').stdout.strip() == 'OK'
+            wait_until(lambda: read_status()['smart_learning'] == '0', daemon)
+            assert api()['smart_learning'] == 0 and api()['pid'] == str(daemon.pid)
+            assert api_cmd('conf_set','SMART_LEARN','1').stdout.strip() == 'OK'
+            wait_until(lambda: read_status()['smart_learning'] == '1', daemon)
             assert api_cmd('mode_set', 'basic').stdout.strip() == 'OK'
             assert api('conf_get')['SCENE_ENABLED'] == '1'
             assert api('mode_get')['configured_mode'] == 'basic'
@@ -405,6 +420,34 @@ def run_fixture(root, archive=None, asynchronous=False):
         wait_until(lambda: read_status()['scene'] == 'interactive', runner)
         assert (mod / 'games.txt').read_bytes() == original_games and config.read_text() == settings
         assert overrides.read_text().splitlines().count('com.test.game\tdefault') == 1
+        direct = json.loads(apply_cmd('--app-policies').stdout)
+        assert direct['supports_blacklist'] is True
+        if archive: assert api('app_policies_get')['supports_blacklist'] is True
+        walt.write_text('2147483647 2147483647\n')
+        # The next process will re-probe WALT, which the earlier isolated no-WALT case removed.
+        apply_cmd('--stop')
+        assert runner.wait(5) == 0
+        runner = sp.Popen([prog, '--daemon', '--config', config], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        children.append(runner)
+        wait_until(lambda: pair() == (1200000, 1000000) and gpu_value() == 600000000 and
+                   vector() == (1200000, 2147483647), runner)
+        set_policy('com.test.game','blacklist')
+        assert read_policies()['com.test.game'] == 'blacklist'  # Explicit choice wins over inherited games and video.
+        wait_until(lambda: read_status()['scene'] == 'blacklist' and not read_status()['game_pkg'] and
+                   pair() == (2000000, 1000000) and vector() == (2147483647,)*2 and gpu_value() == 900000000, runner)
+        if archive:
+            assert api_cmd('mode_set','smart').stdout.strip() == 'OK'
+            wait_until(lambda: read_status()['smart_state'] == 'exempt', runner)
+            assert api()['scene'] == 'blacklist' and api()['smart_state'] == 'exempt'
+            assert api_cmd('mode_set','advanced').stdout.strip() == 'OK'
+            wait_until(lambda: read_status()['limit_mode'] == 'advanced', runner)
+        fg.write_text('com.test.daily\n')
+        wait_until(lambda: pair() == (1200000, 1000000) and gpu_value() == 600000000, runner)
+        fg.write_text('com.test.game\n')
+        wait_until(lambda: read_status()['scene'] == 'blacklist' and gpu_value() == 900000000, runner)
+        set_policy('com.test.game','default')
+        wait_until(lambda: read_status()['scene'] == 'interactive' and gpu_value() == 600000000, runner)
+        print('PASS blacklist: explicit override, CPU/GPU/WALT release with external cap preserved, both modes, app exit and removal')
         long_pkg = 'com.' + 'a'*246 + '.long'
         assert len(long_pkg)==255
         set_policy(long_pkg,'game')

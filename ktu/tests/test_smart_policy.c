@@ -14,7 +14,7 @@ static const char *test_name;
 static struct smart_sample sample(void)
 {
     return (struct smart_sample){.ms = 1000, .epoch = 1760000000,
-        .interval_sec = 5, .bucket = 6, .cpu_pct = 0, .gpu_pct = 0,
+        .interval_sec = 5, .bucket = 6, .cpu_pct = 0, .cpu_peak_pct = -1, .gpu_pct = 0,
         .soc_mc = 40000, .skin_mc = -1, .battery_pct = 70,
         .discharging = 1, .screen_on = 1};
 }
@@ -222,8 +222,60 @@ static void caps_and_mode_reset(void)
     CHECK(smart_cap_khz(SMART_WAITING, 500, 0, 3, 2200000) == 2200000UL);
 }
 
+static void single_core_and_thermal_anchor(void)
+{
+    struct smart_policy p;
+    struct smart_sample s = sample();
+    reset(&p);
+    struct smart_decision d = smart_policy_tick(&p, &s);
+    unsigned long idle = smart_decision_cap_khz(&d, 1, 2, 4396800);
+    s.soc_mc = 85000;
+    d = step(&p, &s, 5);
+    CHECK(d.state == SMART_SUSTAINED && d.hot_anchor == SMART_LIGHT_IDLE);
+    unsigned long hot = smart_decision_cap_khz(&d, 1, 2, 4396800);
+    CHECK(hot <= idle);
+    s.soc_mc = 50000;
+    d = step(&p, &s, 5);
+    CHECK(d.state == SMART_SUSTAINED && d.alpha >= 700);
+    CHECK(smart_decision_cap_khz(&d, 1, 2, 4396800) <= hot);
+    reset(&p); s = sample();
+    CHECK(smart_policy_tick(&p, &s).state == SMART_LIGHT_IDLE);
+    s.cpu_pct = 12; s.cpu_peak_pct = 100;
+    (void)step(&p, &s, 5);
+    CHECK(step(&p, &s, 5).state == SMART_MODERATE);
+    for (int i = 0; i < 6; ++i) CHECK(step(&p, &s, 5).state == SMART_MODERATE);
+}
+
+static void learning_gaps_and_switch(void)
+{
+    struct smart_policy p;
+    struct smart_sample s = sample();
+    reset(&p);
+    (void)smart_policy_tick(&p, &s);
+    for (int i = 0; i < 8; ++i) (void)step(&p, &s, 5);
+    s.skip_learning = 1;
+    CHECK(step(&p, &s, 5).state != SMART_EXEMPT);
+    CHECK(p.session.measured_ms == 40000);
+    s.skip_learning = 0;
+    for (int i = 0; i < 7; ++i) (void)step(&p, &s, 5);
+    CHECK(p.session.measured_ms == 70000);
+    s.bucket = 8;
+    (void)step(&p, &s, 5);
+    CHECK(p.model_dirty && p.buckets[6].observations == 25 && p.session.bucket == 8);
+    p.buckets[8] = (struct smart_bucket){900, 1600, s.epoch};
+    CHECK(step(&p, &s, 5).alpha == 900);
+    s.learning_off = 1;
+    struct smart_decision d = step(&p, &s, 5);
+    CHECK(d.alpha == 500 && d.bucket == -1 && p.session.ticks == 0 && p.buckets[8].alpha == 900);
+    s.soc_mc = 85000;
+    d = step(&p, &s, 5);
+    CHECK(d.state == SMART_SUSTAINED && d.alpha >= 700);
+}
+
 int main(void)
 {
+    RUN(single_core_and_thermal_anchor);
+    RUN(learning_gaps_and_switch);
     RUN(states_warmup_and_thermal);
     RUN(cooldown_and_dwell);
     RUN(gpu_sleep_game_exempt);

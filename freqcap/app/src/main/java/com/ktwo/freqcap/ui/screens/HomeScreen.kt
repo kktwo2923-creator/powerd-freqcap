@@ -138,6 +138,8 @@ fun HomeScreen(vm: AppVm) {
             }
         }
 
+        SmartStatusCard(telemetry, configuredMode)
+
         SettingCard(title = "各簇 CPU 上限与实测", icon = Icons.Chip) {
             val rows = CpuConfigEstimate.overview(orig, clusters, telemetry)
             CardDesc("配置上限＝已保存百分比对应的可用频点；普通应用不叠加额外倍率。明确场景/息屏或智能策略可进一步下调目标；节点上限/当前＝实际读回，亦可能由系统、温控或其他模块改写。")

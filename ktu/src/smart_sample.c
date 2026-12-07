@@ -47,28 +47,66 @@ static int read_number(const char *path, int low, int high, int percent)
     return *end ? -1 : (int)value;
 }
 
-static int cpu_usage(struct smart_sampler *s)
+static void reset_cpus(struct smart_sampler *s)
 {
-    char text[512];
-    unsigned long long f[8] = {0};
-    if (!read_text(KTU_SMART_PROC_STAT, text, sizeof text) || strncmp(text, "cpu ", 4) ||
-        sscanf(text + 4, "%llu %llu %llu %llu %llu %llu %llu %llu",
-               &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7]) < 8) {
-        s->cpu_valid = 0; return -1;
-    }
-    unsigned long long delta = 0, idle = 0;
-    int valid = s->cpu_valid;
+    s->cpu.valid = 0;
+    for (size_t i = 0; i < SMART_MAX_CPUS; ++i) s->cores[i].valid = 0;
+    s->last_cpu_ms = 0;
+}
+
+static int cpu_delta(struct smart_cpu_counter *c, const char *text)
+{
+    uint64_t total = 0, idle = 0;
+    int valid = c->valid;
     for (size_t i = 0; i < 8; ++i) {
-        if (f[i] < s->cpu[i] || f[i] - s->cpu[i] > 1000000000ULL) valid = 0;
+        text += strspn(text, " \t");
+        if (*text < '0' || *text > '9') { c->valid = 0; return -1; }
+        char *end;
+        errno = 0;
+        uint64_t counter = (uint64_t)strtoull(text, &end, 10);
+        if (errno || (*end && *end != ' ' && *end != '\t' && *end != '\n')) {
+            c->valid = 0; return -1;
+        }
+        if (counter < c->fields[i] || counter - c->fields[i] > 1000000000ULL) valid = 0;
         else {
-            unsigned long long d = f[i] - s->cpu[i];
-            delta += d;
+            uint64_t d = counter - c->fields[i];
+            total += d;
             if (i == 3 || i == 4) idle += d;
         }
-        s->cpu[i] = f[i];
+        c->fields[i] = counter;
+        text = end;
     }
-    s->cpu_valid = 1;
-    return valid && delta ? (int)((delta - idle) * 100 / delta) : -1;
+    c->valid = 1;
+    return valid && total ? (int)((total - idle) * 100 / total) : -1;
+}
+
+static int cpu_usage(struct smart_sampler *s, int *peak)
+{
+    *peak = -1;
+    FILE *fp = fopen(KTU_SMART_PROC_STAT, "re");
+    if (!fp) { reset_cpus(s); return -1; }
+    char text[512];
+    if (!fgets(text, sizeof text, fp) || strncmp(text, "cpu ", 4) || !strchr(text, '\n')) {
+        fclose(fp); reset_cpus(s); return -1;
+    }
+    int avg = cpu_delta(&s->cpu, text + 4);
+    uint64_t seen = 0;
+    while (fgets(text, sizeof text, fp) && !strncmp(text, "cpu", 3)) {
+        if (!strchr(text, '\n') || text[3] < '0' || text[3] > '9') break;
+        char *end;
+        unsigned long id = strtoul(text + 3, &end, 10);
+        if (id >= SMART_MAX_CPUS || (*end != ' ' && *end != '\t')) continue;
+        uint64_t bit = UINT64_C(1) << id;
+        if (seen & bit) continue;
+        seen |= bit;
+        int used = cpu_delta(&s->cores[id], end);
+        if (used > *peak) *peak = used;
+    }
+    if (ferror(fp)) { *peak = -1; reset_cpus(s); avg = -1; }
+    fclose(fp);
+    for (size_t i = 0; i < SMART_MAX_CPUS; ++i)
+        if (!(seen & (UINT64_C(1) << i))) s->cores[i].valid = 0;
+    return avg;
 }
 
 static int gpu_usage(struct smart_sampler *s)
@@ -135,7 +173,7 @@ struct smart_sample smart_sample_read(struct smart_sampler *s, int64_t ms, int i
                                       int screen_on, int game, int exempt)
 {
     struct smart_sample m = {.ms = ms, .interval_sec = interval_sec, .bucket = -1,
-        .cpu_pct = -1, .gpu_pct = -1, .soc_mc = -1, .skin_mc = -1, .battery_pct = -1,
+        .cpu_pct = -1, .cpu_peak_pct = -1, .gpu_pct = -1, .soc_mc = -1, .skin_mc = -1, .battery_pct = -1,
         .screen_on = screen_on, .game = game, .exempt = exempt};
     time_t epoch = time(NULL);
     struct tm tm;
@@ -144,9 +182,12 @@ struct smart_sample smart_sample_read(struct smart_sampler *s, int64_t ms, int i
     }
     char status[48];
     m.discharging = read_text(BATTERY "status", status, sizeof status) && !strcmp(status, "Discharging");
-    if (game || exempt || !screen_on) { s->cpu_valid = 0; return m; }
+    if (game || exempt || !screen_on) { reset_cpus(s); return m; }
     if (!s->next_scan || ms >= s->next_scan) discover(s, ms);
-    m.cpu_pct = cpu_usage(s);
+    int64_t gap_limit = (interval_sec > 0 ? (int64_t)interval_sec : 1) * 2000 + 5000;
+    if (s->last_cpu_ms > 0 && (ms <= s->last_cpu_ms || ms - s->last_cpu_ms > gap_limit)) reset_cpus(s);
+    m.cpu_pct = cpu_usage(s, &m.cpu_peak_pct);
+    s->last_cpu_ms = ms;
     m.gpu_pct = gpu_usage(s);
     m.battery_pct = read_number(BATTERY "capacity", 0, 100, 0);
     for (unsigned int i = 0; i < s->sensor_count; ++i) {

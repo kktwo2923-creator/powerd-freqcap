@@ -25,6 +25,10 @@ test: $(TOOL)
 	"$$d/test_gpu_cap"; \
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_smart_policy" tests/test_smart_policy.c src/smart_policy.c; \
 	"$$d/test_smart_policy"; \
+	$(CC) $(CFLAGS) -Werror -DKTU_SMART_PROC_STAT='"'"$$d"'/stat"' -DKTU_SMART_SYSFS_ROOT='"'"$$d"'/sys"' -o "$$d/test_smart_sample" tests/test_smart_sample.c src/smart_sample.c src/smart_policy.c; \
+	"$$d/test_smart_sample"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_smart_runtime" tests/test_smart_runtime.c $(filter-out src/ktuned_powerd.c src/smart_sample.c,$(SRC)); \
+	"$$d/test_smart_runtime"; \
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_no_interactive" tests/test_no_interactive_multiplier.c src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c; \
 	"$$d/test_no_interactive"; \
 	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime -o "$$d/test_log_guard" tests/test_log_guard.c src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c; \

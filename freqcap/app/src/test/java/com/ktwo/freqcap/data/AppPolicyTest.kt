@@ -11,6 +11,7 @@ class AppPolicyTest {
         assertEquals(
             listOf(
                 "default" to "普通应用",
+                "blacklist" to "黑名单 · 系统接管",
                 "game" to "游戏",
                 "media" to "视频",
                 "music" to "音乐",
@@ -65,6 +66,15 @@ class AppPolicyTest {
         assertFalse("android" in snapshot)
         assertEquals(AppPolicy.Default, snapshot.policyFor("android"))
         assertEquals(AppPolicy.Media, snapshot.policyFor("com.example.video"))
+    }
+
+    @Test
+    fun readsBlacklistOnlyFromConfirmedModuleCapability() {
+        val fresh = parseAppPolicySnapshot("""{"supports_blacklist":true,"policies":{"com.example.bypass":"blacklist"}}""")
+        assertEquals(true, fresh.supportsBlacklist)
+        assertEquals(AppPolicy.Blacklist, fresh.policies.policyFor("com.example.bypass"))
+        assertFalse(parseAppPolicySnapshot("""{"policies":{}}""").supportsBlacklist)
+        assertFalse(parseAppPolicySnapshot("""{"supports_blacklist":"true","policies":{}}""").supportsBlacklist)
     }
 
     @Test

@@ -81,18 +81,23 @@ fun AppsScreen(vm: AppVm) {
     val focus = LocalFocusManager.current
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
-    var configuredOnly by rememberSaveable { mutableStateOf(false) }
+    var savedFilter by rememberSaveable { mutableStateOf(0) }
+    val filter = if (savedFilter == 2 && !state.supportsBlacklist) 0 else savedFilter
+    val configuredOnly = filter == 1
     var expandedPkg by rememberSaveable { mutableStateOf<String?>(null) }
 
     // The screen leaves composition when switching tabs: always query installed
     // packages on entry, including retrying a previous failed or cached read.
     LaunchedEffect(vm) { vm.loadAppPolicies(force = true) }
-    LaunchedEffect(query, configuredOnly) { listState.scrollToItem(0) }
+    LaunchedEffect(query, filter) { listState.scrollToItem(0) }
 
     val appliedApps = remember(inventory.apps, state.policies) {
         installedAppsWithPolicies(inventory.apps, state.policies.keys)
     }
-    val pool = if (configuredOnly) appliedApps else inventory.apps
+    val blacklistApps = remember(appliedApps, state.policies) {
+        appliedApps.filter { state.policies[it.pkg] == AppPolicy.Blacklist }
+    }
+    val pool = when (filter) { 1 -> appliedApps; 2 -> blacklistApps; else -> inventory.apps }
     val shown = remember(pool, query) { searchAppInventory(pool, query) }
     val refreshBusy = inventory.loading || state.loading || state.savingPkg != null
 
@@ -123,7 +128,8 @@ fun AppsScreen(vm: AppVm) {
                     ) { vm.loadAppPolicies(force = true) }
                 },
             ) {
-                CardDesc("游戏与豁免应用交还 KTU 施加的上限；视频、音乐等分类在启用场景限频后生效。「智能」还按负载与温度自适应。只显示已安装应用；列表由 Root 模块查询，无需开启无障碍。")
+                CardDesc("展开应用可选「黑名单 · 系统接管」：在该应用前台时解除 FreqCap 自己的 CPU、GPU 和 WALT 上限，离开后恢复策略。只列已安装应用，无需开启无障碍。")
+                if (state.loaded && !state.supportsBlacklist) HintText("当前模块不支持黑名单，请升级配套模块。")
                 ColGap(8)
                 PolicySearchField(query) {
                     query = it
@@ -131,11 +137,12 @@ fun AppsScreen(vm: AppVm) {
                 }
                 ColGap(8)
                 SegRow(
-                    listOf("全部应用", "已设策略 (${appliedApps.size})"),
-                    if (configuredOnly) 1 else 0,
+                    listOf("全部应用", "已设策略 (${appliedApps.size})") +
+                        if (state.supportsBlacklist) listOf("黑名单 (${blacklistApps.size})") else emptyList(),
+                    filter,
                 ) {
-                    if (configuredOnly != (it == 1)) {
-                        configuredOnly = it == 1
+                    if (filter != it) {
+                        savedFilter = it
                         expandedPkg = null
                     }
                 }
@@ -160,6 +167,8 @@ fun AppsScreen(vm: AppVm) {
             item {
                 val message = when {
                     inventory.loading || state.loading -> "正在读取应用与策略…"
+                    filter == 2 && query.isNotBlank() -> "黑名单中没有匹配的应用。"
+                    filter == 2 -> "暂无已安装应用加入黑名单。可到「全部应用」设置。"
                     configuredOnly && query.isNotBlank() -> "没有匹配的已设策略应用，可切换至「全部应用」。"
                     query.isNotBlank() -> "没有匹配的已安装应用。"
                     configuredOnly && state.loaded -> "已安装应用中暂无已设策略的应用。"
@@ -176,6 +185,7 @@ fun AppsScreen(vm: AppVm) {
                 policy = state.policies.policyFor(pkg).takeIf { state.loaded },
                 expanded = pkg == expandedPkg,
                 enabled = state.canEdit,
+                supportsBlacklist = state.supportsBlacklist,
                 saving = state.savingPkg == pkg,
                 feedback = state.feedback?.takeIf { it.pkg == pkg },
                 onToggle = {
@@ -232,6 +242,7 @@ private fun PolicyAppRow(
     policy: AppPolicy?,
     expanded: Boolean,
     enabled: Boolean,
+    supportsBlacklist: Boolean,
     saving: Boolean,
     feedback: AppPolicyFeedback?,
     onToggle: () -> Unit,
@@ -307,6 +318,7 @@ private fun PolicyAppRow(
                 ColGap(4)
                 Column(Modifier.selectableGroup()) {
                     for (option in AppPolicy.entries) {
+                        if (option == AppPolicy.Blacklist && !supportsBlacklist) continue
                         val selected = option == policy
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))

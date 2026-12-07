@@ -58,10 +58,16 @@ esac
     assert live['cpu'] == [{'pol':'policy0','current_khz':1113600,'max_khz':1228800,
                             'target_khz':1555200,'cap_state':'yielded','configured_khz':1862400}]
     (root / 'powerd.conf').write_text('LIMIT_MODE=smart\nSCENE_ENABLED=1\n')
-    write_data(limit_mode='smart', smart_state='moderate', smart_alpha=550, smart_confidence=800, smart_bucket=6)
+    write_data(limit_mode='smart', smart_state='moderate', smart_alpha=550, smart_confidence=800, smart_bucket=6,
+               smart_cpu_pct=12, smart_cpu_peak_pct=97, smart_gpu_pct=-1, smart_soc_mc=52000,
+               smart_skin_mc=152000, smart_learning=0, smart_reduced_policies=2)
     smart = api('status')
     assert smart['configured_mode'] == smart['limit_mode'] == 'smart'
     assert smart['smart_state'] == 'moderate' and smart['smart_alpha'] == 550
+    for key, expected in {'smart_cpu_pct':12, 'smart_cpu_peak_pct':97, 'smart_gpu_pct':-1,
+                          'smart_soc_mc':52000, 'smart_skin_mc':-1, 'smart_learning':0,
+                          'smart_reduced_policies':2}.items():
+        assert smart[key] == expected, (key, smart[key])
     assert smart['cpu'][0]['configured_khz'] == 1862400
     (root / 'powerd.conf').write_text('LIMIT_MODE=scene\nWALT_CAP_ENABLED=1\nGPU_CAP_ENABLED=1\nGPU_PCT=70\n')
     write_data()
@@ -72,6 +78,7 @@ esac
         assert status['state'] == expected and status['sampled_at_boottime_ms'] == 0
         assert status['limit_mode'] == status['fg'] == status['scene'] == status['gpu_result'] == ''
         assert status['cpu'] == [] and status['gpu_current_hz'] == status['gpu_cap_hz'] == 0
+        assert status['smart_state'] == '' and status['smart_cpu_pct'] == status['smart_learning'] == -1
         assert status['walt_active_clusters'] == 0 and status['walt_supported'] is True
         assert api('mode_get')['mode'] == ''
 

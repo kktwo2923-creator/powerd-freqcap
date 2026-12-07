@@ -12,6 +12,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 BASE_HASH = '475379eb99e383f3f8d98b8e15ea7b623b3f3266ef6247f69965dbbf101a9ef6'
+NATIVE_BASE_HASH = '3f50a9027b5a88e4d3253ffd5707e86911a5348a8350d2049f81f69e54602fdd'
 # Signing certificate of the original FreqCap APK in the pinned base ZIP.
 APP_CERT = '0a6a6575d8631f5eca1ad7519636a2f9a222b85e215eacec5092c00dc5806850'
 
@@ -81,8 +82,9 @@ def build(args):
     version_h = (ROOT / 'src/version.h').read_text()
     version = re.search(r'^#define KTU_VERSION "([^"\n]+)"$', version_h, re.M)[1]
     code = re.search(r'^#define KTU_VERSION_CODE (\d+)$', version_h, re.M)[1]
-    if hashlib.sha256(args.base.read_bytes()).hexdigest() != BASE_HASH:
-        raise ValueError('底包 SHA-256 与用户提供的原始 ZIP 不一致')
+    digest = hashlib.sha256(args.base.read_bytes()).hexdigest()
+    if digest not in (BASE_HASH, NATIVE_BASE_HASH):
+        raise ValueError('底包 SHA-256 与原始 ZIP、原生版 1408 均不一致')
     outputs = [args.output] + ([args.fps_out] if args.fps_out else [])
     if len({p.resolve() for p in outputs}) != len(outputs):
         raise ValueError('模块和诊断工具必须使用不同输出路径')
@@ -170,17 +172,30 @@ exit 0
 
     update('module.prop', props)
     update('powerd.conf', conf)
-    update('customize.sh', customize)
-    update('service.sh', service)
+    if digest == BASE_HASH:
+        update('customize.sh', customize)
+        update('service.sh', service)
+        update('uninstall.sh', uninstall)
+    else:
+        update('customize.sh', lambda s: re.sub(r'(已安装 KTU 精简版 v)[0-9.]+', rf'\g<1>{version}', s))
+    def keep_smart_model(s):
+        marker = '# 内置 APP：刷入时直接安装'
+        pos = s.index(marker)
+        return s[:pos] + (
+            'if [ -n "$OLD_DIR" ] && [ ! -L "$OLD_DIR/run" ] && _ktu_sleep_safe_snapshot "$OLD_DIR/run/smart-model"; then\n'
+            '  mkdir -p "$MODPATH/run" || abort "无法创建模块状态目录"\n'
+            '  cp -f "$OLD_DIR/run/smart-model" "$MODPATH/run/smart-model" || abort "无法迁移智能学习记录"\n'
+            '  set_perm "$MODPATH/run/smart-model" 0 0 0644\n'
+            'fi\n\n'
+        ) + s[pos:]
+    update('customize.sh', keep_smart_model)
     files[NATIVE_API] = build_native_api()
-    update('uninstall.sh', uninstall)
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
     files['updatelog.txt'] = (f'v{version} / {code} 原生 App 版。\n'
-                              '新增一次性初始化：引导 Root 授权和可选的无障碍前台检测。\n'
-                              '设置 → 关于：可检查和下载应用、模块更新。\n'
-                              '无障碍退出或提示失效后优先回到系统 top-app，排除常驻通话与 WebView 辅助进程。\n'
-                              '保留已配置的普通应用上限、场景策略、CPU/GPU/WALT 和智能模式。\n').encode()
+                              '应用黑名单：前台命中时仅归还本模块的 CPU、GPU 和 WALT 限制；离开自动恢复。\n'
+                              '智能模式：识别单核负载，未知前台仍按负载和温度决策；支持关闭时段学习。\n'
+                              '首页查看实时智能档位、采样和目标下调情况；旧配置、授权流程和 OTA 保持兼容。\n').encode()
     if args.app_apk:
         put_app(files, args.app_apk, args.aapt2, args.apksigner)
     else:

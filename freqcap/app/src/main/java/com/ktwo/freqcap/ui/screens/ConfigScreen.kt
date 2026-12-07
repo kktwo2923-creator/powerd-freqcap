@@ -74,6 +74,18 @@ private fun GlobalSection(vm: AppVm) {
         }
     }
 
+    if (LimitMode.fromWire(orig["LIMIT_MODE"]) == LimitMode.Advanced && "SMART_LEARN" in conf) {
+        SectionTitle("智能模式")
+        SettingCard {
+            SwitchField(
+                label = "时段学习",
+                checked = conf["SMART_LEARN"]?.trim() != "0",
+                enabled = modeTarget == null && !saving && !busy,
+                summary = "按工作日、周末与时段学习。关闭时保留旧记录但不使用，负载与温度决策仍生效；修改后点保存。",
+            ) { vm.setConf("SMART_LEARN", if (it) "1" else "0") }
+        }
+    }
+
     if ("INTERVAL" in conf) {
         SectionTitle("守护进程")
         SettingCard {

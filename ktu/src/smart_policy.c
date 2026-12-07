@@ -28,6 +28,8 @@ const char *smart_state_name(enum smart_state s)
 
 static void enter(struct smart_policy *p, enum smart_state state, int64_t ms)
 {
+    p->hot_anchor = state == SMART_SUSTAINED ? p->state : SMART_WAITING;
+    p->hot_alpha_floor = state == SMART_SUSTAINED ? p->last_alpha : 0;
     p->state = p->pending = state;
     p->entered = ms;
     p->pending_count = 0;
@@ -39,6 +41,7 @@ void smart_policy_reset(struct smart_policy *p)
     p->last_tick = p->wake = 0;
     p->busy_est = -1;
     p->battery_low = 0;
+    p->last_alpha = 500;
     memset(&p->session, 0, sizeof p->session);
 }
 
@@ -97,7 +100,8 @@ static void finish_session(struct smart_policy *p, const struct smart_sample *m)
 {
     int i = p->session.bucket;
     int64_t ms = p->session.measured_ms;
-    if (i < 0 || i >= SMART_BUCKETS || m->epoch <= 0 || ms < 60000 || p->session.ticks < 3) return;
+    if (i < 0 || i >= SMART_BUCKETS || m->epoch <= 0 || m->epoch < p->session.epoch ||
+        ms < 60000 || p->session.ticks < 3) return;
     int dur = ms < 600000 ? 25 : ms < 1800000 ? 50 : ms < 5400000 ? 100 : 125;
     int cool = p->session.hottest > 0 && p->session.hottest < 55000 && p->session.ticks >= 5;
     int night = bucket_class(i) == 0;
@@ -117,23 +121,40 @@ static void finish_session(struct smart_policy *p, const struct smart_sample *m)
 
 static void learn(struct smart_policy *p, const struct smart_sample *m, int temp, int64_t dt)
 {
-    if (!m->screen_on) {
-        if (p->session.ticks && m->discharging && !m->game && !m->exempt) finish_session(p, m);
+    if (m->learning_off || m->exempt || m->game || !m->discharging) {
         p->session.ticks = 0;
         return;
     }
-    /* Do not learn external/game-controlled windows, charging, or telemetry gaps. */
-    if (m->exempt || m->game || !m->discharging || m->bucket < 0 ||
-        temp <= 0 || (m->cpu_pct < 0 && m->gpu_pct < 0)) { p->session.ticks = 0; return; }
+    if (!m->screen_on) {
+        if (p->session.ticks) finish_session(p, m);
+        p->session.ticks = 0;
+        return;
+    }
+    if (m->bucket < 0 || m->bucket >= SMART_BUCKETS || m->epoch <= 0 ||
+        (p->session.ticks && m->epoch < p->session.epoch)) { p->session.ticks = 0; return; }
+    if (p->session.ticks && p->session.bucket != m->bucket) {
+        finish_session(p, m);
+        p->session.ticks = 0;
+    }
+    /* Do not count missing signals. Brief app switches must not erase accumulated evidence. */
+    if (m->skip_learning || temp <= 0 || (m->cpu_pct < 0 && m->cpu_peak_pct < 0 && m->gpu_pct < 0)) {
+        if (p->session.ticks) {
+            p->session.gap_ms += dt;
+            if (p->session.gap_ms > 20000) p->session.ticks = 0;
+        }
+        return;
+    }
     if (!p->session.ticks) {
         memset(&p->session, 0, sizeof p->session);
         p->session.bucket = m->bucket;
         p->session.start_battery = m->battery_pct;
         p->session.last_battery = -1;
-    } else {
+    } else if (!p->session.gap_ms) {
         p->session.measured_ms += dt;
         if (p->state == SMART_SUSTAINED || p->state == SMART_HEAVY) p->session.heavy_ms += dt;
     }
+    p->session.gap_ms = 0;
+    p->session.epoch = m->epoch;
     if (p->session.ticks < 1000000) ++p->session.ticks;
     p->session.hottest = max(p->session.hottest, temp);
     p->session.max_skin = max(p->session.max_skin, m->skin_mc);
@@ -162,7 +183,7 @@ struct smart_decision smart_policy_tick(struct smart_policy *p, const struct sma
         if (p->state != state) enter(p, state, m->ms);
         p->busy_est = -1;
         p->wake = 0;
-    } else if (m->cpu_pct < 0 && m->gpu_pct < 0 && temp < THERM_VETO) {
+    } else if (m->cpu_pct < 0 && m->cpu_peak_pct < 0 && m->gpu_pct < 0 && temp < THERM_VETO) {
         /* Without useful signals, use the configured ordinary scene, not a guessed static cap. */
         enter(p, SMART_WAITING, m->ms);
         p->busy_est = -1;
@@ -176,7 +197,9 @@ struct smart_decision smart_policy_tick(struct smart_policy *p, const struct sma
         int was_mod = was_heavy || p->state == SMART_MODERATE;
         int gpu_heavy = m->gpu_pct >= (was_heavy ? 65 : 80);
         int heavy = cpu >= (was_heavy ? 70 : 80) || (gpu_heavy && cpu >= 50);
-        int moderate = gpu_heavy || cpu >= (was_mod ? 45 : 60);
+        /* A single busy thread is real demand, but not whole-device HEAVY. */
+        int single_core = m->cpu_peak_pct >= (was_mod ? 72 : 88);
+        int moderate = gpu_heavy || single_core || cpu >= (was_mod ? 45 : 60);
         int hot = temp >= THERM_VETO || (heavy && temp >= THERM_ENTER && m->ms - p->wake >= 45000);
         enum smart_state want = hot ? SMART_SUSTAINED : heavy ? SMART_HEAVY : moderate ? SMART_MODERATE : SMART_LIGHT_IDLE;
         if (temp >= THERM_VETO) {
@@ -200,8 +223,8 @@ struct smart_decision smart_policy_tick(struct smart_policy *p, const struct sma
                 enter(p, want, m->ms);
         }
     }
-    int conf;
-    int i = resolve(p, m->bucket, m->epoch, &conf);
+    int conf = 0;
+    int i = m->learning_off || m->exempt || m->game ? -1 : resolve(p, m->bucket, m->epoch, &conf);
     int scale = conf < 350 ? 250 : conf < 650 ? 250 + (conf - 350) * 350 / 300 : 600 + (conf - 650) * 400 / 350;
     int alpha = i < 0 ? 500 : 500 + (p->buckets[i].alpha - 500) * scale / 1000;
     if (m->battery_pct >= 0) {
@@ -210,7 +233,13 @@ struct smart_decision smart_policy_tick(struct smart_policy *p, const struct sma
     } else p->battery_low = 0;
     if (p->battery_low && m->discharging) alpha = max(alpha, 800);
     if (temp >= THERM_VETO) alpha = max(alpha, 700);
-    return (struct smart_decision){p->state, alpha, conf, i};
+    if (p->state == SMART_SUSTAINED) {
+        p->hot_alpha_floor = max(p->hot_alpha_floor, alpha);
+        alpha = p->hot_alpha_floor;
+    }
+    p->last_alpha = alpha;
+    return (struct smart_decision){.state = p->state, .alpha = alpha, .confidence = conf,
+        .bucket = i, .hot_anchor = p->hot_anchor};
 }
 
 static int interp(int low, int high, int t) { return low + (int)((int64_t)(high - low) * t / 1000); }
@@ -261,6 +290,16 @@ unsigned long smart_cap_khz(enum smart_state s, int alpha, int rank, int count, 
         if (target > heavy) target = heavy;
     }
     return target;
+}
+
+unsigned long smart_decision_cap_khz(const struct smart_decision *d, int rank, int count, unsigned long hw)
+{
+    unsigned long cap = smart_cap_khz(d->state, d->alpha, rank, count, hw);
+    if (d->state == SMART_SUSTAINED && d->hot_anchor >= SMART_DEEP_IDLE && d->hot_anchor <= SMART_HEAVY) {
+        unsigned long before = smart_cap_khz(d->hot_anchor, d->alpha, rank, count, hw);
+        if (before < cap) cap = before;
+    }
+    return cap;
 }
 
 int smart_model_decode(struct smart_policy *p, const char *text)

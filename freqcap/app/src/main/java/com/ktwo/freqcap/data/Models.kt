@@ -204,6 +204,8 @@ data class Status(
     val cpu: List<CpuSample> = emptyList(),
     /** 旧接口未报 alive 时不能将默认值 false 当成确认停止。 */
     val hasAlive: Boolean = true,
+    /** 同一轮采样的智能读数；旧模块缺省为空。 */
+    val smart: SmartTelemetry? = null,
 ) {
     val canConfigureWalt: Boolean get() = waltSupported && hasWaltStatus
     val monotonicLastSeenMs: Long get() = lastSeen.trim().toLongOrNull() ?: 0L
@@ -212,6 +214,9 @@ data class Status(
         fun parse(json: String): Status {
             val o = JSONObject(json.trim())
             val live = o.optString("alive").toIntOrNull()?.takeIf { it in 0..1 }
+            val mode = LimitMode.fromWire(o.optString("limit_mode"))
+            val scene = o.optString("scene", "")
+            val foreground = o.optString("fg", "").takeUnless { it == "-" }.orEmpty()
             return Status(
                 state = o.optString("state", "unknown"),
                 alive = live == 1,
@@ -221,10 +226,10 @@ data class Status(
                 gpuResult = o.optString("gpu_result", ""),
                 lastSeen = o.optString("last_seen", ""),
                 screen = o.optString("screen", ""),
-                scene = o.optString("scene", ""),
+                scene = scene,
                 soc = o.optString("soc", ""),
-                fg = o.optString("fg", "").takeUnless { it == "-" }.orEmpty(),
-                limitMode = LimitMode.fromWire(o.optString("limit_mode")),
+                fg = foreground,
+                limitMode = mode,
                 waltRequested = o.opt("walt_requested") as? Boolean,
                 waltState = WaltState.fromWire(o.optString("walt_state")),
                 fgSource = if (o.has("fg_src")) ForegroundSource.fromWire(o.optString("fg_src"))
@@ -249,6 +254,7 @@ data class Status(
                 sampleIntervalSec = o.optInt("sample_interval_sec").takeIf { it in 1..60 },
                 cpu = parseCpu(o.optJSONArray("cpu")),
                 hasAlive = live != null,
+                smart = SmartTelemetry.read(o, mode, scene, foreground),
             )
         }
 

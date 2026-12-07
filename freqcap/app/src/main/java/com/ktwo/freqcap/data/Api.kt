@@ -43,8 +43,8 @@ object Api {
 
     suspend fun clusters(): Clusters = Clusters.parse(Shell.api("clusters"))
 
-    internal suspend fun appPoliciesGet(): Map<String, AppPolicy> =
-        parseAppPolicies(Shell.api("app_policies_get"))
+    internal suspend fun appPoliciesGet(): AppPolicySnapshot =
+        parseAppPolicySnapshot(Shell.api("app_policies_get"))
 
     internal suspend fun appPolicySet(pkg: String, policy: AppPolicy) {
         require(pkg.isInventoryPackage()) { "包名无效" }

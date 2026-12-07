@@ -14,7 +14,7 @@ cmd_app_policy_set() {
     *) printf '%s\n' "$pkg" | grep -Eq '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$' || err "包名非法"
        case "$pkg" in *[!A-Za-z0-9._]*) err "包名非法" ;; esac ;;
   esac
-  case "$strategy" in default|game|media|music|social|reading|navigation|camera) ;; *) err "未知应用策略" ;; esac
+  case "$strategy" in default|game|media|music|social|reading|navigation|camera|blacklist) ;; *) err "未知应用策略" ;; esac
   cfg_lock
   [ ! -L "$APP_POLICIES" ] || err "策略文件不是普通文件"
   tmp=$(mktemp "$MODDIR/.app-policies.XXXXXX") || err "无法创建策略临时文件"

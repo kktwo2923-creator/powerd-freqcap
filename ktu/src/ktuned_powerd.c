@@ -70,6 +70,7 @@ struct conf {
     int scene_enabled;
     int walt_cap_enabled;
     int gpu_cap_enabled, gpu_pct;
+    int smart_learning_off;
     enum limit_mode limit_mode;
 };
 
@@ -82,7 +83,8 @@ struct policy {
     unsigned long avail_max;
     unsigned long avail[64];
     int navail;
-    unsigned long limit;
+    unsigned long limit, scene_limit;
+    int smart_reduced;
     unsigned long baseline_max;
     unsigned long owned_max;
     unsigned long last_observed_max;
@@ -105,6 +107,7 @@ static struct app_policies g_app_policies;
 static struct smart_policy g_smart;
 static struct smart_sampler g_smart_sampler;
 static struct smart_decision g_smart_decision;
+static struct smart_sample g_smart_sample;
 static char g_smart_path[512];
 static int g_smart_active;
 
@@ -501,7 +504,7 @@ static void load_conf(const char *path, struct conf *c)
 {
     FILE *f = fopen(path, "r");
     if (!f) return;
-    int walt_cap_enabled = 1, gpu_cap_enabled = 0, gpu_pct = 70;
+    int walt_cap_enabled = 1, gpu_cap_enabled = 0, gpu_pct = 70, smart_learning_off = 0;
     enum limit_mode mode = LIMIT_ADVANCED;
     char line[8192];
     while (fgets(line, sizeof line, f)) {
@@ -524,6 +527,7 @@ static void load_conf(const char *path, struct conf *c)
             else if (!strcmp(v, "basic")) mode = LIMIT_BASIC; /* Legacy no-multiplier configuration. */
             else if (!strcmp(v, "advanced") || !strcmp(v, "scene")) mode = LIMIT_ADVANCED;
         }
+        else if (!strcmp(k, "SMART_LEARN")) smart_learning_off = !strcmp(v, "0");
         else if (!strcmp(k, "WALT_CAP_ENABLED")) walt_cap_enabled = !strcmp(v, "1");
         else if (!strcmp(k, "GPU_CAP_ENABLED")) gpu_cap_enabled = !strcmp(v, "1");
         else if (!strcmp(k, "GPU_PCT")) gpu_pct = gpu_pct_value(v);
@@ -540,6 +544,7 @@ static void load_conf(const char *path, struct conf *c)
         c->walt_cap_enabled = walt_cap_enabled;
         c->gpu_cap_enabled = gpu_cap_enabled;
         c->gpu_pct = gpu_pct;
+        c->smart_learning_off = smart_learning_off;
         c->limit_mode = mode;
     }
     fclose(f);
@@ -738,11 +743,11 @@ static int scene_pct(void)
 {
     snprintf(g_scene_name, sizeof g_scene_name, "interactive");
     const char *pkg = g_fg;
-    if (pkg[0] && foreground_blacklisted(pkg)) {
+    enum app_strategy strategy = app_policies_find(&g_app_policies, pkg);
+    if (strategy == APP_BLACKLIST || (pkg[0] && foreground_blacklisted(pkg))) {
         snprintf(g_scene_name, sizeof g_scene_name, "blacklist");
         return 100;
     }
-    enum app_strategy strategy = app_policies_find(&g_app_policies, pkg);
     if (strategy == APP_GAME) {
         snprintf(g_scene_name, sizeof g_scene_name, "game");
         return 100;
@@ -836,14 +841,17 @@ static void compute_limits(void)
 {
     int scene = scene_pct();
     g_smart_active = 0;
-    if (g_c.limit_mode == LIMIT_SMART && g_smart_path[0]) {
-        int exempt = !strcmp(g_scene_name, "blacklist") || !strcmp(g_scene_name, "unknown");
+    if (g_c.limit_mode == LIMIT_SMART) {
+        int exempt = !strcmp(g_scene_name, "blacklist");
         int game = !strcmp(g_scene_name, "game");
         struct smart_sample sample = smart_sample_read(&g_smart_sampler, boottime_ms(),
                                                        poll_interval(), g_screen_on, game, exempt);
+        sample.skip_learning = g_screen_on && !g_fg[0];
+        sample.learning_off = g_c.smart_learning_off;
+        g_smart_sample = sample;
         g_smart_decision = smart_policy_tick(&g_smart, &sample);
         g_smart_active = !game && !exempt && g_smart_decision.state != SMART_WAITING;
-        if (g_smart.model_dirty && g_smart_path[0]) {
+        if (!g_c.dry_run && g_smart.model_dirty && g_smart_path[0]) {
             char model[SMART_MODEL_BUFFER];
             if (smart_model_encode(&g_smart, model, sizeof model) > 0 && write_text(g_smart_path, model) == 0)
                 g_smart.model_dirty = 0;
@@ -855,14 +863,15 @@ static void compute_limits(void)
         if (pct <= 0) pct = 1;
         if (pct > 100) pct = 100;
         unsigned long v = g_pol[i].avail_max * (unsigned long)pct / 100UL;
+        unsigned long normal = g_pol[i].scene_limit = snap_limit(&g_pol[i], v);
         /* Unverified samples fall back to this same scene cap. The user cap
          * remains an upper bound; the adaptive policy may only tighten it. */
         if (g_smart_active) {
-            unsigned long dynamic = smart_cap_khz(g_smart_decision.state, g_smart_decision.alpha,
-                                                   i, g_npol, g_pol[i].avail_max);
+            unsigned long dynamic = smart_decision_cap_khz(&g_smart_decision, i, g_npol, g_pol[i].avail_max);
             if (dynamic < v) v = dynamic;
         }
         g_pol[i].limit = snap_limit(&g_pol[i], v);
+        g_pol[i].smart_reduced = g_pol[i].limit < normal;
     }
 }
 
@@ -1379,6 +1388,9 @@ static void publish_fg(const char *state)
     if (!live) gr.current_hz = gr.cap_hz = 0;
     char gpu[32] = "";
     if (gr.current_hz) snprintf(gpu, sizeof gpu, "%lu MHz", gr.current_hz / 1000000UL);
+    int smart_live = g_c.limit_mode == LIMIT_SMART && live;
+    int smart_reduced = 0;
+    for (int i = 0; smart_live && i < g_npol; ++i) smart_reduced += g_pol[i].smart_reduced;
     int n = snprintf(buf, sizeof buf,
              "status_schema=2\ncore_version=" KTU_VERSION "\n"
              "writer_pid=%d\nwriter_start=%llu\nwriter_boot_id=%s\n"
@@ -1387,17 +1399,23 @@ static void publish_fg(const char *state)
              "last_seen=%lld\nlimit_mode=%s\nwalt_cap_enabled=%d\nwalt_supported=%d\nwalt_state=%s\n"
              "walt_active_clusters=%u\nwalt_reason=%s\ngpu_result=%s\ngpu_supported=%d\ngpu_cap_enabled=%d\n"
              "gpu_pct=%d\ngpu_state=%s\ngpu_current_hz=%lu\ngpu_cap_hz=%lu\n"
-             "smart_state=%s\nsmart_alpha=%d\nsmart_confidence=%d\nsmart_bucket=%d\n",
+             "smart_state=%s\nsmart_alpha=%d\nsmart_confidence=%d\nsmart_bucket=%d\n"
+             "smart_cpu_pct=%d\nsmart_cpu_peak_pct=%d\nsmart_gpu_pct=%d\n"
+             "smart_soc_mc=%d\nsmart_skin_mc=%d\nsmart_learning=%d\nsmart_reduced_policies=%d\n",
              live && g_writer_start ? (int)getpid() : 0, live ? g_writer_start : 0,
              g_boot_id, live ? boottime_ms() : 0LL, poll_interval(),
              status, fg, live ? g_fg_src : "", live ? g_scene_name : "", game ? fg : "",
              g_screen_on ? "on" : "off", g_dev.soc, now_ms(), mode, g_c.walt_cap_enabled,
              walt_supported, walt, walt_active, reason, gpu, g_gpu_supported, g_c.gpu_cap_enabled,
              g_c.gpu_pct, gpu_state, gr.current_hz, gr.cap_hz,
-             g_c.limit_mode == LIMIT_SMART && live ? smart_state_name(g_smart_decision.state) : "inactive",
-             g_c.limit_mode == LIMIT_SMART && live ? g_smart_decision.alpha : 0,
-             g_c.limit_mode == LIMIT_SMART && live ? g_smart_decision.confidence : 0,
-             g_c.limit_mode == LIMIT_SMART && live ? g_smart_decision.bucket : -1);
+             smart_live ? smart_state_name(g_smart_decision.state) : "inactive",
+             smart_live ? g_smart_decision.alpha : 0,
+             smart_live ? g_smart_decision.confidence : 0,
+             smart_live ? g_smart_decision.bucket : -1,
+             smart_live ? g_smart_sample.cpu_pct : -1, smart_live ? g_smart_sample.cpu_peak_pct : -1,
+             smart_live ? g_smart_sample.gpu_pct : -1, smart_live ? g_smart_sample.soc_mc : -1,
+             smart_live ? g_smart_sample.skin_mc : -1, smart_live && !g_c.smart_learning_off,
+             smart_reduced);
     if (n < 0 || (size_t)n >= sizeof buf) return;
     size_t used = (size_t)n;
     for (int i = 0; live && i < g_npol; ++i) {
@@ -1454,6 +1472,17 @@ static void apply_once(void)
         }
         p->yielded_context[0] = 0;
         unsigned long target = p->limit < p->baseline_max ? p->limit : p->baseline_max;
+        if (p->smart_reduced && target <= mn) {
+            /* An unreachable adaptive target must not release an owned cap.
+             * Keep at least the ordinary scene limit when the floor allows it. */
+            p->limit = p->scene_limit;
+            p->smart_reduced = 0;
+            target = p->limit < p->baseline_max ? p->limit : p->baseline_max;
+            if (p->owns_cap && cur <= target) {
+                p->note = CPU_FLOOR;
+                continue;
+            }
+        }
         if (target <= mn) {
             /* Do not introduce a fixed frequency. If we held a ceiling,
              * restore it only after confirming we are still its owner. */

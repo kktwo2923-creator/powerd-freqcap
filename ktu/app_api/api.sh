@@ -65,13 +65,13 @@ _conf_read() {
     END { if (found) printf "%s", out; else exit 1 }
   ' "$CONF"
 }
-CONF_KEYS="LIMIT_MODE INTERVAL CPU_PCT_BIG CPU_PCT_MID2 CPU_PCT_MID CPU_PCT_LITTLE WALT_CAP_ENABLED GPU_CAP_ENABLED GPU_PCT SCENE_ENABLED SCENE_STATIC_PCT SCENE_MEDIA_PCT SCENE_MUSIC_PCT SCENE_SOCIAL_PCT SCENE_READING_PCT SCENE_NAV_PCT SCENE_CAMERA_PCT"
+CONF_KEYS="LIMIT_MODE INTERVAL CPU_PCT_BIG CPU_PCT_MID2 CPU_PCT_MID CPU_PCT_LITTLE WALT_CAP_ENABLED GPU_CAP_ENABLED GPU_PCT SMART_LEARN SCENE_ENABLED SCENE_STATIC_PCT SCENE_MEDIA_PCT SCENE_MUSIC_PCT SCENE_SOCIAL_PCT SCENE_READING_PCT SCENE_NAV_PCT SCENE_CAMERA_PCT"
 
 # GET is read-only; defaults match the running core, not obsolete policy knobs.
 _conf_default() {
   case "$1" in
     LIMIT_MODE) echo advanced ;; WALT_CAP_ENABLED) echo 1 ;; INTERVAL) echo 3 ;;
-    GPU_CAP_ENABLED) echo 0 ;; GPU_PCT) echo 70 ;;
+    GPU_CAP_ENABLED) echo 0 ;; GPU_PCT) echo 70 ;; SMART_LEARN) echo 1 ;;
     CPU_PCT_BIG) echo 44 ;; CPU_PCT_MID2) echo 50 ;; CPU_PCT_MID) echo 48 ;; CPU_PCT_LITTLE) echo 60 ;;
     SCENE_ENABLED) echo 0 ;; SCENE_STATIC_PCT) echo 100 ;;
     SCENE_MEDIA_PCT) echo 60 ;; SCENE_MUSIC_PCT) echo 40 ;; SCENE_SOCIAL_PCT) echo 55 ;;
@@ -130,7 +130,7 @@ cmd_conf_set() {
   local k="$1" v="$2" num=0 min=1 max=100
   case "$k" in
     LIMIT_MODE) case "$v" in basic|advanced|smart|off) ;; *) err "模式非法（basic|advanced|smart|off）" ;; esac ;;
-    WALT_CAP_ENABLED|GPU_CAP_ENABLED|SCENE_ENABLED) case "$v" in 0|1) ;; *) err "值非法（0/1）" ;; esac ;;
+    WALT_CAP_ENABLED|GPU_CAP_ENABLED|SCENE_ENABLED|SMART_LEARN) case "$v" in 0|1) ;; *) err "值非法（0/1）" ;; esac ;;
     INTERVAL) num=1; min=1; max=60 ;;
     CPU_PCT_BIG|CPU_PCT_MID2|CPU_PCT_MID|CPU_PCT_LITTLE|GPU_PCT|SCENE_*_PCT)
       case " $CONF_KEYS " in *" $k "*) num=1 ;; *) err "KTU 不支持此设置" ;; esac ;;

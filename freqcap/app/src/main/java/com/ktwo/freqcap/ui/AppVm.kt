@@ -48,6 +48,7 @@ internal data class AppPolicyFeedback(val pkg: String, val message: String, val 
 
 internal data class AppPoliciesState(
     val policies: Map<String, AppPolicy> = emptyMap(),
+    val supportsBlacklist: Boolean = false,
     val loaded: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
@@ -472,7 +473,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val toggleKeys = setOf("SCENE_ENABLED", GpuConfig.ENABLED_KEY)
+    private val toggleKeys = setOf("SCENE_ENABLED", GpuConfig.ENABLED_KEY, "SMART_LEARN")
     private val numericRanges = mapOf(
         "INTERVAL" to 1..60,
         GpuConfig.PCT_KEY to GpuConfig.PCT_RANGE,
@@ -593,7 +594,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         _appPolicies.value = current.copy(loading = true, error = null, feedback = null)
         viewModelScope.launch {
             _appPolicies.value = try {
-                AppPoliciesState(policies = Api.appPoliciesGet(), loaded = true)
+                val snapshot = Api.appPoliciesGet()
+                AppPoliciesState(policies = snapshot.policies, supportsBlacklist = snapshot.supportsBlacklist, loaded = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -605,6 +607,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     internal fun setAppPolicy(pkg: String, policy: AppPolicy) {
         val current = _appPolicies.value
         if (!current.canEdit || current.policies.policyFor(pkg) == policy) return
+        if (policy == AppPolicy.Blacklist && !current.supportsBlacklist) {
+            toast("请先升级配套模块以使用黑名单")
+            return
+        }
         _appPolicies.value = current.copy(savingPkg = pkg, feedback = null)
         viewModelScope.launch {
             var written = false
@@ -612,9 +618,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 Api.appPolicySet(pkg, policy)
                 written = true
                 val actual = Api.appPoliciesGet()
-                check(actual.policyFor(pkg) == policy) { "回读的策略与所选策略不一致" }
+                check(actual.policies.policyFor(pkg) == policy && (policy != AppPolicy.Blacklist || actual.supportsBlacklist)) {
+                    "回读的策略与所选策略不一致"
+                }
                 _appPolicies.value = AppPoliciesState(
-                    policies = actual,
+                    policies = actual.policies,
+                    supportsBlacklist = actual.supportsBlacklist,
                     loaded = true,
                     feedback = AppPolicyFeedback(pkg, "已保存：${policy.label}", confirmed = true),
                 )

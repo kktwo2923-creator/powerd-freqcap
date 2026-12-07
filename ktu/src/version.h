@@ -2,8 +2,8 @@
 #ifndef KTU_VERSION_H
 #define KTU_VERSION_H
 
-#define KTU_VERSION "1.4.3"
-#define KTU_VERSION_CODE 1408
+#define KTU_VERSION "1.4.4"
+#define KTU_VERSION_CODE 1410
 #define KTU_BUILD "ktu-" KTU_VERSION
 
 #endif
