@@ -14,7 +14,8 @@ object SplashPolicy {
     /** 30 分钟内不重复展示。 */
     const val INTERVAL_MS = 30L * 60L * 1000L
 
-    fun shouldShow(ctx: Context): Boolean {
+    fun shouldShow(ctx: Context, adsDisabled: Boolean): Boolean {
+        if (adsDisabled) return false
         val p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         val last = p.getLong(KEY_LAST, 0L)
         val now = System.currentTimeMillis()

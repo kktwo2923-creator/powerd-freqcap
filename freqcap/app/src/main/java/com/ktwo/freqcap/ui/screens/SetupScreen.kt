@@ -1,10 +1,7 @@
 package com.ktwo.freqcap.ui.screens
 
-import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
-import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,11 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ktwo.freqcap.service.ForegroundPublisherService
 import com.ktwo.freqcap.ui.CardDesc
 import com.ktwo.freqcap.ui.ColGap
 import com.ktwo.freqcap.ui.HintText
@@ -45,29 +38,12 @@ import com.ktwo.freqcap.ui.SetupViewModel
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal fun isForegroundServiceEnabled(context: Context): Boolean = runCatching {
-    val manager = context.getSystemService(AccessibilityManager::class.java) ?: return@runCatching false
-    val service = ForegroundPublisherService::class.java.name
-    manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any {
-        val info = it.resolveInfo.serviceInfo
-        info.packageName == context.packageName && info.name == service
-    }
-}.getOrDefault(false)
-
 @Composable
 internal fun SetupScreen(vm: SetupViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
-    var a11y by remember(context) { mutableStateOf(isForegroundServiceEnabled(context)) }
+    val foregroundAssist by com.ktwo.freqcap.ui.foregroundAssistLink()
     var settingsError by remember { mutableStateOf(false) }
-    DisposableEffect(owner, context) {
-        val listener = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) a11y = isForegroundServiceEnabled(context)
-        }
-        owner.lifecycle.addObserver(listener)
-        onDispose { owner.lifecycle.removeObserver(listener) }
-    }
     val granted = state.root == SetupRoot.Granted
     Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background).safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter) {
@@ -94,7 +70,8 @@ internal fun SetupScreen(vm: SetupViewModel) {
                 }
             }
             SettingCard(title = "无障碍前台检测 · 可选", icon = Icons.Info) {
-                CardDesc(if (a11y) "已启用 FreqCap 前台检测" else "用于更及时识别切换到的应用。不开启也能列出应用，前台检测会使用系统 top-app。")
+                CardDesc(foregroundAssist.message(null))
+                CardDesc("无障碍连接由 Android 管理；不开启也能列出应用。")
                 ColGap(8)
                 SecondaryBtn("打开无障碍设置", Modifier.fillMaxWidth(), enabled = granted && !state.saving) {
                     settingsError = runCatching {
@@ -108,7 +85,7 @@ internal fun SetupScreen(vm: SetupViewModel) {
                 when {
                     state.saving -> "正在保存…"
                     !granted -> "授权 Root 后继续"
-                    a11y -> "完成初始化"
+                    foregroundAssist.enabled == true || foregroundAssist.connected == true -> "完成初始化"
                     else -> "跳过无障碍并完成"
                 }, Modifier.fillMaxWidth(), enabled = granted && !state.saving, onClick = vm::complete,
             )

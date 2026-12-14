@@ -5,12 +5,13 @@ CFLAGS := -O2 -static -Wall -Wextra -Wno-unused-parameter
 
 TARGET := powerd
 TOOL   := ktufps
-SRC    := src/ktuned_powerd.c src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c
+CORE_SUPPORT_SRC := src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c src/game_presence.c
+SRC    := src/ktuned_powerd.c $(CORE_SUPPORT_SRC)
 FPS_SRC := tools/ktufps.c tools/fps_proc.c tools/fps_symbols.c tools/fps_trace.c tools/fps_bpf.c tools/fps_sample.c
 
 all: $(TARGET) $(TOOL)
 
-$(TARGET): $(SRC) src/walt_cap.h src/gpu_cap.h src/device_info.h src/app_policy.h src/smart_policy.h src/smart_sample.h src/version.h
+$(TARGET): $(SRC) src/walt_cap.h src/gpu_cap.h src/device_info.h src/app_policy.h src/smart_policy.h src/smart_sample.h src/game_presence.h src/version.h
 	$(CC) $(CFLAGS) -o $@ $(SRC)
 
 $(TOOL): $(FPS_SRC) tools/fps_probe.h tools/fps_sample.h src/version.h
@@ -25,13 +26,16 @@ test: $(TOOL)
 	"$$d/test_gpu_cap"; \
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_smart_policy" tests/test_smart_policy.c src/smart_policy.c; \
 	"$$d/test_smart_policy"; \
+	mkdir "$$d/proc"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_game_presence" tests/test_game_presence.c src/game_presence.c; \
+	"$$d/test_game_presence" "$$d/proc"; \
 	$(CC) $(CFLAGS) -Werror -DKTU_SMART_PROC_STAT='"'"$$d"'/stat"' -DKTU_SMART_SYSFS_ROOT='"'"$$d"'/sys"' -o "$$d/test_smart_sample" tests/test_smart_sample.c src/smart_sample.c src/smart_policy.c; \
 	"$$d/test_smart_sample"; \
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_smart_runtime" tests/test_smart_runtime.c $(filter-out src/ktuned_powerd.c src/smart_sample.c,$(SRC)); \
 	"$$d/test_smart_runtime"; \
-	$(CC) $(CFLAGS) -Werror -o "$$d/test_no_interactive" tests/test_no_interactive_multiplier.c src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_no_interactive" tests/test_no_interactive_multiplier.c $(CORE_SUPPORT_SRC); \
 	"$$d/test_no_interactive"; \
-	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime -o "$$d/test_log_guard" tests/test_log_guard.c src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c; \
+	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime -o "$$d/test_log_guard" tests/test_log_guard.c $(CORE_SUPPORT_SRC); \
 	"$$d/test_log_guard"
 	CC="$(CC)" python3 tests/test_powerd.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
 	python3 tests/test_retire_sleep.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")

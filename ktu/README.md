@@ -2,9 +2,9 @@
 
 `ktu` 是自适配动态限频的 `bin/powerd` 替代实现：按场景控制 CPU `scaling_max_freq`，并可选同步 WALT 簇上限、单独设置 GPU 上限。系统或温控的较严限制优先；不改最低频、调速器或频率节点权限。
 
-## 1.4.4 原生 App 版
+## 1.4.5 原生 App 版
 
-模块 `powerd_freqcap` 为 **v1.4.4**，内部升级码 **1410**；配套原签名 App **1.1.0 / 125**。新版补齐智能采样与决策展示，并加入应用黑名单。普通限频、游戏豁免、GPU 配置和四格首页保持原样。模块不含 `webroot`，原生 API 位于 `app/api.sh`。
+模块 `powerd_freqcap` 为 **v1.4.5 / 1411**，配套原签名 App **1.1.5 / 130**。本版补回亮屏后台游戏识别：小窗抢走焦点时，只要有效游戏主进程仍在，就不重新施加本模块的日用 CPU、GPU、WALT 上限。模块不含 `webroot`，原生 API 位于 `app/api.sh`。
 
 App 首次打开会在启动守护轮询前显示初始化：主动请求 Root，可打开系统设置启用无障碍或跳过。完成记录保存在本机，不随应用更新重置。应用清单不需要开无障碍。
 
@@ -14,9 +14,9 @@ App 首次打开会在启动守护轮询前显示初始化：主动请求 Root�
 
 ```sh
 cd ktu
-make package BASE=/path/to/固定哈希的原始底包或原生1408.zip OUT=/path/to/freqcap-module-v1.4.4-1410-app-only.zip \
-    APP_APK=/path/to/已用原证书签名的FreqCap-1.1.0-125.apk
-make test TEST_ARCHIVE=/path/to/freqcap-module-v1.4.4-1410-app-only.zip
+make package BASE=/path/to/固定哈希的原始底包或原生1408.zip OUT=/path/to/freqcap-module-v1.4.5-1411-app-only.zip \
+    APP_APK=/path/to/已用原证书签名的FreqCap-v1.1.5-130.apk
+make test TEST_ARCHIVE=/path/to/freqcap-module-v1.4.5-1411-app-only.zip
 ```
 
 `APP_APK` 留空时生成不内嵌 APK 的测试包，仍只有原生 App 接口。配套 App 的 Gradle 工程在 `freqcap/`，发布时使用已有 `FREQCAP_*` 签名配置。App 包含内置无障碍前台发布器（需在系统无障碍设置中启用），守护优先读它的私有 `topapp.txt`，否则走系统 cpuset。`ktu/module/` 是另一个仅含核心和配置的独立包目录（ID `ktune`）。
@@ -95,7 +95,11 @@ powerd --device          # 输出 KEY=VALUE
 2. 系统 top-app cpuset：先读 `cgroup.procs`，没有可用候选才读 `tasks`；排除输入法、WebView 沙箱和常驻通话辅助进程，只有唯一合法应用包名才采纳。多个真实候选或列表截断则显示未知。
 3. 旧 FreqCap 共享 `topapp.txt` 仅在系统没有可用候选时兼容，15 秒失效，不能覆盖有效或有歧义的系统观测。
 
-包名按 Android 规则校验，并剥离 `:remote` 子进程名。系统豁免和旧游戏规则不继承上一个应用的场景。
+前台包名按 Android 规则校验；top-app 仅出现 `:remote` 等辅助进程时仍可报告候选，但不会仅凭它开启游戏豁免。旧共享提示也不能单独触发游戏豁免。
+
+亮屏时，游戏焦点以外还可通过 `/proc` 确认游戏：使用有效分类名单，只认包名精确匹配的主进程，复核 PID、启动时间和非缓存状态；明确停止、冻结、退出或缓存（`oom_score_adj >= 900`）不继续豁免。系统没有暴露冻结节点时，不凭该节点缺失推断进程冻结。命中后每个守护周期重验已识别进程；未命中时最多每 3 秒全扫一次，不调用 `dumpsys`。息屏不启用后台兜底；显式「黑名单」仍是前台豁免，不会仅因其进程在后台而放开。
+
+状态中 `fg` / `fg_src` 保留真实前台和来源，`game_pkg` 表示当前命中豁免的游戏；开小窗时两者可以不同。游戏退场后按下一轮有效探测重新计算日用上限，决不写硬件满频、最低频或节点权限。
 
 系统豁免优先。对其他应用，单应用覆盖优先于本模块的 `powerd.conf` / `games.txt`；若旧名单重叠，则按「游戏 → 视频 → 音乐 → 社交 → 阅读 → 导航 → 相机」决定默认分类。`powerd --app-policies` 只读输出与守护同源的有效映射，不读取其他模块的配置。
 

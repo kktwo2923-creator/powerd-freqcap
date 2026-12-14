@@ -8,7 +8,6 @@ import android.content.IntentFilter
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
@@ -18,6 +17,12 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** Window events accelerate the daemon's own foreground detection; no root or shared storage. */
 class ForegroundPublisherService : AccessibilityService() {
@@ -26,201 +31,170 @@ class ForegroundPublisherService : AccessibilityService() {
     private val topApp by lazy {
         AtomicFile(File(createDeviceProtectedStorageContext().filesDir, "topapp.txt"))
     }
-    private var writerThread: HandlerThread? = null
-    private var writer: Handler? = null
-    private var receiverRegistered = false
     private var connected = false
-    private var sampling = false
+    private var receiverRegistered = false
+    private var nextSlowLog = 0L
+    // These fields are only used by the shared query worker, never by event dispatch.
+    private var imeSession = Long.MIN_VALUE
     private var imePackages = emptySet<String>()
-    private var lastPackage: String? = null
-    private var pendingEvent: ForegroundWindowEvent? = null
-    private var lastEvaluation = -EVENT_INTERVAL_MS
-    private var lastHeartbeat = 0L
+
+    private val poller = ForegroundPoller(SystemClock::elapsedRealtime, object : ForegroundPoller.Timer {
+        override fun arm(callback: Runnable, delayMs: Long) { main.postDelayed(callback, delayMs) }
+        override fun cancel(callback: Runnable) { main.removeCallbacks(callback) }
+    }, ::submit, ::publish, ::logSlowQuery)
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (!connected) return
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> stopSampling()
-                Intent.ACTION_SCREEN_ON -> startSampling()
+                Intent.ACTION_SCREEN_OFF -> poller.stop()
+                Intent.ACTION_SCREEN_ON -> restartSampling()
             }
-        }
-    }
-
-    private val trailingEvaluation = Runnable {
-        if (canSample()) evaluateEvent()
-    }
-
-    private val poll = object : Runnable {
-        override fun run() {
-            if (!canSample()) {
-                if (sampling) stopSampling()
-                return
-            }
-            val now = SystemClock.uptimeMillis()
-            // Leave the window-state event time to settle before sampling an older window snapshot.
-            if (now - lastEvaluation >= EVENT_INTERVAL_MS) {
-                val heartbeat = now - lastHeartbeat >= HEARTBEAT_MS
-                if (heartbeat) lastHeartbeat = now
-                observe(event = null, refresh = heartbeat, focusedOnly = !heartbeat)
-            }
-            main.postDelayed(this, FOCUS_POLL_MS)
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        if (writer == null) {
-            val thread = HandlerThread("freqcap-foreground-io").apply { start() }
-            writerThread = thread
-            writer = Handler(thread.looper)
-        }
-        connected = true
         if (!receiverRegistered) {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                registerReceiver(screenReceiver, filter)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    registerReceiver(screenReceiver, filter)
+                }
+                receiverRegistered = true
+            } catch (error: RuntimeException) {
+                poller.stop()
+                Log.w(TAG, "Screen observer unavailable; using system foreground detection", error)
+                return
             }
-            receiverRegistered = true
         }
-        stopSampling() // Invalidate any file left from a previous connection or process death.
-        startSampling()
+        connected = true
+        restartSampling()
     }
 
-    private fun canSample() = connected && sampling && power?.isInteractive == true
-
-    private fun startSampling() {
-        if (!connected || sampling || power?.isInteractive != true) return
-        sampling = true
-        imePackages = runCatching {
-            getSystemService(InputMethodManager::class.java)?.inputMethodList.orEmpty()
-                .map { it.packageName }.toSet()
-        }.getOrDefault(emptySet())
-        lastHeartbeat = SystemClock.uptimeMillis()
-        observe(event = null, refresh = true, focusedOnly = false)
-        main.postDelayed(poll, FOCUS_POLL_MS)
-    }
-
-    private fun stopSampling() {
-        sampling = false
-        main.removeCallbacks(poll)
-        main.removeCallbacks(trailingEvaluation)
-        pendingEvent = null
-        lastPackage = null
-        lastEvaluation = -EVENT_INTERVAL_MS
-        publish(null)
+    private fun restartSampling() {
+        poller.stop() // Retire stale files and requests from the previous screen state or binding.
+        poller.start()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || !canSample()) return
+        if (!connected || event == null) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val pkg = event.packageName?.toString()
-                if (pkg != null && isForegroundPackage(pkg, imePackages)) {
-                    pendingEvent = ForegroundWindowEvent(event.windowId, pkg)
-                }
+                val fresh = SystemClock.uptimeMillis() - event.eventTime in 0..EVENT_MAX_AGE_MS
+                val hint = if (fresh && event.windowId >= 0 && pkg != null && isForegroundPackage(pkg, emptySet())) {
+                    ForegroundWindowEvent(event.windowId, pkg)
+                } else null
+                poller.signal(hint)
             }
-            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> Unit // Its package can belong to a removed window.
-            else -> return
-        }
-        val remaining = EVENT_INTERVAL_MS - (SystemClock.uptimeMillis() - lastEvaluation)
-        main.removeCallbacks(trailingEvaluation)
-        if (remaining > 0) main.postDelayed(trailingEvaluation, remaining)
-        else evaluateEvent()
-    }
-
-    private fun evaluateEvent() {
-        lastEvaluation = SystemClock.uptimeMillis()
-        val event = pendingEvent
-        pendingEvent = null
-        observe(event, refresh = false, focusedOnly = false)
-    }
-
-    private fun observe(event: ForegroundWindowEvent?, refresh: Boolean, focusedOnly: Boolean) {
-        if (!canSample()) return
-        val snapshot = applicationWindows(event?.windowId)
-        val pkg = selectForegroundPackage(event, snapshot, imePackages, focusedOnly)
-        if (pkg == null) {
-            // A focus-only poll can miss during animation. A full observation
-            // with no usable app must hand back to the daemon's cpuset reader.
-            if (!focusedOnly && lastPackage != null) {
-                lastPackage = null
-                publish(null)
-            }
-            return
-        }
-        if (refresh || pkg != lastPackage) {
-            lastPackage = pkg
-            lastHeartbeat = SystemClock.uptimeMillis()
-            publish(pkg)
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> poller.signal(null)
         }
     }
 
-    private fun applicationWindows(eventWindowId: Int?): List<ForegroundWindow> {
-        val snapshot = runCatching { windows }.getOrNull().orEmpty()
-        val bounds = Rect()
-        return buildList {
-            for (window in snapshot) {
-                try {
-                    val isApplication = window.type == AccessibilityWindowInfo.TYPE_APPLICATION
-                    if (!isApplication && window.id != eventWindowId) continue
-                    if (!isApplication) {
-                        add(ForegroundWindow(window.id, null, false, 0L, isApplication = false))
-                        continue
-                    }
-                    window.getBoundsInScreen(bounds)
-                    val area = bounds.width().coerceAtLeast(0).toLong() * bounds.height().coerceAtLeast(0)
-                    val root = window.root
-                    try {
-                        add(ForegroundWindow(window.id, root?.packageName?.toString(), window.isFocused, area))
-                    } finally {
-                        @Suppress("DEPRECATION")
-                        root?.recycle()
-                    }
+    private data class Observation(val pkg: String? = null, val failed: Boolean = false, val screenOff: Boolean = false)
+
+    private fun submit(request: ForegroundPoller.Request): Boolean {
+        if (!queryBusy.compareAndSet(false, true)) return false
+        try {
+            queryWorker.execute {
+                val result = try {
+                    query(request)
                 } catch (_: RuntimeException) {
-                    // A window can disappear during animation. Keep the other candidates.
+                    Observation(failed = true)
+                } finally {
+                    // A timeout does not cancel the Binder call. Release only once it returns.
+                    queryBusy.set(false)
+                }
+                main.post { poller.complete(request, result.pkg, result.failed, result.screenOff) }
+            }
+        } catch (_: RejectedExecutionException) {
+            queryBusy.set(false)
+            return false
+        }
+        return true
+    }
+
+    private fun query(request: ForegroundPoller.Request): Observation {
+        fun usable() = request.canQuery(SystemClock.elapsedRealtime())
+        val failed = Observation(failed = true)
+        if (!usable()) return failed
+        val screen = power ?: return failed
+        if (!screen.isInteractive) return Observation(screenOff = true)
+        if (!usable()) return failed
+        if (imeSession != request.session) {
+            val names = runCatching {
+                getSystemService(InputMethodManager::class.java)?.inputMethodList.orEmpty()
+                    .map { it.packageName }.toSet()
+            }.getOrNull()
+            if (names != null) {
+                imePackages = names
+                imeSession = request.session
+            }
+        }
+        if (!usable()) return failed
+        val snapshot = windows.orEmpty() // Can wait on the system accessibility connection.
+        try {
+            if (!usable() || snapshot.isEmpty()) return failed
+            val byId = HashMap<Int, AccessibilityWindowInfo>()
+            val candidates = ArrayList<ForegroundWindow>()
+            val bounds = Rect()
+            for (window in snapshot) {
+                if (!usable()) return failed
+                val id = window.id
+                val app = window.type == AccessibilityWindowInfo.TYPE_APPLICATION
+                if (!app) {
+                    if (id == request.event?.windowId) candidates.add(ForegroundWindow(id, null, false, 0, false))
+                    continue
+                }
+                window.getBoundsInScreen(bounds)
+                val area = bounds.width().coerceAtLeast(0).toLong() * bounds.height().coerceAtLeast(0)
+                candidates.add(ForegroundWindow(id, null, window.isFocused, area))
+                byId[id] = window
+            }
+            val pkg = selectForegroundPackage(request.event, candidates, imePackages, request.focusedOnly,
+                maxRootReads = MAX_ROOT_READS) { candidate ->
+                if (!usable()) return@selectForegroundPackage null
+                val root = byId[candidate.id]?.root // May wait on the target application's window thread.
+                try {
+                    root?.packageName?.toString()
                 } finally {
                     @Suppress("DEPRECATION")
-                    runCatching { window.recycle() }
+                    root?.recycle()
                 }
             }
+            return if (usable()) Observation(pkg) else failed
+        } finally {
+            @Suppress("DEPRECATION")
+            for (window in snapshot) runCatching { window.recycle() }
         }
     }
 
-    /** Serialize 2s mtime refreshes and clears; an obsolete queued package cannot follow a clear. */
+    private fun logSlowQuery() {
+        val time = SystemClock.elapsedRealtime()
+        if (time < nextSlowLog) return
+        nextSlowLog = time + LOG_INTERVAL_MS
+        Log.w(TAG, "Window query exceeded its budget; falling back to system foreground detection", null)
+    }
+
     private fun publish(pkg: String?) {
-        val io = writer ?: return
-        io.removeCallbacksAndMessages(null)
-        io.post {
-            try {
-                if (pkg == null || power?.isInteractive != true) {
-                    topApp.delete()
-                } else {
-                    val stream = topApp.startWrite()
-                    try {
-                        stream.write(pkg.toByteArray(Charsets.UTF_8))
-                        topApp.finishWrite(stream)
-                    } catch (error: Exception) {
-                        topApp.failWrite(stream)
-                        throw error
-                    }
-                }
-            } catch (error: Exception) {
-                Log.w(TAG, "Could not update the foreground hint", error)
-            }
-        }
+        pendingWrite.set(HintWrite({ topApp }, pkg, SystemClock.elapsedRealtime() + WRITE_BUDGET_MS))
+        drainWrites()
     }
 
     private fun disconnect() {
-        connected = false
-        stopSampling()
+        if (connected) {
+            connected = false
+            poller.stop()
+        }
         if (receiverRegistered) {
-            unregisterReceiver(screenReceiver)
             receiverRegistered = false
+            runCatching { unregisterReceiver(screenReceiver) }
         }
     }
 
@@ -233,16 +207,78 @@ class ForegroundPublisherService : AccessibilityService() {
 
     override fun onDestroy() {
         disconnect()
-        writerThread?.quitSafely() // Finish the clear queued above before exiting the I/O thread.
-        writer = null
-        writerThread = null
         super.onDestroy()
+    }
+
+    private class HintWrite(val file: () -> AtomicFile, val pkg: String?, val expires: Long) {
+        fun current() = pendingWrite.get() === this && SystemClock.elapsedRealtime() < expires
     }
 
     private companion object {
         const val TAG = "ForegroundPublisher"
-        const val EVENT_INTERVAL_MS = 300L
-        const val FOCUS_POLL_MS = 1_000L
-        const val HEARTBEAT_MS = 2_000L
+        const val EVENT_MAX_AGE_MS = 1_000L
+        const val MAX_ROOT_READS = 2
+        const val WRITE_BUDGET_MS = 1_000L
+        const val LOG_INTERVAL_MS = 60_000L
+
+        // Share the slot across reconnects and service recreation. The worker must never
+        // be replaced while a blocking framework call is still in flight.
+        val queryBusy = AtomicBoolean()
+        val queryWorker = worker("freqcap-foreground-query")
+        val pendingWrite = AtomicReference<HintWrite?>()
+        val writeBusy = AtomicBoolean()
+        val writeWorker = worker("freqcap-foreground-io")
+        var nextWriteLog = 0L // Accessed only on the serial write worker.
+
+        fun worker(name: String) = ThreadPoolExecutor(0, 1, 20L, TimeUnit.SECONDS,
+            LinkedBlockingQueue(1)) { task -> Thread(task, name).apply { isDaemon = true } }
+
+        fun drainWrites() {
+            if (!writeBusy.compareAndSet(false, true)) return
+            writeWorker.execute {
+                try {
+                    while (true) {
+                        val job = pendingWrite.get() ?: break
+                        try {
+                            writeHint(job)
+                        } catch (error: Exception) {
+                            val now = SystemClock.elapsedRealtime()
+                            if (now >= nextWriteLog) {
+                                nextWriteLog = now + LOG_INTERVAL_MS
+                                Log.w(TAG, "Could not update the foreground hint", error)
+                            }
+                        }
+                        pendingWrite.compareAndSet(job, null)
+                    }
+                } finally {
+                    writeBusy.set(false)
+                    if (pendingWrite.get() != null) drainWrites()
+                }
+            }
+        }
+
+        fun writeHint(job: HintWrite) {
+            val pkg = job.pkg
+            if (pkg == null) {
+                job.file().delete()
+                return
+            }
+            if (!job.current()) return
+            val file = job.file()
+            val stream = file.startWrite()
+            try {
+                stream.write(pkg.toByteArray(Charsets.UTF_8))
+                if (!job.current()) {
+                    file.failWrite(stream)
+                    return
+                }
+                file.finishWrite(stream)
+            } catch (error: Exception) {
+                file.failWrite(stream)
+                throw error
+            }
+            // finishWrite can block in fsync. Never leave a late result as a fresh hint.
+            if (!job.current()) file.delete()
+        }
     }
 }

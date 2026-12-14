@@ -26,25 +26,37 @@ internal fun selectForegroundPackage(
     windows: List<ForegroundWindow>,
     imePackages: Set<String>,
     focusedOnly: Boolean,
+    maxRootReads: Int = Int.MAX_VALUE,
+    readPackage: (ForegroundWindow) -> String? = { it.packageName },
 ): String? {
-    // Like Kin, trust a window-state event over a snapshot still showing the old application.
-    // If the snapshot already contains its window, reject system, IME and unrelated window events.
+    var remaining = maxRootReads
+    var eventWindow: ForegroundWindow? = null
+    var eventWindowPackage: String? = null
+    // A fresh window-state event can lead a valid snapshot. An empty or failed
+    // snapshot, however, is not evidence that a particular window is in front.
     if (event != null && isForegroundPackage(event.packageName, imePackages)) {
         val window = windows.firstOrNull { it.id == event.windowId }
-        if (window == null || (window.isApplication &&
-                (window.packageName == null || window.packageName == event.packageName))) {
-            return event.packageName
+        if (window == null && windows.any { it.isApplication }) return event.packageName
+        if (window?.isApplication == true && remaining > 0) {
+            remaining--
+            eventWindow = window
+            eventWindowPackage = readPackage(window)
+            if (eventWindowPackage == event.packageName) return event.packageName
         }
     }
 
-    var focused: ForegroundWindow? = null
-    var largest: ForegroundWindow? = null
-    for (window in windows) {
-        val pkg = window.packageName ?: continue
-        if (!window.isApplication || !isForegroundPackage(pkg, imePackages)) continue
-        if (window.focused && (focused == null || window.area > focused.area)) focused = window
-        if (window.area > 0 && (largest == null || window.area > largest.area)) largest = window
+    // Rank cheap window metadata first; only resolve roots until a candidate wins.
+    // Input focus (not accessibility focus) beats area, including in split screen.
+    val candidates = windows.asSequence()
+        .filter { it.isApplication && (it.focused || (!focusedOnly && it.area > 0)) }
+        .sortedWith(compareByDescending<ForegroundWindow> { it.focused }.thenByDescending { it.area })
+    for (window in candidates) {
+        val pkg = if (window === eventWindow) eventWindowPackage else {
+            if (remaining == 0) continue
+            remaining--
+            readPackage(window)
+        }
+        if (pkg != null && isForegroundPackage(pkg, imePackages)) return pkg
     }
-    // Accessibility focus is not input focus. Use isFocused (input focus), then Kin's area fallback.
-    return focused?.packageName ?: if (focusedOnly) null else largest?.packageName
+    return null
 }

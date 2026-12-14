@@ -1,6 +1,7 @@
 package com.ktwo.freqcap
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,8 +54,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ktwo.freqcap.ui.AppSettings
 import com.ktwo.freqcap.ui.AppVm
+import com.ktwo.freqcap.ui.RecentTaskCard
+import kotlinx.coroutines.launch
 import com.kyant.shapes.Capsule
 import com.kyant.backdrop.catalog.components.LiquidBottomTab
 import com.kyant.backdrop.catalog.components.LiquidBottomTabs
@@ -77,11 +83,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
 class MainActivity : ComponentActivity() {
+    private var recentTaskBusy by mutableStateOf(false)
+    private var recentTaskApplied = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        com.ktwo.freqcap.ui.AppSettings.load(this)
+        AppSettings.load(this)
         setContent {
             val schemeMode = when (com.ktwo.freqcap.ui.AppSettings.darkMode) {
                 1 -> ColorSchemeMode.Light
@@ -95,10 +103,38 @@ class MainActivity : ComponentActivity() {
                 ApplyAccent()
                 if (state.completed) {
                     val vm: AppVm = viewModel()
-                    AppShell(vm)
+                    AppShell(vm, recentTaskBusy, ::changeRecentTaskCard)
                 } else {
                     com.ktwo.freqcap.ui.screens.SetupScreen(setup)
                 }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!recentTaskApplied) applyRecentTaskCard(AppSettings.hideRecentTaskCard, saveChoice = false)
+    }
+
+    private fun changeRecentTaskCard(hidden: Boolean) {
+        applyRecentTaskCard(hidden, saveChoice = true)
+    }
+
+    private fun applyRecentTaskCard(hidden: Boolean, saveChoice: Boolean) {
+        if (recentTaskBusy) return
+        recentTaskBusy = true
+        lifecycleScope.launch {
+            try {
+                recentTaskApplied = RecentTaskCard.apply(this@MainActivity, hidden)
+                if (saveChoice) {
+                    if (recentTaskApplied) {
+                        AppSettings.setHideRecentTaskCard(this@MainActivity, hidden)
+                    } else {
+                        Toast.makeText(this@MainActivity, "未能更新后台卡片，请重试", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } finally {
+                recentTaskBusy = false
             }
         }
     }
@@ -115,7 +151,7 @@ fun ApplyAccent() {
 }
 
 @Composable
-fun AppShell(vm: AppVm) {
+private fun AppShell(vm: AppVm, recentTaskBusy: Boolean, onHideRecentTaskCardChange: (Boolean) -> Unit) {
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, event ->
@@ -192,7 +228,7 @@ fun AppShell(vm: AppVm) {
                                 0 -> HomeScreen(vm)
                                 1 -> ConfigScreen(vm)
                                 2 -> AppsScreen(vm)
-                                else -> com.ktwo.freqcap.ui.screens.SettingsScreen(vm)
+                                else -> com.ktwo.freqcap.ui.screens.SettingsScreen(vm, recentTaskBusy, onHideRecentTaskCardChange)
                             }
                         }
                     }
@@ -209,14 +245,17 @@ fun AppShell(vm: AppVm) {
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
-            // 开屏页：公益图，3 秒可跳过，由深入浅淡出
+            // 开屏广告只在进入 App 时判定；重新允许广告不在设置页弹出。
             val splashCtx = androidx.compose.ui.platform.LocalContext.current
-            var splashOn by remember {
-                androidx.compose.runtime.mutableStateOf(
-                    com.ktwo.freqcap.ui.SplashPolicy.shouldShow(splashCtx)
-                )
+            val adsDisabled = AppSettings.splashAdsDisabled
+            var splashOn by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                splashOn = com.ktwo.freqcap.ui.SplashPolicy.shouldShow(splashCtx, AppSettings.splashAdsDisabled)
             }
-            if (splashOn) {
+            LaunchedEffect(adsDisabled) {
+                if (adsDisabled) splashOn = false
+            }
+            if (!adsDisabled && splashOn) {
                 com.ktwo.freqcap.ui.SplashOverlay { splashOn = false }
             }
 

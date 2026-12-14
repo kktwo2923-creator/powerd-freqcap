@@ -50,6 +50,32 @@ class ForegroundWindowPolicyTest {
         assertNull(selectForegroundPackage(null, windows.dropLast(1), ime, false))
     }
 
+    @Test fun focusProbeReadsOnlyTheFocusedWindowNotTheLargerSplitPane() {
+        val larger = old.copy(focused = false)
+        val focused = new.copy(focused = true)
+        val visited = mutableListOf<Int>()
+        val result = selectForegroundPackage(null, listOf(larger, focused), emptySet(), true, maxRootReads = 2) {
+            visited.add(it.id)
+            it.packageName
+        }
+        assertEquals(focused.packageName, result)
+        assertEquals(listOf(focused.id), visited)
+    }
+
+    @Test fun anUnavailableRootDoesNotTurnAnEventIntoAConfirmedWindow() {
+        val lost = ForegroundWindowEvent(new.id, new.packageName!!)
+        val overlay = ForegroundWindow(3, "com.android.systemui", focused = true, area = 2_000)
+        val visited = mutableListOf<Int>()
+        val result = selectForegroundPackage(lost, listOf(old, new, overlay), emptySet(), false, maxRootReads = 2) {
+            visited.add(it.id)
+            if (it.id == new.id) null else it.packageName
+        }
+        assertNull(result)
+        assertEquals(listOf(new.id, overlay.id), visited)
+        assertEquals(old.packageName, selectForegroundPackage(lost, listOf(old, new.copy(packageName = null)), emptySet(), false))
+        assertNull(selectForegroundPackage(lost, emptyList(), emptySet(), false))
+    }
+
     @Test fun payloadIsADottedAndroidPackageNotAProcessOrPath() {
         assertTrue(isForegroundPackage("com.example2.main_app", emptySet()))
         for (value in listOf(

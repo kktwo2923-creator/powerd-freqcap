@@ -197,6 +197,7 @@ int app_policies_load(struct app_policies *p, const char *conf, const char *game
     for (size_t i = 0; i < next.count; ++i) {
         if (unique && !strcmp(next.entries[unique - 1].pkg, next.entries[i].pkg)) continue;
         if (unique != i) next.entries[unique] = next.entries[i];
+        next.game_count += next.entries[unique].strategy == APP_GAME;
         ++unique;
     }
     next.count = unique;

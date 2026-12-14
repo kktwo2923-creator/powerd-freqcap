@@ -17,11 +17,17 @@ object AppSettings {
     private const val KEY_GLASS = "glass"         // 液态玻璃开关
     private const val KEY_MONET = "monet"         // 跟随系统壁纸取色
     private const val KEY_SW = "switch_enabled"   // 各功能开关
+    private const val KEY_HIDE_RECENTS = "hide_recent_task_card"
+    private const val KEY_DISABLE_SPLASH_ADS = "disable_splash_ads"
 
     var darkMode: Int by mutableStateOf(0)
     var accentIndex: Int by mutableStateOf(0)
     var glassOn: Boolean by mutableStateOf(true)
     var monetOn: Boolean by mutableStateOf(false)
+    var hideRecentTaskCard: Boolean by mutableStateOf(false)
+        private set
+    var splashAdsDisabled: Boolean by mutableStateOf(false)
+        private set
 
     /** 应用本地功能开关，不控制模块限频模式。 */
     var swAutoRefresh: Boolean by mutableStateOf(true)
@@ -47,6 +53,18 @@ object AppSettings {
         swAutoRefresh = p.getBoolean("${KEY_SW}_auto_refresh", true)
         swGlass = p.getBoolean("${KEY_SW}_glass", true)
         swBgBlobs = p.getBoolean("${KEY_SW}_blobs", true)
+        hideRecentTaskCard = p.getBoolean(KEY_HIDE_RECENTS, false)
+        splashAdsDisabled = p.getBoolean(KEY_DISABLE_SPLASH_ADS, false)
+    }
+
+    internal fun setSplashAdsDisabled(ctx: Context, disabled: Boolean) {
+        save(ctx, KEY_DISABLE_SPLASH_ADS, disabled)
+        splashAdsDisabled = disabled
+    }
+
+    internal fun setHideRecentTaskCard(ctx: Context, hidden: Boolean) {
+        save(ctx, KEY_HIDE_RECENTS, hidden)
+        hideRecentTaskCard = hidden
     }
 
     private fun save(ctx: Context, key: String, value: Any) {

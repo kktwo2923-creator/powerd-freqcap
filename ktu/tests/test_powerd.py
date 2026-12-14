@@ -40,11 +40,16 @@ def run_fixture(root, archive=None, asynchronous=False):
             'KTU_FG_APP': native_fg, 'KTU_GPU_SYSFS_ROOT': root / 'sys',
             'KTU_SMART_SYSFS_ROOT': root / 'sys', 'KTU_SMART_PROC_STAT': root / 'proc.stat',
             'KTU_TOP_APP_PROCS': root / 'top-app.procs', 'KTU_TOP_APP_TASKS': root / 'top-app.tasks',
-            'KTU_TOP_APP_PROC_ROOT': root / 'proc'}
+            'KTU_TOP_APP_PROC_ROOT': root / 'proc', 'KTU_BACKLIGHT_ROOT': root / 'backlight',
+            'KTU_DRM_ROOT': root / 'drm', 'KTU_GAME_CGROUP2_ROOT': root / 'unified',
+            'KTU_GAME_FREEZER_ROOT': root / 'freezer'}
+    brightness = root / 'backlight/panel/brightness'
+    brightness.parent.mkdir(parents=True)
+    brightness.write_text('100\n')
     compiler = shlex.split(os.environ.get('CC', 'cc'))
     sp.run(compiler + ['-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter'] +
            [f'-D{k}="{p}"' for k, p in defs.items()] + ['-o', str(prog)] +
-           [str(ROOT / f'src/{name}.c') for name in ('ktuned_powerd', 'walt_cap', 'gpu_cap', 'device_info', 'app_policy', 'smart_policy', 'smart_sample')], check=True)
+           [str(ROOT / f'src/{name}.c') for name in ('ktuned_powerd', 'walt_cap', 'gpu_cap', 'device_info', 'app_policy', 'smart_policy', 'smart_sample', 'game_presence')], check=True)
     header = (ROOT / 'src/version.h').read_text()
     expected_version = re.search(r'^#define KTU_VERSION "([^"\n]+)"$', header, re.M)[1]
     expected_code = int(re.search(r'^#define KTU_VERSION_CODE (\d+)$', header, re.M)[1])
@@ -234,23 +239,122 @@ def run_fixture(root, archive=None, asynchronous=False):
         procs.write_text('72\n73\n74\n71\n')
         tasks.write_text('75\n')
         fg.write_text('com.test.game\n')  # A compatibility hint must not mask the live cpuset.
-        native_fg.write_text('com.test.game\n')
-        wait_until(lambda: read_status()['fg'] == 'com.test.game' and read_status()['scene'] == 'game', daemon)
+        allowed_caps = (2000000, 3000000)
+        daily_caps = (1200000, 1600000)
+        def confirmed_game():
+            s = read_status()
+            return (s['fg'], s['scene'], s['fg_src'], pair(), vector(), gpu_value()) == (
+                'com.test.game', 'game', 'freqcap_accessibility', allowed_caps, (2147483647,)*2, 900000000)
+        def cpuset_daily():
+            s = read_status()
+            return (s['fg'], s['fg_src'], pair(), vector(), gpu_value()) == (
+                'com.test.daily', 'top_app_cpuset', daily_caps, daily_caps, 600000000)
+        def publish_game():
+            temp = native_fg.with_suffix('.new')
+            temp.write_text('com.test.game\n')
+            os.replace(temp, native_fg)
+
+        publish_game()
+        wait_until(confirmed_game, daemon)
         native_fg.unlink()  # Explicit disable / unbind.
-        wait_until(lambda: read_status()['fg'] == 'com.test.daily' and
-                   read_status()['fg_src'] == 'top_app_cpuset', daemon)
-        native_fg.write_text('com.test.game\n')
-        wait_until(lambda: read_status()['fg'] == 'com.test.game', daemon)
+        wait_until(cpuset_daily, daemon)
+        publish_game()
+        wait_until(confirmed_game, daemon)
         old = time.time() - 6
         os.utime(native_fg, (old, old))  # Forced process death with no cleanup callback.
-        wait_until(lambda: read_status()['fg'] == 'com.test.daily', daemon)
+        wait_until(cpuset_daily, daemon)
+        publish_game()  # A new process/binding can resume without touching the daemon.
+        wait_until(confirmed_game, daemon)
+        assert apply_cmd('--probe').stdout.strip() == str(daemon.pid)
+        print('PASS foreground recovery: stale hint -> cpuset -> fresh game hint; exact CPU/GPU/WALT readbacks, same daemon')
+
+        # The game is still running under a focused chat window; the true
+        # foreground stays chat and must not be falsified to keep exemption.
+        bg_proc = root / 'proc/76'
+        bg_proc.mkdir()
+        bg_stat = bg_proc / 'stat'
+        bg_adj = bg_proc / 'oom_score_adj'
+        bg_cmd = bg_proc / 'cmdline'
+        bg_cgroup = bg_proc / 'cgroup'
+        healthy_stat = '76 (game ) worker) S ' + '0 ' * 18 + '10076 0\n'
+        bg_cmd.write_bytes(b'com.test.game\0')
+        bg_stat.write_text(healthy_stat)
+        bg_adj.write_text('100\n')
+        native_fg.unlink()
+
+        def running_background():
+            s = read_status()
+            return (s['fg'], s['fg_src'], s['scene'], s['game_pkg'], pair(), vector(), gpu_value()) == (
+                'com.test.daily', 'top_app_cpuset', 'game', 'com.test.game',
+                allowed_caps, (2147483647,)*2, 900000000)
+
+        def verify_background():
+            wait_until(running_background, daemon, seconds=6)
+            if archive:
+                s = api()
+                assert (s['fg'], s['game_pkg'], s['pid']) == ('com.test.daily', 'com.test.game', str(daemon.pid))
+                assert all(c['target_khz'] == 0 and c['cap_state'] == 'idle' for c in s['cpu'])
+
+        def verify_no_background():
+            wait_until(lambda: cpuset_daily() and read_status()['game_pkg'] == '', daemon, seconds=6)
+
+        try:
+            verify_background()
+        except AssertionError as e:
+            raise AssertionError(f'still-running game lost exemption to small-window focus: {read_status()}') from e
+        bg_adj.write_text('900\n')
+        verify_no_background()
+        bg_adj.write_text('899\n')
+        verify_background()
+        events = root / 'unified/apps/uid_10123/pid_76/cgroup.events'
+        events.parent.mkdir(parents=True)
+        events.write_text('populated 1\nfrozen 1\n')
+        bg_cgroup.write_text('0::/apps/uid_10123/pid_76\n')
+        verify_no_background()
+        events.write_text('populated 1\nfrozen 0\n')
+        verify_background()
+        freezer = root / 'freezer/fixture/freezer.state'
+        freezer.parent.mkdir(parents=True)
+        freezer.write_text('FREEZING\n')
+        bg_cgroup.write_text('4:freezer:/fixture\n')
+        verify_no_background()
+        freezer.write_text('THAWED\n')
+        verify_background()
+
+        # Reused name/PID must supply a new valid identity; no cached success.
+        bg_stat.write_text(healthy_stat.replace(') S ', ') T '))
+        verify_no_background()
+        bg_stat.write_text(healthy_stat.replace(' S 0 ', ' S x ', 1))
+        bg_cmd.write_bytes(b'com.test.game:remote\0')
+        procs.write_text('76\n')
+        wait_until(lambda: (s := read_status())['fg'] == 'com.test.game' and
+                   s['fg_src'] == 'top_app_cpuset' and not s['game_pkg'] and s['scene'] == 'interactive', daemon)
+        procs.write_text('71\n72\n73\n74\n')
+        verify_no_background()
+        bg_cmd.write_bytes(b'com.test.game\0')
+        bg_stat.write_text(healthy_stat.replace('10076 ', '20076 '))
+        verify_background()
+        overrides = mod / 'app_policies.tsv'
+        overrides.write_text('com.test.game\tunknown_strategy\n')
+        verify_no_background()
+        overrides.write_text('com.test.game\tblacklist\n')
+        verify_no_background()  # A blacklist entry remains foreground-only.
+        overrides.unlink()
+        verify_background()
+        brightness.write_text('0\n')
+        wait_until(lambda: (s := read_status())['screen'] == 'off' and
+                   s['scene'] == 'static' and not s['game_pkg'], daemon, seconds=6)
+        brightness.write_text('100\n')
+        verify_background()
+        shutil.rmtree(bg_proc)
+        verify_no_background()
+        print('PASS background exemption: separate focus/game, cached/frozen/auxiliary rejected, policy/lockscreen/exit respected')
         procs.write_text('71\n72\n75\n')
         wait_until(lambda: read_status()['fg'] == '' and read_status()['scene'] == 'unknown', daemon)
         procs.unlink()
         wait_until(lambda: read_status()['fg'] == 'com.test.other' and
                    read_status()['fg_src'] == 'top_app_cpuset', daemon)
         tasks.unlink()
-        native_fg.unlink()
         fg.write_text('com.test.daily\n')
         wait_until(lambda: read_status()['fg'] == 'com.test.daily' and
                    read_status()['fg_src'] == 'freqcap_accessibility', daemon)
@@ -282,6 +386,9 @@ def run_fixture(root, archive=None, asynchronous=False):
             assert api()['pid'] == str(daemon.pid)
         assert gpu_value() == 600000000
         fg.write_text('com.test.game\n')
+        wait_until(lambda: (s := read_status())['fg'] == 'com.test.game' and not s['game_pkg'] and
+                   pair() == daily_caps and vector() == daily_caps and gpu_value() == 600000000, daemon)
+        native_fg.write_text('com.test.game\n')
         wait_until(lambda: pair() == (2000000, 3000000) and vector() == (2147483647,)*2 and
                    read_status()['game_pkg'] == 'com.test.game' and gpu_value() == 900000000, daemon)
         if archive:
@@ -290,6 +397,7 @@ def run_fixture(root, archive=None, asynchronous=False):
             assert state['walt_requested'] is True and state['walt_state'] == 'idle'
             assert state['walt_active_clusters'] == 0 and state['walt_reason'] == 'scene_exempt'
             assert state['gpu_state'] == 'idle' and state['gpu_cap_hz'] == 900000000
+        native_fg.unlink()
         fg.write_text('com.test.daily\n')
         wait_until(lambda: gpu_value() == 600000000, daemon)
         fg.write_text('com.test.ignore\n')
@@ -387,6 +495,7 @@ def run_fixture(root, archive=None, asynchronous=False):
                              'SCENE_SOCIAL_PKGS=com.test.game com.test.movie\n')
         config.write_text(settings)
         fg.write_text('com.test.game\n')
+        publish_game()
         overrides = mod / 'app_policies.tsv'
 
         def read_policies():
@@ -441,6 +550,7 @@ def run_fixture(root, archive=None, asynchronous=False):
             assert api()['scene'] == 'blacklist' and api()['smart_state'] == 'exempt'
             assert api_cmd('mode_set','advanced').stdout.strip() == 'OK'
             wait_until(lambda: read_status()['limit_mode'] == 'advanced', runner)
+        native_fg.unlink()
         fg.write_text('com.test.daily\n')
         wait_until(lambda: pair() == (1200000, 1000000) and gpu_value() == 600000000, runner)
         fg.write_text('com.test.game\n')
@@ -451,9 +561,10 @@ def run_fixture(root, archive=None, asynchronous=False):
         long_pkg = 'com.' + 'a'*246 + '.long'
         assert len(long_pkg)==255
         set_policy(long_pkg,'game')
-        fg.write_text(long_pkg+'\n')
+        native_fg.write_text(long_pkg+'\n')
         wait_until(lambda: read_status()['game_pkg'] == long_pkg and gpu_value() == 900000000, runner)
         assert read_policies()[long_pkg] == 'game'
+        native_fg.unlink()
         set_policy('com.test.ignore','game')
         fg.write_text('com.test.ignore\n')
         wait_until(lambda: read_status()['scene'] == 'blacklist', runner)

@@ -193,9 +193,10 @@ exit 0
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
     files['updatelog.txt'] = (f'v{version} / {code} 原生 App 版。\n'
-                              '应用黑名单：前台命中时仅归还本模块的 CPU、GPU 和 WALT 限制；离开自动恢复。\n'
-                              '智能模式：识别单核负载，未知前台仍按负载和温度决策；支持关闭时段学习。\n'
-                              '首页查看实时智能档位、采样和目标下调情况；旧配置、授权流程和 OTA 保持兼容。\n').encode()
+                              '修复小窗或应用切换抢焦点后过早恢复日用限频：亮屏时，已归为游戏且有效的非缓存主进程可维持豁免。\n'
+                              '游戏退出、冻结、只剩缓存或辅助进程时恢复日用策略；黑名单仍只按前台生效。\n'
+                              '只归还本模块的 CPU、GPU 和 WALT 上限，不覆盖系统、温控或其他模块的限制。\n'
+                              '保留现有配置、应用策略和智能学习记录，内置原签名 App 1.1.5（130）。\n').encode()
     if args.app_apk:
         put_app(files, args.app_apk, args.aapt2, args.apksigner)
     else:

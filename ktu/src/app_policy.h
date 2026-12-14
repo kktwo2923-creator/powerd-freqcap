@@ -12,7 +12,7 @@ enum app_strategy {
 struct app_policy_entry;
 struct app_policies {
     struct app_policy_entry *entries;
-    size_t count, capacity;
+    size_t count, capacity, game_count;
 };
 
 /* Load the legacy defaults and overlay the explicit per-app choices. A

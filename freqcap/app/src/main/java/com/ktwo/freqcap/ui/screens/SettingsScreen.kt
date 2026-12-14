@@ -2,10 +2,6 @@ package com.ktwo.freqcap.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -56,19 +52,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 设置页：1:1 还原 SukiSU-Ultra 的结构 —— 卡片内逐行 Switch/ArrowPreference。 */
 @Composable
-fun SettingsScreen(vm: AppVm) {
+internal fun SettingsScreen(vm: AppVm, recentTaskBusy: Boolean, onHideRecentTaskCardChange: (Boolean) -> Unit) {
     val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
-    var foregroundServiceEnabled by remember { mutableStateOf(isForegroundServiceEnabled(context)) }
-    DisposableEffect(context, owner) {
-        val listener = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                foregroundServiceEnabled = isForegroundServiceEnabled(context)
-            }
-        }
-        owner.lifecycle.addObserver(listener)
-        onDispose { owner.lifecycle.removeObserver(listener) }
-    }
+    val foregroundAssist by com.ktwo.freqcap.ui.foregroundAssistLink()
+    val telemetry by vm.telemetry.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val dark = MiuixTheme.colorScheme.background.luminance() <= 0.5f
 
@@ -149,12 +136,27 @@ fun SettingsScreen(vm: AppVm) {
             )
         }
 
+        SectionCard(modifier = Modifier.padding(top = 12.dp)) {
+            SwitchPreference(
+                title = "关闭广告",
+                summary = "开启后不再显示 FreqCap 的开屏广告。",
+                checked = AppSettings.splashAdsDisabled,
+                onCheckedChange = { AppSettings.setSplashAdsDisabled(context, it) },
+            )
+            SwitchPreference(
+                title = "隐藏后台卡片",
+                summary = "隐藏最近任务里的 FreqCap 卡片。仍可从桌面打开；不影响限频守护。",
+                checked = AppSettings.hideRecentTaskCard,
+                enabled = !recentTaskBusy,
+                onCheckedChange = onHideRecentTaskCardChange,
+            )
+        }
+
         // ── 检测 ───────────────────────────────────────────────────────
         SectionCard(modifier = Modifier.padding(top = 12.dp)) {
             ArrowPreference(
                 title = "前台检测辅助",
-                summary = if (foregroundServiceEnabled) "已启用 · 用于识别当前前台应用；应用列表无需此权限"
-                    else "未启用 · 点此到系统无障碍设置手动开启；应用列表无需此权限",
+                summary = foregroundAssist.message(telemetry.liveStatus),
                 onClick = {
                     runCatching {
                         context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))

@@ -23,6 +23,7 @@
 #include "gpu_cap.h"
 #include "device_info.h"
 #include "app_policy.h"
+#include "game_presence.h"
 #include "smart_policy.h"
 #include "smart_sample.h"
 #include "version.h"
@@ -102,6 +103,10 @@ static volatile sig_atomic_t g_stop;
 
 static char g_fg[256];
 static char g_fg_src[32];
+static char g_game_pkg[256];  /* Independent of the focused window. */
+static struct game_presence g_game_presence;
+static int g_watch_game_presence, g_screen_confirmed;
+static int g_fg_confirmed_for_game; /* A private hint or an exact main process in top-app. */
 static char g_games_path[512], g_app_policies_path[512];
 static struct app_policies g_app_policies;
 static struct smart_policy g_smart;
@@ -567,9 +572,10 @@ static void reload_app_policies(void)
 {
     struct file_stamp next[3] = {source_stamp(g_c.config), source_stamp(g_games_path),
                                  source_stamp(g_app_policies_path)};
-    int changed = !g_app_policies_loaded;
+    int changed = !g_app_policies_loaded || g_app_policies_failed;
     for (size_t i = 0; i < 3; ++i) changed |= !same_stamp(next[i], g_app_policy_stamps[i]);
     if (!changed) return;
+    g_game_presence = (struct game_presence){0};
     if (app_policies_load(&g_app_policies, g_c.config, g_games_path, g_app_policies_path) != 0) {
         if (!g_app_policies_failed) log_msg("应用策略读取失败，保留上次有效快照");
         g_app_policies_failed = 1;
@@ -666,8 +672,9 @@ static int read_fresh_push(const char *path, long long ttl_ms, char *out, size_t
     return valid_package_name(out) ? 0 : -1;
 }
 
-static int scan_cgroup(const char *path, char *out, size_t n)
+static int scan_cgroup(const char *path, char *out, size_t n, int *has_main)
 {
+    *has_main = 0;
     char buf[65536];
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) return -1;
@@ -701,17 +708,18 @@ static int scan_cgroup(const char *path, char *out, size_t n)
         if (helper_process(cmd)) continue;
         if (!found[0]) snprintf(found, sizeof found, "%s", cmd);
         else if (strcmp(found, cmd)) return -2; /* Multi-package cpuset is ambiguous. */
+        if (!colon) *has_main = 1;
     }
     if (!found[0]) return -1;
     snprintf(out, n, "%s", found);
     return 0;
 }
 
-static int read_top_app(char *out, size_t n)
+static int read_top_app(char *out, size_t n, int *has_main)
 {
     /* cgroup.procs wins; tasks is only the missing/empty-node fallback. */
-    int r = scan_cgroup(KTU_TOP_APP_PROCS, out, n);
-    if (r == -1) r = scan_cgroup(KTU_TOP_APP_TASKS, out, n);
+    int r = scan_cgroup(KTU_TOP_APP_PROCS, out, n, has_main);
+    if (r == -1) r = scan_cgroup(KTU_TOP_APP_TASKS, out, n, has_main);
     return r;
 }
 
@@ -719,15 +727,19 @@ static void detect_foreground(void)
 {
     char buf[512]; /* 255-byte package plus optional newline, whitespace or process suffix. */
     g_fg[0] = g_fg_src[0] = 0;
+    g_fg_confirmed_for_game = 0;
     if (read_fresh_push(KTU_FG_APP, FG_PRIVATE_TTL_MS, buf, sizeof buf) == 0) {
         snprintf(g_fg, sizeof g_fg, "%s", buf);
         snprintf(g_fg_src, sizeof g_fg_src, "freqcap_accessibility");
+        g_fg_confirmed_for_game = 1;
         return;
     }
-    int r = read_top_app(buf, sizeof buf);
+    int has_main;
+    int r = read_top_app(buf, sizeof buf, &has_main);
     if (r == 0) {
         snprintf(g_fg, sizeof g_fg, "%s", buf);
         snprintf(g_fg_src, sizeof g_fg_src, "top_app_cpuset");
+        g_fg_confirmed_for_game = has_main;
         return;
     }
     /* Legacy FreqCap hints are a last resort on ROMs with no usable group.
@@ -739,18 +751,38 @@ static void detect_foreground(void)
     }
 }
 
+static bool is_background_game(const char *pkg, void *unused)
+{
+    (void)unused;
+    return app_policies_find(&g_app_policies, pkg) == APP_GAME && !foreground_blacklisted(pkg);
+}
+
 static int scene_pct(void)
 {
     snprintf(g_scene_name, sizeof g_scene_name, "interactive");
+    g_game_pkg[0] = '\0';
     const char *pkg = g_fg;
     enum app_strategy strategy = app_policies_find(&g_app_policies, pkg);
     if (strategy == APP_BLACKLIST || (pkg[0] && foreground_blacklisted(pkg))) {
         snprintf(g_scene_name, sizeof g_scene_name, "blacklist");
         return 100;
     }
-    if (strategy == APP_GAME) {
+    if (strategy == APP_GAME && g_fg_confirmed_for_game) {
+        snprintf(g_game_pkg, sizeof g_game_pkg, "%s", pkg);
         snprintf(g_scene_name, sizeof g_scene_name, "game");
         return 100;
+    }
+    /* A non-game focus (including unknown) does not end a running game.
+     * Do not let background-only evidence override the existing screen-off policy. */
+    if (!g_screen_on || !g_screen_confirmed) g_game_presence = (struct game_presence){0};
+    else if (g_watch_game_presence && !g_app_policies_failed && g_app_policies.game_count) {
+        const char *game = game_presence_update(&g_game_presence, KTU_TOP_APP_PROC_ROOT,
+                                                now_ms(), is_background_game, NULL);
+        if (game) {
+            snprintf(g_game_pkg, sizeof g_game_pkg, "%s", game);
+            snprintf(g_scene_name, sizeof g_scene_name, "game");
+            return 100;
+        }
     }
     if (g_c.limit_mode == LIMIT_BASIC && !g_c.scene_enabled) {
         snprintf(g_scene_name, sizeof g_scene_name, "basic");
@@ -875,29 +907,50 @@ static void compute_limits(void)
     }
 }
 
+#ifndef KTU_BACKLIGHT_ROOT
+#define KTU_BACKLIGHT_ROOT "/sys/class/backlight"
+#endif
+#ifndef KTU_DRM_ROOT
+#define KTU_DRM_ROOT "/sys/class/drm"
+#endif
+
 static int screen_is_on(void)
 {
-    DIR *d = opendir("/sys/class/backlight");
+    g_screen_confirmed = 0;
+    DIR *d = opendir(KTU_BACKLIGHT_ROOT);
     int readable = 0, lit = 0;
     if (d) {
         struct dirent *e;
         while ((e = readdir(d)) != NULL) {
             if (e->d_name[0] == '.') continue;
             char path[256], buf[32], power_path[256], power[32];
-            snprintf(path, sizeof path, "/sys/class/backlight/%s/brightness", e->d_name);
-            if (read_all(path, buf, sizeof buf) == 0) {
-                readable = 1;
-                int panel_lit = strtoul(buf, NULL, 10) > 0;
-                snprintf(power_path, sizeof power_path, "/sys/class/backlight/%s/bl_power", e->d_name);
-                if (read_all(power_path, power, sizeof power) == 0) { trim_value(power); if (strcmp(power, "0")) panel_lit = 0; }
-                if (panel_lit) lit = 1;
+            int n = snprintf(path, sizeof path, "%s/%s/brightness", KTU_BACKLIGHT_ROOT, e->d_name);
+            if (n < 0 || (size_t)n >= sizeof path || read_all(path, buf, sizeof buf) != 0) continue;
+            trim_value(buf);
+            if (!buf[0] || buf[strspn(buf, "0123456789")]) continue;
+            readable = 1;
+            int panel_lit = strtoul(buf, NULL, 10) > 0;
+            n = snprintf(power_path, sizeof power_path, "%s/%s/bl_power", KTU_BACKLIGHT_ROOT, e->d_name);
+            if (n >= 0 && (size_t)n < sizeof power_path && read_all(power_path, power, sizeof power) == 0) {
+                trim_value(power);
+                if (strcmp(power, "0")) panel_lit = 0;
             }
+            if (panel_lit) lit = 1;
         }
         closedir(d);
-        if (readable) return lit;
+        if (readable) { g_screen_confirmed = 1; return lit; }
     }
-    static const char *dpms[] = {"/sys/class/drm/card0-eDP-1/dpms", "/sys/class/drm/card0-DSI-1/dpms", NULL};
-    for (int i = 0; dpms[i]; i++) { char buf[32]; if (read_all(dpms[i], buf, sizeof buf) == 0) { trim_value(buf); return !strcmp(buf, "On"); } }
+    static const char *dpms[] = {KTU_DRM_ROOT "/card0-eDP-1/dpms", KTU_DRM_ROOT "/card0-DSI-1/dpms", NULL};
+    for (int i = 0; dpms[i]; i++) {
+        char buf[32];
+        if (read_all(dpms[i], buf, sizeof buf) != 0) continue;
+        trim_value(buf);
+        if (!strcmp(buf, "On")) { g_screen_confirmed = 1; return 1; }
+        if (!strcmp(buf, "Off") || !strcmp(buf, "Standby") || !strcmp(buf, "Suspend")) {
+            g_screen_confirmed = 1;
+            return 0;
+        }
+    }
     return 1;
 }
 
@@ -1404,7 +1457,7 @@ static void publish_fg(const char *state)
              "smart_soc_mc=%d\nsmart_skin_mc=%d\nsmart_learning=%d\nsmart_reduced_policies=%d\n",
              live && g_writer_start ? (int)getpid() : 0, live ? g_writer_start : 0,
              g_boot_id, live ? boottime_ms() : 0LL, poll_interval(),
-             status, fg, live ? g_fg_src : "", live ? g_scene_name : "", game ? fg : "",
+             status, fg, live ? g_fg_src : "", live ? g_scene_name : "", game ? g_game_pkg : "",
              g_screen_on ? "on" : "off", g_dev.soc, now_ms(), mode, g_c.walt_cap_enabled,
              walt_supported, walt, walt_active, reason, gpu, g_gpu_supported, g_c.gpu_cap_enabled,
              g_c.gpu_pct, gpu_state, gr.current_hz, gr.cap_hz,
@@ -1612,6 +1665,7 @@ int main(int argc, char **argv)
         daemon_unlock(); return 0;
     }
     if (publish_pid() != 0) { log_msg("无法发布守护 PID：%s", strerror(errno)); rc = 1; goto stopped; }
+    g_watch_game_presence = 1;
     log_msg("守护已启动 mode=%s policies=%d interval=%ds fg=%s(%s) scene=%s", mode_name(g_c.limit_mode),
             g_npol, g_c.interval_sec, *g_fg ? g_fg : "-", *g_fg_src ? g_fg_src : "-", g_scene_name);
     long long next_check = 0;
@@ -1635,6 +1689,13 @@ int main(int argc, char **argv)
         compute_limits();
         if (strcmp(previous_scene, g_scene_name))
             log_msg("场景切换 %s -> %s (fg=%s)", previous_scene, g_scene_name, *g_fg ? g_fg : "-");
+        static char logged_background_game[sizeof g_game_pkg];
+        const char *background = *g_game_pkg && strcmp(g_game_pkg, g_fg) ? g_game_pkg : "";
+        if (strcmp(logged_background_game, background)) {
+            if (*background) log_msg("后台游戏维持豁免：%s（前台=%s）", background, *g_fg ? g_fg : "-");
+            else if (*logged_background_game) log_msg("后台游戏豁免结束：%s（scene=%s）", logged_background_game, g_scene_name);
+            snprintf(logged_background_game, sizeof logged_background_game, "%s", background);
+        }
         apply_once(); apply_walt_cap(1); apply_gpu_cap(1); publish_fg("running");
         long long now = now_ms();
         if (now >= next_check) {
