@@ -13,6 +13,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 BASE_HASH = '475379eb99e383f3f8d98b8e15ea7b623b3f3266ef6247f69965dbbf101a9ef6'
 NATIVE_BASE_HASH = '3f50a9027b5a88e4d3253ffd5707e86911a5348a8350d2049f81f69e54602fdd'
+SMART_BASE_HASH = 'a9e8542a49d60ed22a66866bc3eb6d69bf432d3a27ca6ef0864bc8a9087f0cd0'
 # Signing certificate of the original FreqCap APK in the pinned base ZIP.
 APP_CERT = '0a6a6575d8631f5eca1ad7519636a2f9a222b85e215eacec5092c00dc5806850'
 
@@ -83,8 +84,8 @@ def build(args):
     version = re.search(r'^#define KTU_VERSION "([^"\n]+)"$', version_h, re.M)[1]
     code = re.search(r'^#define KTU_VERSION_CODE (\d+)$', version_h, re.M)[1]
     digest = hashlib.sha256(args.base.read_bytes()).hexdigest()
-    if digest not in (BASE_HASH, NATIVE_BASE_HASH):
-        raise ValueError('底包 SHA-256 与原始 ZIP、原生版 1408 均不一致')
+    if digest not in (BASE_HASH, NATIVE_BASE_HASH, SMART_BASE_HASH):
+        raise ValueError('底包 SHA-256 与原始 ZIP、原生版 1408 / 1411 均不一致')
     outputs = [args.output] + ([args.fps_out] if args.fps_out else [])
     if len({p.resolve() for p in outputs}) != len(outputs):
         raise ValueError('模块和诊断工具必须使用不同输出路径')
@@ -119,7 +120,7 @@ def build(args):
     def props(s):
         s = set_key(s, 'version', f'v{version}')
         s = set_key(s, 'versionCode', code)
-        s = set_key(s, 'description', 'KTU 原生 App 版：按应用选择策略，区分 CPU/GPU 节点读数和限频目标。')
+        s = set_key(s, 'description', 'KTU 能效预览版：仅智能模式可选，无有效模型自动沿用旧策略；SMART_EM 默认关闭。')
         # The App handles OTA checks. Do not give the Root manager a conflicting legacy feed.
         return re.sub(r'^updateJson=.*\n?', '', s, flags=re.M)
 
@@ -135,6 +136,7 @@ def build(args):
         # customize.sh preserves the existing file on upgrades, including its GPU_PCT.
         s = set_key(s, 'GPU_PCT', '70')
         s = re.sub(r'^SCENE_INTERACTIVE_PCT=[^\n]*\n?', '', s, flags=re.M)
+        s = set_key(s, 'SMART_EM', 'off')
         return set_key(s, 'GPU_CAP_ENABLED', '0')
 
     def customize(s):
@@ -188,15 +190,18 @@ exit 0
             '  set_perm "$MODPATH/run/smart-model" 0 0 0644\n'
             'fi\n\n'
         ) + s[pos:]
-    update('customize.sh', keep_smart_model)
+    if digest != SMART_BASE_HASH:  # 1411 already migrates the model.
+        update('customize.sh', keep_smart_model)
+    if files['customize.sh'].count(b'cp -f "$OLD_DIR/run/smart-model"') != 1:
+        raise ValueError('智能模型迁移入口数不符')
     files[NATIVE_API] = build_native_api()
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
-    files['updatelog.txt'] = (f'v{version} / {code} 原生 App 版。\n'
-                              '修复小窗或应用切换抢焦点后过早恢复日用限频：亮屏时，已归为游戏且有效的非缓存主进程可维持豁免。\n'
-                              '游戏退出、冻结、只剩缓存或辅助进程时恢复日用策略；黑名单仍只按前台生效。\n'
-                              '只归还本模块的 CPU、GPU 和 WALT 上限，不覆盖系统、温控或其他模块的限制。\n'
-                              '保留现有配置、应用策略和智能学习记录，内置原签名 App 1.1.5（130）。\n').encode()
+    app_note = '含原签名 App。' if args.app_apk else '不含 APK；保留已装 App，能效扩展仅命令行配置。'
+    files['updatelog.txt'] = (f'v{version} / {code} 能效预览版。{app_note}\n'
+                              'energy_plan 只读按簇预览；内核模型并非实测。智能模式新增 SMART_EM=off（默认）/observe/apply。\n'
+                              '不挂载 debugfs、不写最低频率，缺少有效模型则沿用原智能策略。\n'
+                              '保留场景上限、游戏和黑名单豁免、外部让步、原频率归还规则。\n').encode()
     if args.app_apk:
         put_app(files, args.app_apk, args.aapt2, args.apksigner)
     else:

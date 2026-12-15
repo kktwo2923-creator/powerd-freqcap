@@ -26,6 +26,7 @@
 #include "game_presence.h"
 #include "smart_policy.h"
 #include "smart_sample.h"
+#include "energy_plan.h"
 #include "version.h"
 
 #define MAX_POL 8
@@ -72,6 +73,7 @@ struct conf {
     int walt_cap_enabled;
     int gpu_cap_enabled, gpu_pct;
     int smart_learning_off;
+    enum em_mode energy;
     enum limit_mode limit_mode;
 };
 
@@ -85,6 +87,7 @@ struct policy {
     unsigned long avail[64];
     int navail;
     unsigned long limit, scene_limit;
+    unsigned long em_candidate, em_selected;
     int smart_reduced;
     unsigned long baseline_max;
     unsigned long owned_max;
@@ -115,6 +118,12 @@ static struct smart_decision g_smart_decision;
 static struct smart_sample g_smart_sample;
 static char g_smart_path[512];
 static int g_smart_active;
+
+/* Loaded only for the opt-in smart extension or the read-only preview. */
+static struct em_curve g_curves[MAX_POL];
+static struct em_window g_em_window;
+static int g_em_ready, g_em_load_attempts;
+static long long g_em_retry_ms;
 
 struct file_stamp {
     dev_t dev;
@@ -511,6 +520,7 @@ static void load_conf(const char *path, struct conf *c)
     if (!f) return;
     int walt_cap_enabled = 1, gpu_cap_enabled = 0, gpu_pct = 70, smart_learning_off = 0;
     enum limit_mode mode = LIMIT_ADVANCED;
+    enum em_mode energy = EM_OFF;
     char line[8192];
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -533,6 +543,8 @@ static void load_conf(const char *path, struct conf *c)
             else if (!strcmp(v, "advanced") || !strcmp(v, "scene")) mode = LIMIT_ADVANCED;
         }
         else if (!strcmp(k, "SMART_LEARN")) smart_learning_off = !strcmp(v, "0");
+        else if (!strcmp(k, "SMART_EM")) energy = !strcmp(v, "apply") ? EM_APPLY :
+                                                 !strcmp(v, "observe") ? EM_OBSERVE : EM_OFF;
         else if (!strcmp(k, "WALT_CAP_ENABLED")) walt_cap_enabled = !strcmp(v, "1");
         else if (!strcmp(k, "GPU_CAP_ENABLED")) gpu_cap_enabled = !strcmp(v, "1");
         else if (!strcmp(k, "GPU_PCT")) gpu_pct = gpu_pct_value(v);
@@ -550,6 +562,13 @@ static void load_conf(const char *path, struct conf *c)
         c->gpu_cap_enabled = gpu_cap_enabled;
         c->gpu_pct = gpu_pct;
         c->smart_learning_off = smart_learning_off;
+        if (c->energy != energy || c->limit_mode != mode) {
+            g_em_window = (struct em_window){0};
+            g_em_ready = g_em_load_attempts = 0;
+            g_em_retry_ms = 0;
+            memset(g_curves, 0, sizeof g_curves);
+        }
+        c->energy = energy;
         c->limit_mode = mode;
     }
     fclose(f);
@@ -706,7 +725,8 @@ static int scan_cgroup(const char *path, char *out, size_t n, int *has_main)
         if (strstr(cmd, ":sandboxed_process") || strstr(cmd, ":privileged_process")) continue;
         char *colon = strchr(cmd, ':'); if (colon) *colon = 0;
         if (helper_process(cmd)) continue;
-        if (!found[0]) snprintf(found, sizeof found, "%s", cmd);
+        if (strlen(cmd) >= sizeof found) return -2;
+        if (!found[0]) memcpy(found, cmd, strlen(cmd) + 1);
         else if (strcmp(found, cmd)) return -2; /* Multi-package cpuset is ambiguous. */
         if (!colon) *has_main = 1;
     }
@@ -729,7 +749,8 @@ static void detect_foreground(void)
     g_fg[0] = g_fg_src[0] = 0;
     g_fg_confirmed_for_game = 0;
     if (read_fresh_push(KTU_FG_APP, FG_PRIVATE_TTL_MS, buf, sizeof buf) == 0) {
-        snprintf(g_fg, sizeof g_fg, "%s", buf);
+        if (strlen(buf) >= sizeof g_fg) return;
+        memcpy(g_fg, buf, strlen(buf) + 1);
         snprintf(g_fg_src, sizeof g_fg_src, "freqcap_accessibility");
         g_fg_confirmed_for_game = 1;
         return;
@@ -737,7 +758,8 @@ static void detect_foreground(void)
     int has_main;
     int r = read_top_app(buf, sizeof buf, &has_main);
     if (r == 0) {
-        snprintf(g_fg, sizeof g_fg, "%s", buf);
+        if (strlen(buf) >= sizeof g_fg) return;
+        memcpy(g_fg, buf, strlen(buf) + 1);
         snprintf(g_fg_src, sizeof g_fg_src, "top_app_cpuset");
         g_fg_confirmed_for_game = has_main;
         return;
@@ -746,7 +768,8 @@ static void detect_foreground(void)
      * Never choose a file over an ambiguous or truncated kernel snapshot. */
     if (r == -1 && (read_fresh_push(KTU_FG_PUSH, FG_LEGACY_TTL_MS, buf, sizeof buf) == 0 ||
                     read_fresh_push(KTU_FG_PUSH_ALT, FG_LEGACY_TTL_MS, buf, sizeof buf) == 0)) {
-        snprintf(g_fg, sizeof g_fg, "%s", buf);
+        if (strlen(buf) >= sizeof g_fg) return;
+        memcpy(g_fg, buf, strlen(buf) + 1);
         snprintf(g_fg_src, sizeof g_fg_src, "freqcap_accessibility");
     }
 }
@@ -869,6 +892,51 @@ static unsigned long snap_limit(const struct policy *p, unsigned long value)
     return best;
 }
 
+static void read_curves(void)
+{
+    int fd = em_open_root();
+    g_em_ready = 0;
+    for (int i = 0; i < g_npol; ++i) {
+        const struct policy *p = g_pol + i;
+        em_load(g_curves + i, fd, KTU_CPU_ROOT, p->id, p->avail, p->navail, p->avail_max);
+        g_em_ready += g_curves[i].status == EM_READY;
+    }
+    if (fd >= 0) close(fd);
+}
+
+static void print_energy_plan(void)
+{
+    discover();
+    read_curves();
+    printf("{\"schema\":1,\"source\":\"kernel_em\",\"measured\":false,\"writes\":false,"
+           "\"configured\":\"%s\",\"ready\":%d,\"columns\":[\"khz\",\"capacity\",\"model_uw\",\"cost\",\"inefficient\"],\"cpu\":[",
+           em_mode_name(g_c.energy), g_em_ready);
+    for (int i = 0; i < g_npol; ++i) {
+        if (i) putchar(',');
+        em_print_policy(g_curves + i, g_pol[i].id);
+    }
+    puts("]}");
+}
+
+static enum em_action energy_decision(void)
+{
+    if (!g_smart_active || g_c.energy == EM_OFF || !g_screen_confirmed || !g_screen_on ||
+        !g_fg_confirmed_for_game || g_app_policies_failed || !g_fg[0]) {
+        g_em_window = (struct em_window){0};
+        return EM_BYPASS;
+    }
+    /* Late debugfs is optional. Three bounded attempts per configuration,
+     * not a filesystem walk on every tick. No mount or permission changes. */
+    long long now = g_smart_sample.ms;
+    if (g_em_ready < g_npol && g_em_load_attempts < 3 && now >= g_em_retry_ms) {
+        read_curves();
+        ++g_em_load_attempts;
+        g_em_retry_ms = now + 60000;
+    }
+    if (!g_em_ready) return EM_BYPASS;
+    return em_gate(&g_em_window, &g_smart_sample, g_smart_decision.state, g_fg, g_config_generation);
+}
+
 static void compute_limits(void)
 {
     int scene = scene_pct();
@@ -889,6 +957,7 @@ static void compute_limits(void)
                 g_smart.model_dirty = 0;
         }
     }
+    enum em_action energy = energy_decision();
     for (int i = 0; i < g_npol; i++) {
         int pct = pct_for_index(i, g_npol) * scene / 100;
         if (!strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist")) pct = 100;
@@ -902,8 +971,18 @@ static void compute_limits(void)
             unsigned long dynamic = smart_decision_cap_khz(&g_smart_decision, i, g_npol, g_pol[i].avail_max);
             if (dynamic < v) v = dynamic;
         }
-        g_pol[i].limit = snap_limit(&g_pol[i], v);
-        g_pol[i].smart_reduced = g_pol[i].limit < normal;
+        struct policy *p = &g_pol[i];
+        p->limit = snap_limit(p, v);
+        unsigned long choice = p->limit;
+        if (energy == EM_COMPARE)
+            choice = em_suggest(&g_curves[i], p->limit, g_smart_decision.state);
+        if (energy == EM_HOLD && p->em_candidate && p->em_candidate < choice &&
+            g_curves[i].status == EM_READY && (g_c.energy == EM_OBSERVE ||
+                (p->em_selected == p->em_candidate && p->owns_cap && p->owned_max == p->em_selected)))
+            choice = p->em_candidate;
+        p->em_candidate = choice < p->limit ? choice : 0;
+        p->em_selected = 0;
+        p->smart_reduced = p->limit < normal;
     }
 }
 
@@ -1471,6 +1550,17 @@ static void publish_fg(const char *state)
              smart_reduced);
     if (n < 0 || (size_t)n >= sizeof buf) return;
     size_t used = (size_t)n;
+    int candidates = 0, selected = 0;
+    for (int i = 0; smart_live && i < g_npol; ++i) {
+        candidates += g_pol[i].em_candidate != 0;
+        selected += g_pol[i].em_selected != 0;
+    }
+    n = snprintf(buf + used, sizeof buf - used,
+                 "em_mode=%s\nem_ready=%d\nem_candidates=%d\nem_selected=%d\n",
+                 smart_live ? em_mode_name(g_c.energy) : "off", smart_live ? g_em_ready : 0,
+                 candidates, selected);
+    if (n < 0 || (size_t)n >= sizeof buf - used) return;
+    used += (size_t)n;
     for (int i = 0; live && i < g_npol; ++i) {
         const struct policy *p = &g_pol[i];
         unsigned long current = read_frequency_sample(p->cur_path);
@@ -1484,7 +1574,9 @@ static void publish_fg(const char *state)
         used += (size_t)n;
         unsigned long configured = snap_limit(p, p->avail_max * (unsigned long)
                                                 (pct_for_index(i, g_npol) > 0 ? pct_for_index(i, g_npol) : 1) / 100UL);
-        n = snprintf(buf + used, sizeof buf - used, "cpu_config_policy%d=%lu\n", p->id, configured);
+        n = snprintf(buf + used, sizeof buf - used,
+                     "cpu_config_policy%d=%lu\nem_policy%d=%lu %lu\n",
+                     p->id, configured, p->id, p->em_candidate, p->em_selected);
         if (n < 0 || (size_t)n >= sizeof buf - used) return;
         used += (size_t)n;
     }
@@ -1542,6 +1634,12 @@ static void apply_once(void)
             if (release_cpu_policy(p, ctx, 0) == 0) p->note = CPU_FLOOR;
             continue;
         }
+        /* Preserve 1411's floor path. A recommendation at or below the floor
+         * must not cause the old, reachable SMART request to be discarded. */
+        if (g_c.energy == EM_APPLY && p->em_candidate > mn && p->em_candidate < target) {
+            target = p->limit = p->em_selected = p->em_candidate;
+            p->smart_reduced = 1;
+        }
         if (!p->owns_cap && cur <= target) { p->note = CPU_SUFFICIENT; continue; }
         if (g_c.dry_run) {
             printf("dry-run policy%d scaling_max_freq %lu -> %lu scene=%s\n", p->id, cur, target, g_scene_name);
@@ -1554,7 +1652,7 @@ static void apply_once(void)
 
 static void usage(void)
 {
-    printf("powerd - KTU core " VERSION "\n用法: powerd [--daemon|--stop|--restart|--status|--probe|--probe-detail|--device|--clusters|--capabilities|--app-policies|--once] [--config PATH] [--dry-run] [--set KEY=VALUE]...\n    --device  识别当前机型并输出 KEY=VALUE（不启动守护）\n    --app-policies  只读输出有效应用分类（JSON）\n");
+    printf("powerd - KTU core " VERSION "\n用法: powerd [--daemon|--stop|--restart|--status|--probe|--probe-detail|--device|--clusters|--energy-plan|--capabilities|--app-policies|--once] [--config PATH] [--dry-run] [--set KEY=VALUE]...\n    --device  识别当前机型并输出 KEY=VALUE（不启动守护）\n    --app-policies  只读输出有效应用分类（JSON）\n");
 }
 
 int main(int argc, char **argv)
@@ -1564,6 +1662,16 @@ int main(int argc, char **argv)
     g_c.interval_sec=3;g_c.pct_big=44;g_c.pct_mid2=50;g_c.pct_mid=48;g_c.pct_little=60;g_c.scene_enabled=0;g_c.walt_cap_enabled=1;g_c.gpu_pct=70;
     g_scene.static_pct=100;g_scene.camera_pct=80;g_scene.nav_pct=65;g_scene.reading_pct=45;g_scene.social_pct=55;g_scene.music_pct=40;g_scene.media_pct=60;
     snprintf(g_c.log_level,sizeof g_c.log_level,"info");
+    /* Parse the preview separately: no fallthrough to the default daemon,
+     * not even with conflicting lifecycle flags or a missing config path. */
+    for (int i = 1; i < argc; ++i) {
+        if (strncmp(argv[i], "--energy", 8)) continue;
+        if (i != 1 || strcmp(argv[i], "--energy-plan") ||
+            !(argc == 2 || (argc == 4 && !strcmp(argv[2], "--config") && argv[3][0] != '-'))) return 2;
+        if (argc == 4) load_conf(argv[3], &g_c);
+        print_energy_plan();
+        return ferror(stdout) ? 1 : 0;
+    }
     for(int i=1;i<argc;i++){
         if(!strcmp(argv[i],"--daemon")||!strcmp(argv[i],"start"))mode="--daemon";
         else if(!strcmp(argv[i],"--stop")||!strcmp(argv[i],"stop"))mode="--stop";

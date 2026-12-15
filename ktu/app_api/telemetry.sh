@@ -55,6 +55,7 @@ read_runtime_sample() {
   _writer_pid= _writer_start= _writer_boot= _sample_ms=0 _interval=0 _last=
   _fg= _fg_src= _game= _scene= _screen= _soc= _cpu= _cpu_data= _cpu_seen=' ' _cpu_config=' '
   _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
+  _em_mode= _em_ready= _em_candidates= _em_selected=
   _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
   _gpu= _gpu_state=stopped _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0
   _walt_state=stopped _walt_n=0 _walt_enabled= _walt_supported= _walt_reason=none
@@ -79,6 +80,8 @@ read_runtime_sample() {
       smart_cpu_pct) _smart_cpu=$v ;; smart_cpu_peak_pct) _smart_peak=$v ;; smart_gpu_pct) _smart_gpu=$v ;;
       smart_soc_mc) _smart_soc=$v ;; smart_skin_mc) _smart_skin=$v ;;
       smart_learning) _smart_learning=$v ;; smart_reduced_policies) _smart_reduced=$v ;;
+      em_mode) _em_mode=$v ;; em_ready) _em_ready=$v ;;
+      em_candidates) _em_candidates=$v ;; em_selected) _em_selected=$v ;;
       cpu_config_policy[0-9]|cpu_config_policy[1-2][0-9]|cpu_config_policy3[01])
         valid_dec "$v" 10 && _cpu_config="$_cpu_config${k#cpu_config_}:$v " ;;
       cpu_policy[0-9]|cpu_policy[1-2][0-9]|cpu_policy3[01])
@@ -131,6 +134,7 @@ clear_runtime_sample() {
   _state=$_runtime _run_mode= _core_version= _sample_ms=0 _interval=0 _last=
   _fg= _fg_src= _game= _scene= _screen= _soc= _cpu=
   _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
+  _em_mode= _em_ready= _em_candidates= _em_selected=
   _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
   _walt_enabled= _walt_supported= _walt_reason=none _walt_n=0 _walt_state=$_runtime
   _gpu= _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0 _gpu_state=$_runtime
@@ -195,6 +199,9 @@ EOF
     "$_core_version" "$(json_number "$version_code" 9)" "$_runtime" "$_state" "$_alive" "$_paused" "$_pid" "$(read_saved_mode "$mode")" "$_run_mode"
   printf '"sampled_at_boottime_ms":%s,"sample_interval_sec":%s,"last_seen":"%s","screen":"%s","scene":"%s","soc":"%s","fg":"%s","fg_src":"%s","game_pkg":"%s","engine":"bin",' \
     "$(json_number "$_sample_ms" 16)" "$(json_number "$_interval" 2)" "$_last" "$_screen" "$_scene" "$(jesc "$_soc")" "$_fg" "$_fg_src" "$_game"
+  case "$_em_mode" in off|observe|apply) ;; *) _em_mode= ;; esac
+  printf '"em_mode":"%s","em_ready":%s,"em_candidates":%s,"em_selected":%s,' \
+    "$_em_mode" "$(smart_number "$_em_ready" 1 8)" "$(smart_number "$_em_candidates" 1 8)" "$(smart_number "$_em_selected" 1 8)"
   printf '"smart_cpu_pct":%s,"smart_cpu_peak_pct":%s,"smart_gpu_pct":%s,"smart_soc_mc":%s,"smart_skin_mc":%s,"smart_learning":%s,"smart_reduced_policies":%s,' \
     "$(smart_number "$_smart_cpu" 3 100)" "$(smart_number "$_smart_peak" 3 100)" "$(smart_number "$_smart_gpu" 3 100)" \
     "$(smart_number "$_smart_soc" 6 140000)" "$(smart_number "$_smart_skin" 6 140000)" \

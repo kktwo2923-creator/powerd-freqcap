@@ -115,7 +115,9 @@ make package \
   APP_APK=/path/to/已签名的FreqCap.apk   # 留空则生成不内嵌 APK 的包
 ```
 
-`package.py` 只接受 SHA-256 固定的原始底包（`475379eb…ef6`）或原生版 1408 模块包（`3f50a902…fdd`）。打包时仅提取运行依赖、裁剪发布版 `powerd` 的调试符号，并校验内嵌 APK 的包名、版本与签名证书。
+**1412 本地预览：** [分簇能耗模型](ktu/ENERGY.md) 采用可选的内核 EM 参考值。默认 `SMART_EM=off`，不自动启用；`app/api.sh energy_plan` 是只读预览，不是实时功耗。旧版 App 没有新开关。
+
+`package.py` 只接受 SHA-256 固定的原始底包（`475379eb…ef6`）、原生版 1408（`3f50a902…fdd`）或 1411（`a9e8542a…0cd0`）。打包时仅提取运行依赖、裁剪发布版 `powerd` 的调试符号，并校验内嵌 APK 的包名、版本与签名证书。
 
 只想装核心、不需要完整模块外壳时，`ktu/module/` 是一个独立的极简模块骨架（模块 ID `ktune`，含 `powerd.conf` 与启动脚本）：把 `make` 产出的 `powerd`（需要帧探针时再加 `ktufps`）复制到 `ktu/module/bin/`，整个目录就是一个可刷入的模块。
 

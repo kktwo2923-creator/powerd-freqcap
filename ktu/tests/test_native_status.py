@@ -60,8 +60,10 @@ esac
     (root / 'powerd.conf').write_text('LIMIT_MODE=smart\nSCENE_ENABLED=1\n')
     write_data(limit_mode='smart', smart_state='moderate', smart_alpha=550, smart_confidence=800, smart_bucket=6,
                smart_cpu_pct=12, smart_cpu_peak_pct=97, smart_gpu_pct=-1, smart_soc_mc=52000,
-               smart_skin_mc=152000, smart_learning=0, smart_reduced_policies=2)
+               smart_skin_mc=152000, smart_learning=0, smart_reduced_policies=2,
+               em_mode='observe', em_ready=2, em_candidates=1, em_selected=0)
     smart = api('status')
+    assert (smart['em_mode'],smart['em_ready'],smart['em_candidates'],smart['em_selected']) == ('observe',2,1,0)
     assert smart['configured_mode'] == smart['limit_mode'] == 'smart'
     assert smart['smart_state'] == 'moderate' and smart['smart_alpha'] == 550
     for key, expected in {'smart_cpu_pct':12, 'smart_cpu_peak_pct':97, 'smart_gpu_pct':-1,
@@ -79,6 +81,7 @@ esac
         assert status['limit_mode'] == status['fg'] == status['scene'] == status['gpu_result'] == ''
         assert status['cpu'] == [] and status['gpu_current_hz'] == status['gpu_cap_hz'] == 0
         assert status['smart_state'] == '' and status['smart_cpu_pct'] == status['smart_learning'] == -1
+        assert status['em_mode'] == '' and status['em_ready'] == status['em_candidates'] == status['em_selected'] == -1
         assert status['walt_active_clusters'] == 0 and status['walt_supported'] is True
         assert api('mode_get')['mode'] == ''
 

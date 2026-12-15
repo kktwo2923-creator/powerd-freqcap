@@ -5,13 +5,13 @@ CFLAGS := -O2 -static -Wall -Wextra -Wno-unused-parameter
 
 TARGET := powerd
 TOOL   := ktufps
-CORE_SUPPORT_SRC := src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c src/game_presence.c
+CORE_SUPPORT_SRC := src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c src/game_presence.c src/energy_plan.c
 SRC    := src/ktuned_powerd.c $(CORE_SUPPORT_SRC)
 FPS_SRC := tools/ktufps.c tools/fps_proc.c tools/fps_symbols.c tools/fps_trace.c tools/fps_bpf.c tools/fps_sample.c
 
 all: $(TARGET) $(TOOL)
 
-$(TARGET): $(SRC) src/walt_cap.h src/gpu_cap.h src/device_info.h src/app_policy.h src/smart_policy.h src/smart_sample.h src/game_presence.h src/version.h
+$(TARGET): $(SRC) src/walt_cap.h src/gpu_cap.h src/device_info.h src/app_policy.h src/smart_policy.h src/smart_sample.h src/game_presence.h src/energy_plan.h src/version.h
 	$(CC) $(CFLAGS) -o $@ $(SRC)
 
 $(TOOL): $(FPS_SRC) tools/fps_probe.h tools/fps_sample.h src/version.h
@@ -37,6 +37,7 @@ test: $(TOOL)
 	"$$d/test_no_interactive"; \
 	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime -o "$$d/test_log_guard" tests/test_log_guard.c $(CORE_SUPPORT_SRC); \
 	"$$d/test_log_guard"
+	CC="$(CC)" python3 tests/test_energy.py
 	CC="$(CC)" python3 tests/test_powerd.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
 	python3 tests/test_retire_sleep.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
 	$(if $(TEST_ARCHIVE),python3 tests/test_apps_inventory.py "$(TEST_ARCHIVE)")

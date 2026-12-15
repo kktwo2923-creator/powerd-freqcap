@@ -65,13 +65,13 @@ _conf_read() {
     END { if (found) printf "%s", out; else exit 1 }
   ' "$CONF"
 }
-CONF_KEYS="LIMIT_MODE INTERVAL CPU_PCT_BIG CPU_PCT_MID2 CPU_PCT_MID CPU_PCT_LITTLE WALT_CAP_ENABLED GPU_CAP_ENABLED GPU_PCT SMART_LEARN SCENE_ENABLED SCENE_STATIC_PCT SCENE_MEDIA_PCT SCENE_MUSIC_PCT SCENE_SOCIAL_PCT SCENE_READING_PCT SCENE_NAV_PCT SCENE_CAMERA_PCT"
+CONF_KEYS="LIMIT_MODE INTERVAL CPU_PCT_BIG CPU_PCT_MID2 CPU_PCT_MID CPU_PCT_LITTLE WALT_CAP_ENABLED GPU_CAP_ENABLED GPU_PCT SMART_LEARN SMART_EM SCENE_ENABLED SCENE_STATIC_PCT SCENE_MEDIA_PCT SCENE_MUSIC_PCT SCENE_SOCIAL_PCT SCENE_READING_PCT SCENE_NAV_PCT SCENE_CAMERA_PCT"
 
 # GET is read-only; defaults match the running core, not obsolete policy knobs.
 _conf_default() {
   case "$1" in
     LIMIT_MODE) echo advanced ;; WALT_CAP_ENABLED) echo 1 ;; INTERVAL) echo 3 ;;
-    GPU_CAP_ENABLED) echo 0 ;; GPU_PCT) echo 70 ;; SMART_LEARN) echo 1 ;;
+    GPU_CAP_ENABLED) echo 0 ;; GPU_PCT) echo 70 ;; SMART_LEARN) echo 1 ;; SMART_EM) echo off ;;
     CPU_PCT_BIG) echo 44 ;; CPU_PCT_MID2) echo 50 ;; CPU_PCT_MID) echo 48 ;; CPU_PCT_LITTLE) echo 60 ;;
     SCENE_ENABLED) echo 0 ;; SCENE_STATIC_PCT) echo 100 ;;
     SCENE_MEDIA_PCT) echo 60 ;; SCENE_MUSIC_PCT) echo 40 ;; SCENE_SOCIAL_PCT) echo 55 ;;
@@ -101,6 +101,8 @@ cmd_conf_get() {
     v=$(_conf_read "$k") || v=$(_conf_default "$k")
     case "$k:$v" in
       LIMIT_MODE:scene) v=advanced ;;
+      SMART_EM:observe|SMART_EM:apply) ;;
+      SMART_EM:*) v=off ;;
       GPU_PCT:*) case "$v" in ''|*[!0-9]*) v=70 ;; esac
         if [ "${#v}" -gt 3 ] || [ "$v" -lt 1 ] || [ "$v" -gt 100 ]; then v=70; fi ;;
       GPU_CAP_ENABLED:1) ;;
@@ -130,6 +132,7 @@ cmd_conf_set() {
   local k="$1" v="$2" num=0 min=1 max=100
   case "$k" in
     LIMIT_MODE) case "$v" in basic|advanced|smart|off) ;; *) err "模式非法（basic|advanced|smart|off）" ;; esac ;;
+    SMART_EM) case "$v" in off|observe|apply) ;; *) err '能效策略非法（off/observe/apply）' ;; esac ;;
     WALT_CAP_ENABLED|GPU_CAP_ENABLED|SCENE_ENABLED|SMART_LEARN) case "$v" in 0|1) ;; *) err "值非法（0/1）" ;; esac ;;
     INTERVAL) num=1; min=1; max=60 ;;
     CPU_PCT_BIG|CPU_PCT_MID2|CPU_PCT_MID|CPU_PCT_LITTLE|GPU_PCT|SCENE_*_PCT)
@@ -319,6 +322,9 @@ cmd_about() {
 
 case "${1:-}" in
   status) cmd_status ;;
+  energy_plan)
+    "$MODDIR/bin/powerd" --help | grep -q -F -e '--energy-plan' || err '核心不支持能量模型预览'
+    "$MODDIR/bin/powerd" --energy-plan --config "$CONF" || err '无法读取能量模型' ;;
   ping) cmd_ping ;;
   version) printf '2\n' ;;
   *)

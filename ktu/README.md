@@ -2,7 +2,17 @@
 
 `ktu` 是自适配动态限频的 `bin/powerd` 替代实现：按场景控制 CPU `scaling_max_freq`，并可选同步 WALT 簇上限、单独设置 GPU 上限。系统或温控的较严限制优先；不改最低频、调速器或频率节点权限。
 
-## 1.4.5 原生 App 版
+## 1.4.6 / 1412 能效预览（开发版）
+
+基于下述 1411。`app/api.sh energy_plan` 只读输出每簇独立的内核 EM 曲线和四个参考点；不是跑分、不启守护。`SMART_EM=off` 为默认值。显式 `observe` 才在智能模式对比候选，`apply` 才允许收紧一档；普通限频和场景豁免不变。App 130 没有此开关。详见 [ENERGY.md](ENERGY.md)。
+
+```sh
+cd ktu
+make package BASE=../1411.zip OUT=../FreqCap-1412-EM-preview-no-apk.zip
+make test TEST_ARCHIVE=../FreqCap-1412-EM-preview-no-apk.zip
+```
+
+## 1.4.5 原生 App 版（基线）
 
 模块 `powerd_freqcap` 为 **v1.4.5 / 1411**，配套原签名 App **1.1.5 / 130**。本版补回亮屏后台游戏识别：小窗抢走焦点时，只要有效游戏主进程仍在，就不重新施加本模块的日用 CPU、GPU、WALT 上限。模块不含 `webroot`，原生 API 位于 `app/api.sh`。
 

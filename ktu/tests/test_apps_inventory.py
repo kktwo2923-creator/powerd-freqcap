@@ -21,8 +21,7 @@ case "$*" in
   *'--user 0'*|'list packages')
     printf 'package:android\\npackage:com.example.shared\\npackage:com.example.old\\n'
     if [ -f "$CATALOG_FIXTURE/new" ]; then printf 'package:com.example.new\\n'; fi
-    n=1
-    while [ "$n" -le 570 ]; do printf 'package:com.fixture.app%s\\n' "$n"; n=$((n+1)); done ;;
+    awk 'BEGIN {for (n=1; n<=570; n++) print "package:com.fixture.app" n}' ;;
 esac
 '''
 MOCK_TIMEOUT = '''#!/bin/sh

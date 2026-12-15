@@ -36,7 +36,8 @@ def run_fixture(root, archive=None, asynchronous=False):
     (mod / 'bin').mkdir(parents=True)
     prog = mod / 'bin/powerd'
     gpu = root / 'sys/class/kgsl/kgsl-3d0'
-    defs = {'KTU_CPU_ROOT': cpu, 'KTU_WALT_CAP_NODE': walt, 'KTU_FG_PUSH': fg, 'KTU_FG_PUSH_ALT': fg,
+    defs = {'KTU_FIXTURE_EM_ROOT': root / 'empty_em',
+            'KTU_CPU_ROOT': cpu, 'KTU_WALT_CAP_NODE': walt, 'KTU_FG_PUSH': fg, 'KTU_FG_PUSH_ALT': fg,
             'KTU_FG_APP': native_fg, 'KTU_GPU_SYSFS_ROOT': root / 'sys',
             'KTU_SMART_SYSFS_ROOT': root / 'sys', 'KTU_SMART_PROC_STAT': root / 'proc.stat',
             'KTU_TOP_APP_PROCS': root / 'top-app.procs', 'KTU_TOP_APP_TASKS': root / 'top-app.tasks',
@@ -49,7 +50,7 @@ def run_fixture(root, archive=None, asynchronous=False):
     compiler = shlex.split(os.environ.get('CC', 'cc'))
     sp.run(compiler + ['-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter'] +
            [f'-D{k}="{p}"' for k, p in defs.items()] + ['-o', str(prog)] +
-           [str(ROOT / f'src/{name}.c') for name in ('ktuned_powerd', 'walt_cap', 'gpu_cap', 'device_info', 'app_policy', 'smart_policy', 'smart_sample', 'game_presence')], check=True)
+           [str(ROOT / f'src/{name}.c') for name in ('ktuned_powerd', 'walt_cap', 'gpu_cap', 'device_info', 'app_policy', 'smart_policy', 'smart_sample', 'game_presence', 'energy_plan')], check=True)
     header = (ROOT / 'src/version.h').read_text()
     expected_version = re.search(r'^#define KTU_VERSION "([^"\n]+)"$', header, re.M)[1]
     expected_code = int(re.search(r'^#define KTU_VERSION_CODE (\d+)$', header, re.M)[1])
@@ -139,6 +140,11 @@ def run_fixture(root, archive=None, asynchronous=False):
         assert stopped['walt_state'] == stopped['gpu_state'] == 'stopped'
         before = config.read_bytes(), config.stat().st_mtime_ns
         assert api('conf_get')['WALT_CAP_ENABLED'] == '1'
+        assert api('conf_get')['SMART_EM'] == 'off'
+        plan = api('energy_plan')
+        assert plan['ready'] == 0 and plan['measured'] is False and not plan['writes']
+        assert all(v['status'] == 'missing' and v['reference_khz'] is None for v in plan['cpu'])
+        assert api_cmd('conf_set', 'SMART_EM', '1', check=False).returncode != 0
         assert (config.read_bytes(), config.stat().st_mtime_ns) == before
         assert api('mode_get')['configured_mode'] == 'advanced'
         assert api('conf_get')['GPU_PCT'] == '70' and api('conf_get')['GPU_CAP_ENABLED'] == '0'
@@ -150,6 +156,9 @@ def run_fixture(root, archive=None, asynchronous=False):
         assert (config.read_bytes(), config.stat().st_mtime_ns) == before
     try:
         write_mode('advanced')
+        # Binder-free API checks above can outlast the 15 s legacy TTL on
+        # Android shells. Publish the fixture at startup, as the test expects.
+        fg.write_text('com.test.daily\n')
         daemon = sp.Popen([prog, '--daemon', '--config', config], stdout=sp.DEVNULL,
                           stderr=sp.DEVNULL, env=daemon_env)
         children.append(daemon)
@@ -368,6 +377,14 @@ def run_fixture(root, archive=None, asynchronous=False):
             assert smart_state['smart_state'] == 'waiting' and smart_state['smart_cpu_pct'] == -1
             assert all(row['target_khz'] <= row['configured_khz'] for row in smart_state['cpu'])
             assert api('conf_get')['SMART_LEARN'] == '1'
+            for request in ('observe', 'apply', 'off'):
+                assert api_cmd('conf_set', 'SMART_EM', request).stdout.strip() == 'OK'
+                wait_until(lambda: read_status()['em_mode'] == request, daemon)
+                seen = api()
+                assert seen['em_mode'] == request and seen['pid'] == str(daemon.pid)
+                assert (seen['em_ready'], seen['em_candidates'], seen['em_selected']) == (0, 0, 0)
+                assert pair() == (1200000, 1600000) and vector() == pair()
+            print('PASS EM: missing model, config validation and hot reload on same daemon')
             assert api_cmd('conf_set','SMART_LEARN','2',check=False).returncode != 0
             assert api_cmd('conf_set','SMART_LEARN','0').stdout.strip() == 'OK'
             wait_until(lambda: read_status()['smart_learning'] == '0', daemon)

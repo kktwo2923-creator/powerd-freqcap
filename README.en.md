@@ -72,7 +72,8 @@ The repository ships **source only** — release binaries, historical module arc
 # Native core: powerd + ktufps
 cd ktu && make && make test
 
-# Module package (original base ZIP or native module build 1408; SHA-256 pinned in package.py)
+# Module package (original ZIP or native build 1408/1411; SHA-256 pinned in package.py)
+# 1412 preview: optional kernel energy model, SMART_EM=off by default; see ktu/ENERGY.md.
 cd ktu && make package BASE=/path/to/base.zip OUT=/path/to/module.zip APP_APK=/path/to/signed.apk
 
 # Android app (release signing via FREQCAP_KEYSTORE / FREQCAP_STORE_PASSWORD / FREQCAP_KEY_PASSWORD)

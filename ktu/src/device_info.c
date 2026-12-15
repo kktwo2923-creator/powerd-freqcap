@@ -14,7 +14,11 @@
 
 static void set_first(char *dst, size_t n, const char *v)
 {
-    if (!dst[0] && v && *v) snprintf(dst, n, "%s", v);
+    if (n && !dst[0] && v && *v) {
+        size_t len = strnlen(v, n - 1);
+        memcpy(dst, v, len);
+        dst[len] = 0;
+    }
 }
 
 static void set_force(char *dst, size_t n, const char *v)
