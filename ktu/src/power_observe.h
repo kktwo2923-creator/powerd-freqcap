@@ -1,1 +1,40 @@
-LyogU1BEWC1MaWNlbnNlLUlkZW50aWZpZXI6IEdQTC0zLjAtb3ItbGF0ZXIgKi8KI2lmbmRlZiBLVFVfUE9XRVJfT0JTRVJWRV9ICiNkZWZpbmUgS1RVX1BPV0VSX09CU0VSVkVfSAojaW5jbHVkZSAic21hcnRfcG9saWN5LmgiCiNpbmNsdWRlIDxzdGRib29sLmg+CgovKiBObyByZWZlcmVuY2UgdG8gYSB3cml0YWJsZSBwb2xpY3kuIE9ic2VydmF0aW9ucyBuZXZlciBmZWVkIGVtX3N1Z2dlc3QuICovCiNkZWZpbmUgUE9fTUFYIDgKI2RlZmluZSBQT19TVEFURVMgMTI4CnN0cnVjdCBwb19kb21haW4gewogICAgaW50IGlkLCBjb3VudDsKICAgIGNvbnN0IHVuc2lnbmVkIGxvbmcgKnRhYmxlOwogICAgYm9vbCBtaXNzaW5nOwp9OwpzdHJ1Y3QgcG9fc3RhdCB7CiAgICB1aW50MzJfdCBmcmVxW1BPX1NUQVRFU107CiAgICB1aW50NjRfdCB0aW1lW1BPX1NUQVRFU107CiAgICBpbnQgbjsKfTsKc3RydWN0IHBvX3JvdyB7CiAgICBpbnQga2h6W1BPX01BWF0sIGNwdSwgcGVhaywgZ3B1LCB0ZW1wLCB1diwgdXc7Cn07CnN0cnVjdCBwb19yZXBvcnQgewogICAgY29uc3QgY2hhciAqc3RhdGU7CiAgICBpbnQgd2luZG93cywgbGF0ZXN0X3V3LCBwb2xpY3ksIGxvd19raHosIGhpZ2hfa2h6LCBsb3dfdXcsIGhpZ2hfdXc7Cn07CnN0cnVjdCBwb19jdHggewogICAgc3RydWN0IHBvX3JlcG9ydCByZXBvcnQ7CiAgICBzdHJ1Y3QgcG9fcm93IHJvd3NbNF07CiAgICBzdHJ1Y3QgcG9fc3RhdCBzdGFydFtQT19NQVhdOwogICAgY2hhciBmZ1syNTZdOwogICAgaW50NjRfdCBmaXJzdF9tcywgcHJldmlvdXNfbXMsIHdpbmRvd19tczsKICAgIHVuc2lnbmVkIGdlbmVyYXRpb24sIG1pc3Npbmc7CiAgICBpbnQgY291bnQsIGlkc1tQT19NQVhdLCBsaWdodCwgc2tpbiwgdGVtcCwgdXYsIGZ1bGwsIHN0YXJ0X2NoYXJnZSwgcHJldl9jaGFyZ2U7CiAgICBpbnQgY2hhbmdlcywgbGFyZ2VzdCwgc2FtcGxlcywgY3B1X3N1bSwgcGVha19zdW0sIGdwdV9zdW0sIHRlbXBfc3VtLCB1dl9zdW07Cn07CnZvaWQgcG9fY2xlYXIoc3RydWN0IHBvX2N0eCAqYywgY29uc3QgY2hhciAqcmVhc29uKTsKdm9pZCBwb190aWNrKHN0cnVjdCBwb19jdHggKmMsIGNvbnN0IHN0cnVjdCBzbWFydF9zYW1wbGUgKnMsIGNvbnN0IGNoYXIgKmZnLAogICAgICAgICAgICAgdW5zaWduZWQgZ2VuZXJhdGlvbiwgY29uc3Qgc3RydWN0IHBvX2RvbWFpbiAqcCwgaW50IG4pOwojZW5kaWYK
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef KTU_POWER_OBSERVE_H
+#define KTU_POWER_OBSERVE_H
+#include "smart_policy.h"
+#include <stdbool.h>
+
+/* No reference to a writable policy. Observations never feed em_suggest. */
+#define PO_MAX 8
+#define PO_STATES 128
+struct po_domain {
+    int id, count;
+    const unsigned long *table;
+    bool missing;
+};
+struct po_stat {
+    uint32_t freq[PO_STATES];
+    uint64_t time[PO_STATES];
+    int n;
+};
+struct po_row {
+    int khz[PO_MAX], cpu, peak, gpu, temp, uv, uw;
+};
+struct po_report {
+    const char *state;
+    int windows, latest_uw, policy, low_khz, high_khz, low_uw, high_uw;
+};
+struct po_ctx {
+    struct po_report report;
+    struct po_row rows[4];
+    struct po_stat start[PO_MAX];
+    char fg[256];
+    int64_t first_ms, previous_ms, window_ms;
+    unsigned generation, missing;
+    int count, ids[PO_MAX], light, skin, temp, uv, full, start_charge, prev_charge;
+    int changes, largest, samples, cpu_sum, peak_sum, gpu_sum, temp_sum, uv_sum;
+};
+void po_clear(struct po_ctx *c, const char *reason);
+void po_tick(struct po_ctx *c, const struct smart_sample *s, const char *fg,
+             unsigned generation, const struct po_domain *p, int n);
+#endif

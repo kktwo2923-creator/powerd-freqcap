@@ -1,1 +1,228 @@
-PGRpdiBhbGlnbj0iY2VudGVyIj4KCiMg6Ieq6YCC6YWN5Yqo5oCB6ZmQ6aKRIMK3IEZyZXFDYXAKCioq5oyJ5Zy65pmv57uZIENQVSAvIEdQVSDorr7kuIrpmZDnmoQgQW5kcm9pZCDpmZDpopHmqKHlnZcqKu+8muW5s+aXtuWOi+S9juS4iumZkOecgeeUtemZjea4qe+8jOa4uOaIj+S4jumHjei9veiHquWKqOS6pOi/mOezu+e7n++8jOmAgOWHuuWQjuaMieWuvemZkOWkjeS9jeOAggoKWyFbTGljZW5zZV0oaHR0cHM6Ly9pbWcuc2hpZWxkcy5pby9iYWRnZS9saWNlbnNlLUdQTC0tMy4wLWJsdWUuc3ZnKV0oTElDRU5TRSkKWyFbQW5kcm9pZF0oaHR0cHM6Ly9pbWcuc2hpZWxkcy5pby9iYWRnZS9BbmRyb2lkLTExJTJCLTNEREM4NC5zdmcpXSgj5pSv5oyB546v5aKDKQpbIVtSb290XShodHRwczovL2ltZy5zaGllbGRzLmlvL2JhZGdlL0tlcm5lbFNVJTIwJTdDJTIwTWFnaXNrJTIwJTdDJTIwQVBhdGNoLXN1cHBvcnRlZC1ibGFjay5zdmcpXSgj5pSv5oyB546v5aKDKQpbIVtBcmNoXShodHRwczovL2ltZy5zaGllbGRzLmlvL2JhZGdlL2FyY2gtYXJtNjQtLXY4YS1pbmZvcm1hdGlvbmFsLnN2ZyldKCPmlK/mjIHnjq/looMpClshW0NvcmVdKGh0dHBzOi8vaW1nLnNoaWVsZHMuaW8vYmFkZ2UvY29yZS1DJTIwJUMyJUI3JTIwc3RhdGljJTIwYWFyY2g2NC1vcmFuZ2Uuc3ZnKV0oa3R1KQoK566A5L2T5Lit5paHIMK3IFtFbmdsaXNoXShSRUFETUUuZW4ubWQpCgo8L2Rpdj4KCi0tLQoKIyMg566A5LuLCgpGcmVxQ2FwIOaYr+S4gOasvui/kOihjOWcqCBSb290IOeOr+Wig++8iEtlcm5lbFNVIC8gTWFnaXNrIC8gQVBhdGNo77yJ5LiL55qEIEFuZHJvaWQg6aKR546H566h55CG5qih5Z2X44CC5a6D5LiN5YGaIui2hemikSIi6ZSB6aKRIiLmlLnosIPpgJ/lmagi6L+Z57G75L615YWl5byP5pON5L2c77yM5Y+q5YGa5LiA5Lu25LqL77yaKirkuLrmr4/kuKogQ1BVIOewh+WSjCBHUFUg5YaZ5LiA5Liq5LiK6ZmQKirvvIzlubbkv53or4Hov5nkupvkuIrpmZDpmo/ml7blj6/pgIbjgIIKCi0g5bi45oCB5oyJ55m+5YiG5q+U5oqKIENQVSDlkITnsIfvvIjotoXlpKfmoLggLyDlpKfmoLggLyDkuK3moLggLyDlsI/moLjvvInkuI4gR1BVIOWwgemhtu+8jOmZjeS9juW+heacuuS4jui9u+i9veWKn+iAl+OAgeaOp+WItuWPkeeDre+8mwotIOajgOa1i+WIsOa4uOaIj+aIlumHjei9veW6lOeUqOaXtu+8jCoq5Y+q5pS25Zue5qih5Z2X6Ieq5bex5YaZ6L+H55qE5LiK6ZmQKirvvIzmiorosIPpopHmnYPkuqTov5jns7vnu5/vvJsKLSDmlK/mjIHmjInliY3lj7DlupTnlKjnsbvlnovvvIjop4bpopEgLyDpn7PkuZAgLyDnpL7kuqQgLyDpmIXor7sgLyDlr7zoiKogLyDnm7jmnLogLyDmga/lsY/vvInlupTnlKjkuI3lkIzlgI3njofvvJsKLSDmlK/mjIHljZXlupTnlKjnrZbnlaXopobnm5bjgIHmmbrog73oh6rpgILlupTmqKHlvI/jgIFXQUxUIOWOn+eUn+ewh+S4iumZkOOAgUdQVSDmoaPkvY3kuIrpmZDjgIIKCuaguOW/g+eUqCBDIOWGmeaIkO+8jOmdmeaAgemTvuaOpSBhYXJjaDY077yM5peg56ys5LiJ5pa56L+Q6KGM5pe25L6d6LWW77yb6YWN5aWXIEtvdGxpbiAvIEpldHBhY2sgQ29tcG9zZSBBcHAg6LSf6LSj6YWN572u5LiO54q25oCB5bGV56S644CCCgojIyDnibnmgKcKCi0gKirlj6rlgZrkuIrpmZDvvIzlj6/mkqTplIAqKu+8muWPquWGmSBgc2NhbGluZ19tYXhfZnJlcWDvvIhHUFUg5Y+q5YaZIGBtYXhfcHdybGV2ZWxgIOaIliBkZXZmcmVxIGBtYXhfZnJlcWDvvInjgILkuI3mlLnmnIDkvY7popHjgIHkuI3mlLnosIPpgJ/lmajlj4LmlbDjgIHkuI3mjqXnrqHpopHnjofoioLngrnmnYPpmZDvvJvmiYDmnInlhpnlhaXliY3lhYjorrDlvZXotKbmnKzvvIzlhbPpl60gLyDpgIDlh7ogLyDmuLjmiI/kuqTov5jml7blj6rmgaLlpI3oh6rlt7Hlhpnov4fnmoTlgLzjgILns7vnu5/miJbmuKnmjqfnu5nlh7rmm7TkuKXmoLznmoTpmZDliLbml7bnq4vljbPorqnmraXjgIIKLSAqKuS4ieaho+i/kOihjOaooeW8jyoq77yaYOmZkOmikWDvvIjlnLrmma/lgI3njofvvIxgTElNSVRfTU9ERT1zY2VuZWDvvInjgIFg5pm66IO9YO+8iOWFreaAgSBGU00gKyDotJ/ovb0gLyDmuKnluqYgLyDml7bmrrXlrabkuaDvvIxgc21hcnRg77yJ44CBYOWFs+mXrWDvvIhgb2ZmYO+8jOaBouWkjeW5tuWBnOatouWuiOaKpO+8ieOAggotICoq5Zy65pmv6ZmQ6aKRKirvvJrop4bpopHjgIHpn7PkuZDjgIHnpL7kuqTjgIHpmIXor7vjgIHlr7zoiKrjgIHnm7jmnLrjgIHmga/lsY/kuIPnsbvvvIzpu5jorqTlkI3ljZXlhoXnva7vvIzlj6/oh6rlrprkuYnvvJvmma7pgJrlupTnlKjkuI7mnKrnn6XliY3lj7Dnm7TmjqXkvb/nlKjphY3nva7kuIrpmZDvvIzkuI3pop3lpJbkuZjns7vmlbDjgIIKLSAqKuWNleW6lOeUqOetlueVpeS4jum7keWQjeWNlSoq77ya5Zyo44CM5bqU55So44CN6aG15Li65bey5a6J6KOF5bqU55So5oyH5a6a562W55Wl44CC6YCJ5oup44CM6buR5ZCN5Y2VIMK3IOezu+e7n+aOpeeuoeOAjeaXtu+8jOWPquaSpOmUgCBGcmVxQ2FwIOiHquW3seWGmei/h+eahCBDUFXjgIFHUFUg5ZKMIFdBTFQg5LiK6ZmQ77yM56a75byA6K+l5bqU55So6Ieq5Yqo6YeN5paw5bqU55So562W55Wl77yb5L+d5a2Y5YaZ5YWlIGBhcHBfcG9saWNpZXMudHN2YO+8jOeDreWKoOi9veOAggotICoq5YmN5Y+w5qOA5rWL5LiJ5bGC77yM6Zu2IGZvcmsqKu+8mkZyZXFDYXAg5peg6Zqc56KN56eB5pyJ5o6o6YCB77yIYHRvcGFwcC50eHRg77yM5bim5paw6bKc5bqm5qCh6aqM77yJ4oaSIGAvZGV2L2NwdXNldC90b3AtYXBwYCDnm7Tor7sg4oaSIOS4iuasoeacieaViOWJjeWPsOWFnOW6leOAgum7mOiupCoq5LiN5omn6KGMIGBkdW1wc3lzYCoq77yI5ri45oiP5YWo5bGP5pe2IFdpbmRvd01hbmFnZXIgYmluZGVyIOWPr+iDvei/myBEIOaAgeW5tumYu+WhnuS4u+W+queOr++8ieOAggotICoqV0FMVCDljp/nlJ8gY2x1c3RlciBjYXAqKu+8muaMiSBgY3B1X2NhcGFjaXR5YCAvIGB0b3BvbG9neS9jbHVzdGVyX2lkYCDmioogY3B1ZnJlcSBwb2xpY3kg5pig5bCE5YiwIFdBTFQgY2x1c3Rlcu+8jOaVtOe7hOWQkemHj+WOn+WtkOWGmeWFpSBgL3Byb2Mvc3lzL3dhbHQvc2NoZWRfaGlnaF9wZXJmX2NsdXN0ZXJfZnJlcV9jYXBg77yM5aSW6YOo5pS55Yqo5Y2z6K6p5q2l44CCCi0gKipHUFUg5LiK6ZmQKirvvJpLR1NMIOWPquWGmSBgbWF4X3B3cmxldmVsYO+8iOmBv+W8gCBgbWF4X2dwdWNsa2Ag55qE54Ot6ZmQ5Yi2IFFvUyDot6/lvoTvvInvvIzmoIflh4YgZGV2ZnJlcSDlj6rlhpkgYG1heF9mcmVxYO+8m0dQVSDkuIrpmZDni6znq4vkuo4gQ1BVIOWcuuaZr+WAjeeOh+OAggotICoq6aKR546H5ZC46ZmEKirvvJrmiYDmnInnm67moIfpg73mjIkgYHNjYWxpbmdfYXZhaWxhYmxlX2ZyZXF1ZW5jaWVzYCAqKuWQkeS4i+WQuOmZhCoq5Yiw55yf5a6e6aKR54K577yM6YG/5YWN5YaF5qC45ZCR5LiK5Y+W5pW06YCg5oiQIueci+i1t+adpeayoeeUn+aViCLjgIIKLSAqKuWOn+eUnyBBcHAqKu+8mummluasoeaJk+W8gOWIneWni+WMlu+8iOeUs+ivtyBSb29044CB5Y+v6YCJ5ZCv55So5peg6Zqc56KN77yJ44CB5Zub5qC86aaW6aG144CB5bqU55So562W55Wl566h55CG44CB5qih5Z2X5LiO5bqU55SoIE9UQe+8iOWTiOW4jOagoemqjCArIOetvuWQjeagoemqjO+8ieOAggotICoqa3R1ZnBzIOW4p+aPkOS6pOaOoumSiCoq77ya5LuO55uu5qCH6L+b56iL5a6e6ZmF5Yqg6L2955qEIGBsaWJndWkuc29gIOino+aekOespuWPt++8jHRyYWNlZnMgLyBlQlBGIOWPjOWQjuerr++8jOi+k+WHuue8k+WGsuWMuuaPkOS6pOmikeeOh+S8sOiuoeOAgueLrOeri+iviuaWreW3peWFt++8jOS4jemaj+WuiOaKpOWQr+WKqOOAggoKIyMg5bel5L2c5Y6f55CGCgpgYGB0ZXh0CiAgICAgICAgICAgICDilIzilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIAgcG93ZXJk77yI5bi46am75a6I5oqk77yMQ++8iSDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilJAKICDliY3lj7DmnaXmupAgICAg4pSCICDmr48gSU5URVJWQUwg56eS6YeH5qC35LiA6L2u77yaICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg4pSCCiAg4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pSA4pa2IOKUgiAgIOKRoCDliY3lj7DvvJrml6Dpmpznoo3mjqjpgIEgLyBjcHVzZXQgLyBsYXN0X2dvb2QgICAgICAgICAgICAgICAgICAgICDilIIKICDph4fmoLcgICAgICAgIOKUgiAgIOKRoSDotJ/ovb3kuI7muKnluqbvvJpzY2hlZHN0YXTjgIF0aGVybWFs44CBR1BVIOmikeeCuSAgICAgICAgICAgICAgICAgICDilIIKICAgICAgICAgICAgIOKUgiAgIOKRoiDlhrPnrZbvvJrphY3nva7kuIrpmZAgw5cg5Zy65pmv5YCN546HIOKGkiDkuI7mmbrog73ljIXnu5zlj5bmm7TkuKXmoLzogIUgICAgICAgICAg4pSCCiAgICAgICAgICAgICDilIIgICDikaMg5ZC46ZmE77ya5ZCR5LiL5a+56b2QIHNjYWxpbmdfYXZhaWxhYmxlX2ZyZXF1ZW5jaWVzICAgICAgICAgICAgICDilIIKICAgICAgICAgICAgIOKUgiAgIOKRpCDlhpnlhaXvvJpzY2FsaW5nX21heF9mcmVxIC8gS0dTTCAvIGRldmZyZXEgLyBXQUxUIGNhcCAgICAgICAg4pSCCiAgICAgICAgICAgICDilIIgICDikaUg5Zue6K+777ya56Gu6K6k55Sf5pWI77yM6K6w5b2V6LSm5pys77yb5aSW6YOo5pS55Yqo5oiW5pu05Lil6ZmQ5Yi25Y2z6K6p5q2lICAgICAgICDilIIKICAgICAgICAgICAgIOKUlOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUrOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUmAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICDilIIg5Y6f5a2Q54q25oCB5paH5Lu2CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIOKWvAogICAgICAgICAgICAgPOaooeWdlz4vcnVuL3N0YXR1c+OAgXJ1bi9kZXZpY2XjgIFzdGF0ZeOAgXBvd2VyZC5sb2cKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg4payCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIOKUgiBhcHAvYXBpLnNo77yI5Y6f55SfIEFQSe+8iQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIOKUjOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUtOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUgOKUkAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIOKUgiAgRnJlcUNhcCBBcHDvvIhLb3RsaW7vvInilIIKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICDilJTilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilJgKYGBgCgrmiYDmnInlhpnlhaXpg73pgbXlvqrlkIzkuIDmnaHop4TliJnvvJoqKuWFiOiusOi0pu+8jOWGjeWGmeiKgueCue+8jOWGmeWQjuWbnuivu++8m+mAgOWHuuaXtuWPquaSpOmUgOS7jeetieS6juiHquW3seWGmeWFpeWAvOeahOmhueOAgioqIOWboOatpOaooeWdl+S4juezu+e7n+OAgeWOguWVhuiwg+W6puWZqOOAgea4qeaOp+acjeWKoeWPr+S7peWFseWtmO+8jOS4jeS8muS6kuebuCLmiqLpopEi44CCCgojIyDnm67lvZXnu5PmnoQKCnwg6Lev5b6EIHwg6K+05piOIHwKfC0tLXwtLS18CnwgYGt0dS9gIHwgKirlvZPliY3kuLvnur/ljp/nlJ/moLjlv4MqKu+8iEPvvIzpnZnmgIEgYWFyY2g2NO+8ieOAgmBzcmMvYCDlrojmiqTkuI7nrZbnlaXjgIFgYXBwX2FwaS9gIOaooeWdl+WGheWOn+eUnyBBUEnjgIFgdG9vbHMvYCDluKfmjqLpkojjgIFgdGVzdHMvYCDljp/nlJ/kuI7pm4bmiJDmtYvor5XjgIFgbW9kdWxlL2Ag5LuF5ZCr5qC45b+D55qE54us56uL5qih5Z2X6aqo5p62IHwKfCBgZnJlcWNhcC9gIHwgKipBbmRyb2lkIEFwcCoq77yIS290bGluIC8gQ29tcG9zZe+8ieOAgmBhcHAvc3JjL21haW4vamF2YS9jb20va3R3by9mcmVxY2FwL2AgVUnjgIHmlbDmja7lsYLkuI4gcm9vdCBzaGVsbCDpgJrpgZMgfAp8IGBkb3JlL2AgfCDml6nmnJ8gQysrIOiwg+W6puaguOW/gyBgcG93ZXJkYO+8iHYxLjMueCDml7bku6PnmoTlrozmlbTlrp7njrDvvIxDTWFrZSDmnoTlu7rvvIzlkKsgcHJvZmlsZXMg5LiO5Y2V5rWL77yJ77yM5L+d55WZ5L2c566X5rOV5LiO6KeE5qC85Y+C6ICDIHwKCiMjIOaUr+aMgeeOr+WigwoKfCDpobnnm64gfCDopoHmsYIgfAp8LS0tfC0tLXwKfCDns7vnu58gfCBBbmRyb2lkIDExIOWPiuS7peS4iu+8iEFwcCBgbWluU2RrIDMwYO+8m+aguOW/g+WcqCBBbmRyb2lkIDE0IC8gMTcg5a6e5rWL77yJIHwKfCBSb290IHwgS2VybmVsU1XjgIFNYWdpc2vjgIFBUGF0Y2jvvIjpnIDlj6/lhpkgYC9kYXRhL2FkYi9tb2R1bGVzYO+8iSB8Cnwg5p625p6EIHwgYXJtNjQtdjhhIHwKfCBTb0MgfCDpqoHpvpkgOCDns7vvvIhLR1NMICsgV0FMVCDkuIrpmZDlj6/nlKjvvInvvJvlpKnnjpHnrYnku4XnlKggYHNjYWxpbmdfbWF4X2ZyZXFg77yMR1BVIOinhuiKgueCueiAjOWumiB8Cnwg5p6E5bu677yI5qC45b+D77yJIHwgYGdjY2DvvIhtdXNsIOaIliBnbGliYyDlnYflj6/vvIzpnZnmgIHpk77mjqXvvInjgIFgbWFrZWDjgIFgcHl0aG9uM2DvvIjot5HmtYvor5XkuI7miZPljIXvvIkgfAp8IOaehOW7uu+8iEFwcO+8iSB8IEpESyAxN+OAgUFuZHJvaWQgU0RLIDM244CBR3JhZGxl77yI5bel56iL6Ieq5bimIHdyYXBwZXLvvIkgfAoKIyMg5b+r6YCf5byA5aeLCgoxLiDojrflj5bmqKHlnZcgWklQ77yIW1JlbGVhc2VzXShodHRwczovL2dpdGh1Yi5jb20va2t0d28yOTIzLWNyZWF0b3IvcG93ZXJkLWZyZXFjYXAvcmVsZWFzZXMpIOWPkeW4g+eahCBgcG93ZXJkX2ZyZXFjYXBgIOWMhe+8jOaIluaMiVvmnoTlu7pdKCPmnoTlu7op6Ieq6KGM5omT5YyF77yJ77yM5ZyoIEtlcm5lbFNVIC8gTWFnaXNrIC8gQVBhdGNoIOS4reWIt+WFpeW5tumHjeWQr+OAggoyLiDmiZPlvIAgKiroh6rpgILphY3liqjmgIHpmZDpopEqKiBBcHDvvIjmqKHlnZfoh6rluKbvvIzmiJbljZXni6zlronoo4XlkIznrb7lkI0gQVBL77yJ44CCCjMuIOmmluasoeWQr+WKqOS8mui/m+WFpeWIneWni+WMlu+8mueUs+ivtyBSb290IOadg+mZkO+8m+WPr+mAieWcqOezu+e7n+iuvue9ruS4reWQr+eUqOaXoOmanOeijeacjeWKoe+8iOWJjeWPsOajgOa1i+abtOWHhuehru+8jOi3s+i/h+S5n+WPr+eUqCBjcHVzZXQg5YWc5bqV77yJ44CCCjQuIOWcqOmmlumhtemAieaLqei/kOihjOaooeW8j++8iOmZkOmikSAvIOaZuuiDvSAvIOWFs+mXre+8ieS4juWQhOewh+OAgUdQVSDkuIrpmZDnmb7liIbmr5TvvIzmlLnliqjljbPml7bnlJ/mlYjjgIIKCiMjIOaehOW7ugoKIyMjIOWOn+eUn+aguOW/g++8iGBwb3dlcmRgICsgYGt0dWZwc2DvvIkKCmBgYHNoCmNkIGt0dQptYWtlICAgICAgICAgICAgIyDkuqflh7rpnZnmgIEgYWFyY2g2NCDnmoQgcG93ZXJkIOS4jiBrdHVmcHMKbWFrZSB0ZXN0ICAgICAgICMg5LiN6ZyA6KaBIHJvb3TvvJpFTEYg5qCh6aqM44CB55uu5qCH6ZqU56a744CBcmluZ2J1ZuOAgee7n+iuoeS4jueKtuaAgeWPkeW4gwpgYGAKCmBwb3dlcmRgIOS4jeS+nei1liBlQlBG77ybYGt0dWZwc2Ag55qEIGVCUEYg5ZCO56uv55u05o6l6LCD55So5YaF5qC45o6l5Y+j77yM5p6E5bu65LiN6ZyA6KaBIGxpYmJwZuOAggpgbWFrZSBDQz085Lqk5Y+J57yW6K+R5ZmoPmAg5Y+v5Lqk5Y+J57yW6K+R77yb6buY6K6k5oyJ5a6/5Li7IGBnY2NgIOmdmeaAgemTvuaOpeOAggoKIyMjIOaooeWdl+WMhQoK5qih5Z2X5YyF55Sx5LiA5LiqKirlupXljIUqKu+8iOWOhuWPsuWPkeW4g+aooeWdl++8jOaPkOS+myBgY3VzdG9taXplLnNoYCAvIGBzZXJ2aWNlLnNoYCAvIOWbvuagh+S4juagh+etvuW3peWFt+etieWkluWjs++8ieWKoOS4iuacrOS7k+W6k+eahCBgcG93ZXJkYOOAgeWOn+eUnyBBUEkg5LiO6YWN572u55Sf5oiQ77yaCgpgYGBzaApjZCBrdHUKbWFrZSBwYWNrYWdlIFwKICBCQVNFPS9wYXRoL3RvL+WOn+Wni+W6leWMhS56aXAgXAogIE9VVD0vcGF0aC90by9mcmVxY2FwLW1vZHVsZS56aXAgXAogIEFQUF9BUEs9L3BhdGgvdG8v5bey562+5ZCN55qERnJlcUNhcC5hcGsgICAjIOeVmeepuuWImeeUn+aIkOS4jeWGheW1jCBBUEsg55qE5YyFCmBgYAoKKioxNDEzIOacrOWcsOmihOiniO+8mioqIFvliIbnsIfog73ogJfmqKHlnotdKGt0dS9FTkVSR1kubWQpIOaMieWunumZheiKgueCueWFvOWuueeOsOS7o+OAgTYuMSDlkowgNS54IEVNIOW4g+WxgOOAgum7mOiupCBgU01BUlRfRU09b2ZmYOOAgWBTTUFSVF9QQVNTSVZFPTBg77yM5LiN6Ieq5Yqo5ZCv55So77ybYGFwcC9hcGkuc2ggZW5lcmd5X3BsYW5gIOaYr+WPquivu+mihOiniO+8jOS4jeaYr+WunuaXtuWKn+iAl+OAguiiq+WKqOaVtOacuuinguWvn+S4jeWPguS4juaOp+WItuOAguaXp+eJiCBBcHAg5rKh5pyJ5paw5byA5YWz44CCCgpgcGFja2FnZS5weWAg5Y+q5o6l5Y+XIFNIQS0yNTYg5Zu65a6a55qE5Y6f5aeL5bqV5YyF77yIYDQ3NTM3OWVi4oCmZWY2YO+8ieOAgeWOn+eUn+eJiCAxNDA477yIYDNmNTBhOTAy4oCmZmRkYO+8ieaIliAxNDEx77yIYGE5ZTg1NDJh4oCmMGNkMGDvvInjgILmiZPljIXml7bku4Xmj5Dlj5bov5DooYzkvp3otZbjgIHoo4Hliarlj5HluIPniYggYHBvd2VyZGAg55qE6LCD6K+V56ym5Y+377yM5bm25qCh6aqM5YaF5bWMIEFQSyDnmoTljIXlkI3jgIHniYjmnKzkuI7nrb7lkI3or4HkuabjgIIKCuWPquaDs+ijheaguOW/g+OAgeS4jemcgOimgeWujOaVtOaooeWdl+WkluWjs+aXtu+8jGBrdHUvbW9kdWxlL2Ag5piv5LiA5Liq54us56uL55qE5p6B566A5qih5Z2X6aqo5p6277yI5qih5Z2XIElEIGBrdHVuZWDvvIzlkKsgYHBvd2VyZC5jb25mYCDkuI7lkK/liqjohJrmnKzvvInvvJrmioogYG1ha2VgIOS6p+WHuueahCBgcG93ZXJkYO+8iOmcgOimgeW4p+aOoumSiOaXtuWGjeWKoCBga3R1ZnBzYO+8ieWkjeWItuWIsCBga3R1L21vZHVsZS9iaW4vYO+8jOaVtOS4quebruW9leWwseaYr+S4gOS4quWPr+WIt+WFpeeahOaooeWdl+OAggoK5LuT5bqT5Y+q5L+d55WZ5rqQ56CB77ya5Y+R5biD55So5LqM6L+b5Yi244CB5Y6G5Y+y5qih5Z2X5YyF5LiO5LiK5ri456ys5LiJ5pa55b2S5qGj5Z2H5LiN5YWl5bqT77yI6KeBIFsuZ2l0aWdub3JlXSguZ2l0aWdub3JlKSDkuI4gW05PVElDRS5tZF0oTk9USUNFLm1kKe+8ieOAggoKIyMjIEFuZHJvaWQgQXBwCgpgYGBzaApjZCBmcmVxY2FwCmV4cG9ydCBGUkVRQ0FQX0tFWVNUT1JFPS9wYXRoL3RvL3lvdXIuamtzCmV4cG9ydCBGUkVRQ0FQX1NUT1JFX1BBU1NXT1JEPSoqKiBGUkVRQ0FQX0tFWV9QQVNTV09SRD0qKiogRlJFUUNBUF9LRVlfQUxJQVM9KioqCi4vZ3JhZGxldyA6YXBwOmFzc2VtYmxlUmVsZWFzZQpgYGAKCuacquaPkOS+m+etvuWQjeWPmOmHj+aXtuWPquS6p+WHuuacquetvuWQjSAvIGRlYnVnIOWMhe+8m+S7k+W6k+S4jeWMheWQq+WPkeW4g+WvhumSpeOAgmAtUG5vTWluaWZ5YCDlj6/lnKjkvY7lhoXlrZjnjq/looPot7Pov4cgUjjvvIjku4XnlKjkuo7mnKzlnLDosIPor5XvvInjgIIKCiMjIyDml6nmnJ8gQysrIOaguOW/g++8iGBkb3JlYO+8iQoKYGBgc2gKY2QgZG9yZQpjbWFrZSAtUyAuIC1CIGJ1aWxkICYmIGNtYWtlIC0tYnVpbGQgYnVpbGQKY3Rlc3QgLS10ZXN0LWRpciBidWlsZCAtLW91dHB1dC1vbi1mYWlsdXJlCmBgYAoK5Lqk5Y+J57yW6K+R5YiwIEFuZHJvaWQg6KeBIGBkb3JlL1JFQURNRS5tZGDvvIhOREsg5bel5YW36ZO+5paH5Lu25bey5o+Q5L6b77yJ44CCCgojIyDphY3nva4KCumFjee9ruS9jeS6juaooeWdl+ebruW9leS4i+eahCBgcG93ZXJkLmNvbmZg77yISU5JIOmjjuagvO+8jGAvZGF0YS9hZGIvbW9kdWxlcy9wb3dlcmRfZnJlcWNhcC9wb3dlcmQuY29uZmDvvInjgILluLjnlKjpobnvvJoKCnwg6ZSuIHwg6buY6K6kIHwg6K+05piOIHwKfC0tLXwtLS18LS0tfAp8IGBMSU1JVF9NT0RFYCB8IGBzY2VuZWAgfCBgc2NlbmVgIOWcuuaZr+mZkOmikSAvIGBzbWFydGAg5pm66IO9IC8gYG9mZmAg5YWz6ZetIHwKfCBgSU5URVJWQUxgIHwgYDNgIHwg6YeH5qC35ZGo5pyf77yI56eS77yJIHwKfCBgQ1BVX1BDVF9CSUdgIC8gYENQVV9QQ1RfTUlEMmAgLyBgQ1BVX1BDVF9NSURgIC8gYENQVV9QQ1RfTElUVExFYCB8IGA0NCAvIDUwIC8gNDggLyA2MGAgfCDlkITnsIfkuIrpmZDnmb7liIbmr5TvvIjnm7jlr7nor6XnsIfmnIDpq5jlj6/nlKjpopHngrnvvIkgfAp8IGBTQ0VORV9FTkFCTEVEYCB8IGAxYCB8IOaYr+WQpuWQr+eUqOWcuuaZr+WAjeeOhyB8CnwgYFNDRU5FX01FRElBX1BDVGAgLyBgU0NFTkVfTVVTSUNfUENUYCAvIGBTQ0VORV9TT0NJQUxfUENUYCAvIGBTQ0VORV9SRUFESU5HX1BDVGAgLyBgU0NFTkVfTkFWX1BDVGAgLyBgU0NFTkVfQ0FNRVJBX1BDVGAgLyBgU0NFTkVfU1RBVElDX1BDVGAgfCBgMzUgLyA0MCAvIDU1IC8gMzUgLyA2NSAvIDEwMCAvIDMwYCB8IOWQhOWcuuaZr+WAjeeOh++8iOaBr+Wxj+WNleeLrOeUn+aViO+8iSB8CnwgYFdBTFRfQ0FQX0VOQUJMRURgIHwgYDFgIHwg5LuF5Zyo5qih5Z2X5oyB5pyJIENQVSDkuIrpmZDml7bmlLbntKcgV0FMVCDnsIfkuIrpmZAgfAp8IGBHUFVfQ0FQX0VOQUJMRURgIC8gYEdQVV9QQ1RgIHwg5YWz6ZetIC8gYDM4YCB8IEdQVSDkuIrpmZDkuI7nmb7liIbmr5TvvJvkuI3kuZggQ1BVIOWcuuaZr+WAjeeOhyB8CnwgYEdBTUVfVEFLRU9WRVJgIHwgYGF1dG9gIHwg5ri45oiP5Lqk6L+Y562W55WlIHwKfCBgRkdfQkFDS0VORGAgfCBgYXV0b2AgfCBgYXV0b2AgLyBgY3B1c2V0YCDkuI3ot5EgZHVtcHN5c++8m2BkdW1wc3lzYCDkuLrnibnmroogUk9NIOmAg+eUn+mXqCB8CgrlrozmlbTplK7kvY3kuI7or63kuYnop4EgW2BrdHUvUkVBRE1FLm1kYF0oa3R1L1JFQURNRS5tZCnjgIIKCiMjIOWRveS7pOihjOS4jueKtuaAgQoKYGBgc2gKcG93ZXJkIC0tZGFlbW9uIHwgLS1zdG9wIHwgLS1yZXN0YXJ0IHwgLS1zdGF0dXMgfCAtLXByb2JlIHwgLS1kZXZpY2UgfCAtLWNsdXN0ZXJzCnBvd2VyZCAtLWNhcGFiaWxpdGllcyB8IC0tb25jZSB8IC0tY29uZmlnIFBBVEggfCAtLXNldCBLRVk9VkFMVUUgfCAtLWRyeS1ydW4gfCAtLWxvZy1sZXZlbCBMRVZFTApgYGAKCmAtLXByb2JlYOOAgWAtLWRldmljZWDjgIFgLS1jbHVzdGVyc2DjgIFgLS1jYXBhYmlsaXRpZXNgIOWdh+S4uuWPquivu++8jOS4jeWQr+WKqOWuiOaKpOOAgeS4jeWGmemikeeOh+OAggoKfCDmlofku7YgfCDlhoXlrrkgfAp8LS0tfC0tLXwKfCBgPOaooeWdlz4vc3RhdGVgIHwgYHJ1bm5pbmdgIC8gYHN0b3BwZWRgIHwKfCBgPOaooeWdlz4vcG93ZXJkLmxvY2svcGlkYCB8IGA8cGlkPiA8c3RhcnR0aW1lPmAgfAp8IGA85qih5Z2XPi9ydW4vc3RhdHVzYCB8IOWOn+WtkOmHh+agt++8mmBzdGF0dXNfc2NoZW1hPTJg44CB5YaZ5YWl6ICFIFBJRCAvIHN0YXJ0IC8gYm9vdCBJROOAgeWQhCBgY3B1X3BvbGljeU5g77yI5b2T5YmNIC8g6IqC54K55LiK6ZmQIC8g562W55Wl55uu5qCHIC8g54q25oCB77yJ44CB5YmN5Y+w44CBV0FMVOOAgUdQVSB8CnwgYDzmqKHlnZc+L3J1bi9kZXZpY2VgIHwgYG1vZGVsPSAvIG1hcmtldD0gLyBkZXZpY2U9IC8gc29jPSAvIHBsYXRmb3JtPSAvIGFuZHJvaWQ9IC8gc291cmNlPWAgfAp8IGA85qih5Z2XPi9wb3dlcmQubG9nYCB8IOW4puaXtumXtOaIs+eahOi/kOihjOaXpeW/lyB8CgpBcHAg5L6n6YCa6L+H5qih5Z2X5YaFIGBhcHAvYXBpLnNoYO+8iGBzdGF0dXNgIC8gYGNvbmZgIC8gYGFwcHNgIOetieWtkOWRveS7pO+8ieivu+WPluWQjOS4gOS7veaVsOaNru+8m+WPquaciSBQSUTjgIHov5vnqIvlkK/liqjml7bpl7TkuI4gYm9vdCBJRCDlhajpg6jljLnphY3nmoTmoLfmnKzmiY3kvJrooqvop4bkuLrlrp7ml7bmlbDmja7jgIIKCiMjIOa1i+ivlQoKYGBgc2gKY2Qga3R1ICYmIG1ha2UgdGVzdCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAjIOWOn+eUnyBDIOWNlea1iyArIOWuiOaKpOmbhuaIkOa1i+ivlQpjZCBrdHUgJiYgbWFrZSB0ZXN0IFRFU1RfQVJDSElWRT0vcGF0aC9tb2R1bGUuemlwICAgICMg6aKd5aSW5qCh6aqM5qih5Z2X5YyF5YaFIEFQSeOAgea4heWNleS4jueKtuaAgeWNj+iurgpjZCBmcmVxY2FwICYmIC4vZ3JhZGxldyB0ZXN0ICAgICAgICAgICAgICAgICAgICAgICAgICMgQXBwIOWNleWFg+a1i+ivlQpjZCBkb3JlICYmIGN0ZXN0IC0tdGVzdC1kaXIgYnVpbGQgICAgICAgICAgICAgICAgICAgICMgQysrIOaguOW/g+WNlea1iwpgYGAKCuWOn+eUn+a1i+ivleS4jemcgOimgSByb29077yM5Lmf5LiN5Lya5YaZ5YWl55yf5a6e6aKR546H6IqC54K577yaR1BV44CBV0FMVCDkuI7popHnjofooajpgJrov4fljIXoo4Xlh73mlbDlkozlpLnlhbfnm67lvZXms6jlhaXjgIIKCiMjIOWFvOWuueaApwoKfCDmnLrlnosgfCBTb0MgfCDlubPlj7AgfCDnirbmgIEgfCBXQUxUIGNhcCB8CnwtLS18LS0tfC0tLXwtLS18LS0tfAp8IOS4gOWKoCAxNSAvIFBMSzExMCB8IFNNODg1MCB8IGNhbm9lIHwg55yf5py65a6e5rWLIHwg5Y+v55So77yIMiDnsIfvvIkgfAp8IOS4gOWKoCAxMyAvIFBKWjExMCB8IFNNODc1MCB8IHN1biB8IOWkueWFt+mqjOivgSB8IOmihOacn+WPr+eUqO+8iOacquWunua1i++8iSB8CnwgT1BQTyBGaW5kIFg4IC8gUEpEMTEwIHwgTVQ2OTkxIHwgbXQ2OTkxIHwg5aS55YW36aqM6K+BIHwg5peg6IqC54K577yM5LuFIGBzY2FsaW5nX21heF9mcmVxYCB8CnwgWGlhb21pIDE1IC8gMjQxMjlQTjc0QyB8IFNNODc1MCB8IHN1biB8IOWkueWFt+mqjOivgSB8IOaXoOiKgueCue+8jOS7hSBgc2NhbGluZ19tYXhfZnJlcWAgfAp8IEdhbGF4eSBTMjUgLyBTTS1TOTMxMCB8IFNNODc1MCB8IHN1biB8IOWkueWFt+mqjOivgSB8IOaXoOiKgueCue+8jOS7hSBgc2NhbGluZ19tYXhfZnJlcWAgfAoK5py65Z6L5LiN5YGa55m95ZCN5Y2V77ya5ZCv5Yqo5pe26K+7IGBnZXRwcm9wYO+8iOS4jeWPr+eUqOaXtuWbnumAgOWQhOWIhuWMuiBgYnVpbGQucHJvcGDvvInor4bliKvlnovlj7fkuI7lubPlj7DvvIxXQUxUIGNsdXN0ZXIg6aG65bqP55Sx5ouT5omR5Yqo5oCB5o6o5a+877yb6IqC54K55LiN5a2Y5Zyo5pe26Ieq5Yqo6ZmN57qn77yM55WM6Z2i5LiN5pi+56S65a+55bqU6aG544CCYEtUVV9HRVRQUk9QX0RVTVA9PGZpbGU+YCDlj6/nprvnur/op6PmnpAgZ2V0cHJvcCDovazlgqjvvIzkvr/kuo7lnKjliKvnmoTmnLrlnovkuIrlhYjpqozor4bliKvnu5PmnpzjgIIKCiMjIOW3suefpemZkOWItgoKLSBga3R1ZnBzYCDnm67liY3ku4XmlK/mjIEgYXJtNjTvvIzkuJTopoHmsYLnm67moIfov5vnqIvliqDovb3lj6/op6PmnpDnrKblj7fnmoTns7vnu58gYGxpYmd1aS5zb2DvvJvnu5PmnpzmmK8qKue8k+WGsuWMuuaPkOS6pOmikeeOh+S8sOiuoe+8jOS4jeaYr+WunumZheaYvuekuuW4p+eOhyoq44CCCi0g5pm66IO95qih5byP5L6d6LWW6YeH5qC36LSo6YeP77ya6YeH5qC35LiN5Y+v6Z2g5pe25Y+q57u05oyB6YWN572u5LiK6ZmQ77yM5LiN5LiL6LCD44CCCi0g5Y6C5ZWG56eB5pyJ6LCD6aKR5qGG5p6277yI5aaC6YOo5YiG5ri45oiP55qE5oCn6IO95qih5byP44CB5Y6C5ZWGIueUteernuaooeW8jyLvvInlj6/og73lnKjmqKHlnZfkuYvlpJblj6booYzmlLnpopHvvIzmqKHlnZfmo4DmtYvliLDmm7TkuKXpmZDliLbkvJrorqnmraXvvIzkvYbml6Dms5XpmLvmraLlhbbku5blhpnogIXjgIIKLSDpg6jliIYgUk9NIOeahCBgdG9wLWFwcGAgY3B1c2V0IOWQq+WkmuS4quWAmemAiei/m+eoi++8jOatpOaXtuWJjeWPsOS8muaYvuekuiLmnKrnn6Ui77yM6JC95Yiw6YWN572u5LiK6ZmQ6ICM5LiN5piv5p+Q5Liq5Zy65pmv5YCN546H44CCCgojIyDlj4LkuI7otKHnjK4KCuasoui/jiBJc3N1ZSDkuI4gUFLvvJror7fpmYTmnLrlnovjgIFST03jgIFBbmRyb2lkIOeJiOacrOOAgeaooeWdl+eJiOacrO+8jOS7peWPiiBgPOaooeWdlz4vcnVuL2RldmljZWDjgIFgcG93ZXJkLmxvZ2Ag55u45YWz54mH5q6177yI5Y+v6ISx5pWP77yJ44CC5raJ5Y+K6aKR546H6IqC54K555qE5pS55Yqo6K+36K+05piO5YaZ5YWl6Lev5b6E44CB5Zue6K+757uT5p6c5LiO5pKk6ZSA6Lev5b6E44CCCgojIyDorrjlj6/or4EKCuacrOmhueebruS7pSAqKkdOVSBHZW5lcmFsIFB1YmxpYyBMaWNlbnNlIHYzLjAqKiDlj5HluIPvvIzlhajmlofop4EgW0xJQ0VOU0VdKExJQ0VOU0Up44CCCuesrOS4ieaWueS7o+eggeOAgeWPguiAg+WunueOsOS4juWVhuagh+W9kuWxnuingSBbTk9USUNFLm1kXShOT1RJQ0UubWQp44CCCgojIyDoh7TosKIKCi0gW0F1dG9TeXN0ZW1Cb29zdF0oaHR0cHM6Ly9naXRodWIuY29tL2tyaWxpa2QtZmFjdG9yeS9BdXRvU3lzdGVtQm9vc3Qp77yITUlU77yJ4oCU4oCU5pm66IO95qih5byP5YWt5oCBIEZTTeOAgemikeeOh+WMhee7nOOAgeaXtuauteWIhuahtuS4juS8muivneWtpuS5oOeahOeul+azleadpea6kO+8mwotIEtpbiAvIEtpbi1EYWVtb24g4oCU4oCUIOWJjeWPsOS8mOWFiOOAgeWxj+W5leWIh+aNouOAgei0n+i9vei/n+a7nuS4jueDrea6kOWIpOWumueahOWunueOsOWPguiAg++8mwotIFtTb2MtRnJlcWNhcF0oaHR0cHM6Ly9naXRodWIuY29tL01lc3Mxb24vU29jLUZyZXFjYXApIOKAlOKAlCDml6nmnJ/mqKHlnZflvaLmgIHkuI7phY3nva7lrZfmrrXnmoTmnaXmupDvvJsKLSDku6Xlj4rmiYDmnInmj5DkuqQgSXNzdWXjgIHluK7lv5nlnKjnnJ/mnLrkuIrpqozor4HnmoTmtYvor5XogIXjgIIK
+<div align="center">
+
+# 自适配动态限频 · FreqCap
+
+**按场景给 CPU / GPU 设上限的 Android 限频模块**：平时压低上限省电降温，游戏与重载自动交还系统，退出后按宽限复位。
+
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-11%2B-3DDC84.svg)](#支持环境)
+[![Root](https://img.shields.io/badge/KernelSU%20%7C%20Magisk%20%7C%20APatch-supported-black.svg)](#支持环境)
+[![Arch](https://img.shields.io/badge/arch-arm64--v8a-informational.svg)](#支持环境)
+[![Core](https://img.shields.io/badge/core-C%20%C2%B7%20static%20aarch64-orange.svg)](ktu)
+
+简体中文 · [English](README.en.md)
+
+</div>
+
+---
+
+## 简介
+
+FreqCap 是一款运行在 Root 环境（KernelSU / Magisk / APatch）下的 Android 频率管理模块。它不做"超频""锁频""改调速器"这类侵入式操作，只做一件事：**为每个 CPU 簇和 GPU 写一个上限**，并保证这些上限随时可逆。
+
+- 常态按百分比把 CPU 各簇（超大核 / 大核 / 中核 / 小核）与 GPU 封顶，降低待机与轻载功耗、控制发热；
+- 检测到游戏或重载应用时，**只收回模块自己写过的上限**，把调频权交还系统；
+- 支持按前台应用类型（视频 / 音乐 / 社交 / 阅读 / 导航 / 相机 / 息屏）应用不同倍率；
+- 支持单应用策略覆盖、智能自适应模式、WALT 原生簇上限、GPU 档位上限。
+
+核心用 C 写成，静态链接 aarch64，无第三方运行时依赖；配套 Kotlin / Jetpack Compose App 负责配置与状态展示。
+
+## 特性
+
+- **只做上限，可撤销**：只写 `scaling_max_freq`（GPU 只写 `max_pwrlevel` 或 devfreq `max_freq`）。不改最低频、不改调速器参数、不接管频率节点权限；所有写入前先记录账本，关闭 / 退出 / 游戏交还时只恢复自己写过的值。系统或温控给出更严格的限制时立即让步。
+- **三档运行模式**：`限频`（场景倍率，`LIMIT_MODE=scene`）、`智能`（六态 FSM + 负载 / 温度 / 时段学习，`smart`）、`关闭`（`off`，恢复并停止守护）。
+- **场景限频**：视频、音乐、社交、阅读、导航、相机、息屏七类，默认名单内置，可自定义；普通应用与未知前台直接使用配置上限，不额外乘系数。
+- **单应用策略与黑名单**：在「应用」页为已安装应用指定策略。选择「黑名单 · 系统接管」时，只撤销 FreqCap 自己写过的 CPU、GPU 和 WALT 上限，离开该应用自动重新应用策略；保存写入 `app_policies.tsv`，热加载。
+- **前台检测三层，零 fork**：FreqCap 无障碍私有推送（`topapp.txt`，带新鲜度校验）→ `/dev/cpuset/top-app` 直读 → 上次有效前台兜底。默认**不执行 `dumpsys`**（游戏全屏时 WindowManager binder 可能进 D 态并阻塞主循环）。
+- **WALT 原生 cluster cap**：按 `cpu_capacity` / `topology/cluster_id` 把 cpufreq policy 映射到 WALT cluster，整组向量原子写入 `/proc/sys/walt/sched_high_perf_cluster_freq_cap`，外部改动即让步。
+- **GPU 上限**：KGSL 只写 `max_pwrlevel`（避开 `max_gpuclk` 的热限制 QoS 路径），标准 devfreq 只写 `max_freq`；GPU 上限独立于 CPU 场景倍率。
+- **频率吸附**：所有目标都按 `scaling_available_frequencies` **向下吸附**到真实频点，避免内核向上取整造成"看起来没生效"。
+- **原生 App**：首次打开初始化（申请 Root、可选启用无障碍）、四格首页、应用策略管理、模块与应用 OTA（哈希校验 + 签名校验）。
+- **ktufps 帧提交探针**：从目标进程实际加载的 `libgui.so` 解析符号，tracefs / eBPF 双后端，输出缓冲区提交频率估计。独立诊断工具，不随守护启动。
+
+## 工作原理
+
+```text
+             ┌──────────────────── powerd（常驻守护，C） ────────────────────┐
+  前台来源    │  每 INTERVAL 秒采样一轮：                                    │
+  ──────────▶ │   ① 前台：无障碍推送 / cpuset / last_good                     │
+  采样        │   ② 负载与温度：schedstat、thermal、GPU 频点                   │
+             │   ③ 决策：配置上限 × 场景倍率 → 与智能包络取更严格者          │
+             │   ④ 吸附：向下对齐 scaling_available_frequencies              │
+             │   ⑤ 写入：scaling_max_freq / KGSL / devfreq / WALT cap        │
+             │   ⑥ 回读：确认生效，记录账本；外部改动或更严限制即让步        │
+             └───────────────────────────────┬──────────────────────────────┘
+                                             │ 原子状态文件
+                                             ▼
+             <模块>/run/status、run/device、state、powerd.log
+                                             ▲
+                                             │ app/api.sh（原生 API）
+                                   ┌─────────┴──────────┐
+                                   │  FreqCap App（Kotlin）│
+                                   └────────────────────┘
+```
+
+所有写入都遵循同一条规则：**先记账，再写节点，写后回读；退出时只撤销仍等于自己写入值的项。** 因此模块与系统、厂商调度器、温控服务可以共存，不会互相"抢频"。
+
+## 目录结构
+
+| 路径 | 说明 |
+|---|---|
+| `ktu/` | **当前主线原生核心**（C，静态 aarch64）。`src/` 守护与策略、`app_api/` 模块内原生 API、`tools/` 帧探针、`tests/` 原生与集成测试、`module/` 仅含核心的独立模块骨架 |
+| `freqcap/` | **Android App**（Kotlin / Compose）。`app/src/main/java/com/ktwo/freqcap/` UI、数据层与 root shell 通道 |
+| `dore/` | 早期 C++ 调度核心 `powerd`（v1.3.x 时代的完整实现，CMake 构建，含 profiles 与单测），保留作算法与规格参考 |
+
+## 支持环境
+
+| 项目 | 要求 |
+|---|---|
+| 系统 | Android 11 及以上（App `minSdk 30`；核心在 Android 14 / 17 实测） |
+| Root | KernelSU、Magisk、APatch（需可写 `/data/adb/modules`） |
+| 架构 | arm64-v8a |
+| SoC | 骁龙 8 系（KGSL + WALT 上限可用）；天玑等仅用 `scaling_max_freq`，GPU 视节点而定 |
+| 构建（核心） | `gcc`（musl 或 glibc 均可，静态链接）、`make`、`python3`（跑测试与打包） |
+| 构建（App） | JDK 17、Android SDK 36、Gradle（工程自带 wrapper） |
+
+## 快速开始
+
+1. 获取模块 ZIP（[Releases](https://github.com/kktwo2923-creator/powerd-freqcap/releases) 发布的 `powerd_freqcap` 包，或按[构建](#构建)自行打包），在 KernelSU / Magisk / APatch 中刷入并重启。
+2. 打开 **自适配动态限频** App（模块自带，或单独安装同签名 APK）。
+3. 首次启动会进入初始化：申请 Root 权限；可选在系统设置中启用无障碍服务（前台检测更准确，跳过也可用 cpuset 兜底）。
+4. 在首页选择运行模式（限频 / 智能 / 关闭）与各簇、GPU 上限百分比，改动即时生效。
+
+## 构建
+
+### 原生核心（`powerd` + `ktufps`）
+
+```sh
+cd ktu
+make            # 产出静态 aarch64 的 powerd 与 ktufps
+make test       # 不需要 root：ELF 校验、目标隔离、ringbuf、统计与状态发布
+```
+
+`powerd` 不依赖 eBPF；`ktufps` 的 eBPF 后端直接调用内核接口，构建不需要 libbpf。
+`make CC=<交叉编译器>` 可交叉编译；默认按宿主 `gcc` 静态链接。
+
+### 模块包
+
+模块包由一个**底包**（历史发布模块，提供 `customize.sh` / `service.sh` / 图标与标签工具等外壳）加上本仓库的 `powerd`、原生 API 与配置生成：
+
+```sh
+cd ktu
+make package \
+  BASE=/path/to/原始底包.zip \
+  OUT=/path/to/freqcap-module.zip \
+  APP_APK=/path/to/已签名的FreqCap.apk   # 留空则生成不内嵌 APK 的包
+```
+
+**1413 本地预览：** [分簇能耗模型](ktu/ENERGY.md) 按实际节点兼容现代、6.1 和 5.x EM 布局。默认 `SMART_EM=off`、`SMART_PASSIVE=0`，不自动启用；`app/api.sh energy_plan` 是只读预览，不是实时功耗。被动整机观察不参与控制。App 1.1.6 / 131 新增「配置 → 能效中心」，支持按簇浏览原生曲线、关闭/观察/应用和被动整机对照，首页显示实时候选与选中簇数。1412 支持基本预览和三态策略；1413 支持被动对照。旧模块不发送不支持的能效命令。
+
+`package.py` 只接受 SHA-256 固定的原始底包（`475379eb…ef6`）、原生版 1408（`3f50a902…fdd`）或 1411（`a9e8542a…0cd0`）。打包时仅提取运行依赖、裁剪发布版 `powerd` 的调试符号，并校验内嵌 APK 的包名、版本与签名证书。
+
+只想装核心、不需要完整模块外壳时，`ktu/module/` 是一个独立的极简模块骨架（模块 ID `ktune`，含 `powerd.conf` 与启动脚本）：把 `make` 产出的 `powerd`（需要帧探针时再加 `ktufps`）复制到 `ktu/module/bin/`，整个目录就是一个可刷入的模块。
+
+仓库只保留源码：发布用二进制、历史模块包与上游第三方归档均不入库（见 [.gitignore](.gitignore) 与 [NOTICE.md](NOTICE.md)）。
+
+### Android App
+
+```sh
+cd freqcap
+export FREQCAP_KEYSTORE=/path/to/your.jks
+export FREQCAP_STORE_PASSWORD=*** FREQCAP_KEY_PASSWORD=*** FREQCAP_KEY_ALIAS=***
+./gradlew :app:assembleRelease
+```
+
+未提供签名变量时只产出未签名 / debug 包；仓库不包含发布密钥。`-PnoMinify` 可在低内存环境跳过 R8（仅用于本地调试）。
+
+### 早期 C++ 核心（`dore`）
+
+```sh
+cd dore
+cmake -S . -B build && cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+交叉编译到 Android 见 `dore/README.md`（NDK 工具链文件已提供）。
+
+## 配置
+
+配置位于模块目录下的 `powerd.conf`（INI 风格，`/data/adb/modules/powerd_freqcap/powerd.conf`）。常用项：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `LIMIT_MODE` | `scene` | `scene` 场景限频 / `smart` 智能 / `off` 关闭 |
+| `INTERVAL` | `3` | 采样周期（秒） |
+| `CPU_PCT_BIG` / `CPU_PCT_MID2` / `CPU_PCT_MID` / `CPU_PCT_LITTLE` | `44 / 50 / 48 / 60` | 各簇上限百分比（相对该簇最高可用频点） |
+| `SCENE_ENABLED` | `1` | 是否启用场景倍率 |
+| `SCENE_MEDIA_PCT` / `SCENE_MUSIC_PCT` / `SCENE_SOCIAL_PCT` / `SCENE_READING_PCT` / `SCENE_NAV_PCT` / `SCENE_CAMERA_PCT` / `SCENE_STATIC_PCT` | `35 / 40 / 55 / 35 / 65 / 100 / 30` | 各场景倍率（息屏单独生效） |
+| `WALT_CAP_ENABLED` | `1` | 仅在模块持有 CPU 上限时收紧 WALT 簇上限 |
+| `GPU_CAP_ENABLED` / `GPU_PCT` | 关闭 / `38` | GPU 上限与百分比；不乘 CPU 场景倍率 |
+| `GAME_TAKEOVER` | `auto` | 游戏交还策略 |
+| `FG_BACKEND` | `auto` | `auto` / `cpuset` 不跑 dumpsys；`dumpsys` 为特殊 ROM 逃生门 |
+
+完整键位与语义见 [`ktu/README.md`](ktu/README.md)。
+
+## 命令行与状态
+
+```sh
+powerd --daemon | --stop | --restart | --status | --probe | --device | --clusters
+powerd --capabilities | --once | --config PATH | --set KEY=VALUE | --dry-run | --log-level LEVEL
+```
+
+`--probe`、`--device`、`--clusters`、`--capabilities` 均为只读，不启动守护、不写频率。
+
+| 文件 | 内容 |
+|---|---|
+| `<模块>/state` | `running` / `stopped` |
+| `<模块>/powerd.lock/pid` | `<pid> <starttime>` |
+| `<模块>/run/status` | 原子采样：`status_schema=2`、写入者 PID / start / boot ID、各 `cpu_policyN`（当前 / 节点上限 / 策略目标 / 状态）、前台、WALT、GPU |
+| `<模块>/run/device` | `model= / market= / device= / soc= / platform= / android= / source=` |
+| `<模块>/powerd.log` | 带时间戳的运行日志 |
+
+App 侧通过模块内 `app/api.sh`（`status` / `conf` / `apps` 等子命令）读取同一份数据；只有 PID、进程启动时间与 boot ID 全部匹配的样本才会被视为实时数据。
+
+## 测试
+
+```sh
+cd ktu && make test                                  # 原生 C 单测 + 守护集成测试
+cd ktu && make test TEST_ARCHIVE=/path/module.zip    # 额外校验模块包内 API、清单与状态协议
+cd freqcap && ./gradlew test                         # App 单元测试
+cd dore && ctest --test-dir build                    # C++ 核心单测
+```
+
+原生测试不需要 root，也不会写入真实频率节点：GPU、WALT 与频率表通过包装函数和夹具目录注入。
+
+## 兼容性
+
+| 机型 | SoC | 平台 | 状态 | WALT cap |
+|---|---|---|---|---|
+| 一加 15 / PLK110 | SM8850 | canoe | 真机实测 | 可用（2 簇） |
+| 一加 13 / PJZ110 | SM8750 | sun | 夹具验证 | 预期可用（未实测） |
+| OPPO Find X8 / PJD110 | MT6991 | mt6991 | 夹具验证 | 无节点，仅 `scaling_max_freq` |
+| Xiaomi 15 / 24129PN74C | SM8750 | sun | 夹具验证 | 无节点，仅 `scaling_max_freq` |
+| Galaxy S25 / SM-S9310 | SM8750 | sun | 夹具验证 | 无节点，仅 `scaling_max_freq` |
+
+机型不做白名单：启动时读 `getprop`（不可用时回退各分区 `build.prop`）识别型号与平台，WALT cluster 顺序由拓扑动态推导；节点不存在时自动降级，界面不显示对应项。`KTU_GETPROP_DUMP=<file>` 可离线解析 getprop 转储，便于在别的机型上先验识别结果。
+
+## 已知限制
+
+- `ktufps` 目前仅支持 arm64，且要求目标进程加载可解析符号的系统 `libgui.so`；结果是**缓冲区提交频率估计，不是实际显示帧率**。
+- 智能模式依赖采样质量：采样不可靠时只维持配置上限，不下调。
+- 厂商私有调频框架（如部分游戏的性能模式、厂商"电竞模式"）可能在模块之外另行改频，模块检测到更严限制会让步，但无法阻止其他写者。
+- 部分 ROM 的 `top-app` cpuset 含多个候选进程，此时前台会显示"未知"，落到配置上限而不是某个场景倍率。
+
+## 参与贡献
+
+欢迎 Issue 与 PR：请附机型、ROM、Android 版本、模块版本，以及 `<模块>/run/device`、`powerd.log` 相关片段（可脱敏）。涉及频率节点的改动请说明写入路径、回读结果与撤销路径。
+
+## 许可证
+
+本项目以 **GNU General Public License v3.0** 发布，全文见 [LICENSE](LICENSE)。
+第三方代码、参考实现与商标归属见 [NOTICE.md](NOTICE.md)。
+
+## 致谢
+
+- [AutoSystemBoost](https://github.com/krilikd-factory/AutoSystemBoost)（MIT）——智能模式六态 FSM、频率包络、时段分桶与会话学习的算法来源；
+- Kin / Kin-Daemon —— 前台优先、屏幕切换、负载迟滞与热源判定的实现参考；
+- [Soc-Freqcap](https://github.com/Mess1on/Soc-Freqcap) —— 早期模块形态与配置字段的来源；
+- 以及所有提交 Issue、帮忙在真机上验证的测试者。

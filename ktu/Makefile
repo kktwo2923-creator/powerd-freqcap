@@ -1,1 +1,54 @@
-IyBLVFUg4oCU4oCUIOiHqumAgumFjeWKqOaAgemZkOmikeeahOaegeeugOaguOW/gwpDQyAgICAgPz0gZ2NjClNUUklQICA/PSBzdHJpcApDRkxBR1MgOj0gLU8yIC1zdGF0aWMgLVdhbGwgLVdleHRyYSAtV25vLXVudXNlZC1wYXJhbWV0ZXIKClRBUkdFVCA6PSBwb3dlcmQKVE9PTCAgIDo9IGt0dWZwcwpDT1JFX1NVUFBPUlRfU1JDIDo9IHNyYy93YWx0X2NhcC5jIHNyYy9ncHVfY2FwLmMgc3JjL2RldmljZV9pbmZvLmMgc3JjL2FwcF9wb2xpY3kuYyBzcmMvc21hcnRfcG9saWN5LmMgc3JjL3NtYXJ0X3NhbXBsZS5jIHNyYy9nYW1lX3ByZXNlbmNlLmMgc3JjL2VuZXJneV9wbGFuLmMgc3JjL3Bvd2VyX29ic2VydmUuYwpTUkMgICAgOj0gc3JjL2t0dW5lZF9wb3dlcmQuYyAkKENPUkVfU1VQUE9SVF9TUkMpCkZQU19TUkMgOj0gdG9vbHMva3R1ZnBzLmMgdG9vbHMvZnBzX3Byb2MuYyB0b29scy9mcHNfc3ltYm9scy5jIHRvb2xzL2Zwc190cmFjZS5jIHRvb2xzL2Zwc19icGYuYyB0b29scy9mcHNfc2FtcGxlLmMKCmFsbDogJChUQVJHRVQpICQoVE9PTCkKCiQoVEFSR0VUKTogJChTUkMpIHNyYy93YWx0X2NhcC5oIHNyYy9ncHVfY2FwLmggc3JjL2RldmljZV9pbmZvLmggc3JjL2FwcF9wb2xpY3kuaCBzcmMvc21hcnRfcG9saWN5Lmggc3JjL3NtYXJ0X3NhbXBsZS5oIHNyYy9nYW1lX3ByZXNlbmNlLmggc3JjL2VuZXJneV9wbGFuLmggc3JjL3Bvd2VyX29ic2VydmUuaCBzcmMvdmVyc2lvbi5oCgkkKENDKSAkKENGTEFHUykgLW8gJEAgJChTUkMpCgokKFRPT0wpOiAkKEZQU19TUkMpIHRvb2xzL2Zwc19wcm9iZS5oIHRvb2xzL2Zwc19zYW1wbGUuaCBzcmMvdmVyc2lvbi5oCgkkKENDKSAkKENGTEFHUykgLUlzcmMgLW8gJEAgJChGUFNfU1JDKQoKdGVzdDogJChUT09MKQoJQHNldCAtZXU7IGQ9JCQobWt0ZW1wIC1kKTsgdHJhcCAncm0gLXIgIiQkZCInIEVYSVQ7IFwKCSQoQ0MpICQoQ0ZMQUdTKSAtV2Vycm9yIC1vICIkJGQvdGVzdF9rdHVmcHMiIHRlc3RzL3Rlc3Rfa3R1ZnBzLmMgdG9vbHMvZnBzX3Byb2MuYyB0b29scy9mcHNfc3ltYm9scy5jIHRvb2xzL2Zwc19zYW1wbGUuYzsgXAoJIiQkZC90ZXN0X2t0dWZwcyI7IFwKCSQoQ0MpICQoQ0ZMQUdTKSAtV2Vycm9yIC1ES1RVX0dQVV9TWVNGU19ST09UPSciJyIkJGQiJy9zeXMiJyBcCgkJLVdsLC0td3JhcD13cml0ZSwtLXdyYXA9b3BlbiAtbyAiJCRkL3Rlc3RfZ3B1X2NhcCIgdGVzdHMvdGVzdF9ncHVfY2FwLmMgc3JjL2dwdV9jYXAuYzsgXAoJIiQkZC90ZXN0X2dwdV9jYXAiOyBcCgkkKENDKSAkKENGTEFHUykgLVdlcnJvciAtbyAiJCRkL3Rlc3Rfc21hcnRfcG9saWN5IiB0ZXN0cy90ZXN0X3NtYXJ0X3BvbGljeS5jIHNyYy9zbWFydF9wb2xpY3kuYzsgXAoJIiQkZC90ZXN0X3NtYXJ0X3BvbGljeSI7IFwKCW1rZGlyICIkJGQvcHJvYyI7IFwKCSQoQ0MpICQoQ0ZMQUdTKSAtV2Vycm9yIC1vICIkJGQvdGVzdF9nYW1lX3ByZXNlbmNlIiB0ZXN0cy90ZXN0X2dhbWVfcHJlc2VuY2UuYyBzcmMvZ2FtZV9wcmVzZW5jZS5jOyBcCgkiJCRkL3Rlc3RfZ2FtZV9wcmVzZW5jZSIgIiQkZC9wcm9jIjsgXAoJJChDQykgJChDRkxBR1MpIC1XZXJyb3IgLURLVFVfU01BUlRfUFJPQ19TVEFUPSciJyIkJGQiJy9zdGF0IicgLURLVFVfU01BUlRfU1lTRlNfUk9PVD0nIiciJCRkIicvc3lzIicgLW8gIiQkZC90ZXN0X3NtYXJ0X3NhbXBsZSIgdGVzdHMvdGVzdF9zbWFydF9zYW1wbGUuYyBzcmMvc21hcnRfc2FtcGxlLmMgc3JjL3NtYXJ0X3BvbGljeS5jOyBcCgkiJCRkL3Rlc3Rfc21hcnRfc2FtcGxlIjsgXAoJJChDQykgJChDRkxBR1MpIC1XZXJyb3IgLW8gIiQkZC90ZXN0X3NtYXJ0X3J1bnRpbWUiIHRlc3RzL3Rlc3Rfc21hcnRfcnVudGltZS5jICQoZmlsdGVyLW91dCBzcmMva3R1bmVkX3Bvd2VyZC5jIHNyYy9zbWFydF9zYW1wbGUuYywkKFNSQykpOyBcCgkiJCRkL3Rlc3Rfc21hcnRfcnVudGltZSI7IFwKCSQoQ0MpICQoQ0ZMQUdTKSAtV2Vycm9yIC1vICIkJGQvdGVzdF9ub19pbnRlcmFjdGl2ZSIgdGVzdHMvdGVzdF9ub19pbnRlcmFjdGl2ZV9tdWx0aXBsaWVyLmMgJChDT1JFX1NVUFBPUlRfU1JDKTsgXAoJIiQkZC90ZXN0X25vX2ludGVyYWN0aXZlIjsgXAoJJChDQykgJChDRkxBR1MpIC1XZXJyb3IgLVdsLC0td3JhcD1jbG9ja19nZXR0aW1lIC1vICIkJGQvdGVzdF9sb2dfZ3VhcmQiIHRlc3RzL3Rlc3RfbG9nX2d1YXJkLmMgJChDT1JFX1NVUFBPUlRfU1JDKTsgXAoJIiQkZC90ZXN0X2xvZ19ndWFyZCIKCUNDPSIkKENDKSIgcHl0aG9uMyB0ZXN0cy90ZXN0X2VuZXJneS5weQoJQ0M9IiQoQ0MpIiBweXRob24zIHRlc3RzL3Rlc3RfZW1fY29tcGF0LnB5CglDQz0iJChDQykiIHB5dGhvbjMgdGVzdHMvdGVzdF9wb3dlcl9vYnNlcnZlLnB5CglDQz0iJChDQykiIHB5dGhvbjMgdGVzdHMvdGVzdF9wb3dlcmQucHkgJChpZiAkKFRFU1RfQVJDSElWRSksIiQoVEVTVF9BUkNISVZFKSIpCglweXRob24zIHRlc3RzL3Rlc3RfcmV0aXJlX3NsZWVwLnB5ICQoaWYgJChURVNUX0FSQ0hJVkUpLCIkKFRFU1RfQVJDSElWRSkiKQoJJChpZiAkKFRFU1RfQVJDSElWRSkscHl0aG9uMyB0ZXN0cy90ZXN0X2FwcHNfaW52ZW50b3J5LnB5ICIkKFRFU1RfQVJDSElWRSkiKQoJJChpZiAkKFRFU1RfQVJDSElWRSkscHl0aG9uMyB0ZXN0cy90ZXN0X25hdGl2ZV9zdGF0dXMucHkgIiQoVEVTVF9BUkNISVZFKSIpCgpwYWNrYWdlOiAkKFRBUkdFVCkgJChpZiAkKHN0cmlwICQoRlBTX09VVCkpLCQoVE9PTCkpCglweXRob24zIHBhY2thZ2UucHkgIiQoQkFTRSkiICIkKE9VVCkiIC0tc3RyaXAgIiQoU1RSSVApIiAkKGlmICQoc3RyaXAgJChGUFNfT1VUKSksLS1mcHMtb3V0ICIkKEZQU19PVVQpIikgJChpZiAkKHN0cmlwICQoQVBQX0FQSykpLC0tYXBwLWFwayAiJChBUFBfQVBLKSIsLS1uby1hcHAtYXBrKQoKY2xlYW46CglybSAtZiAkKFRBUkdFVCkgJChUT09MKQoKLlBIT05ZOiBhbGwgdGVzdCBwYWNrYWdlIGNsZWFuCg==
+# KTU —— 自适配动态限频的极简核心
+CC     ?= gcc
+STRIP  ?= strip
+CFLAGS := -O2 -static -Wall -Wextra -Wno-unused-parameter
+
+TARGET := powerd
+TOOL   := ktufps
+CORE_SUPPORT_SRC := src/walt_cap.c src/gpu_cap.c src/device_info.c src/app_policy.c src/smart_policy.c src/smart_sample.c src/game_presence.c src/energy_plan.c src/power_observe.c
+SRC    := src/ktuned_powerd.c $(CORE_SUPPORT_SRC)
+FPS_SRC := tools/ktufps.c tools/fps_proc.c tools/fps_symbols.c tools/fps_trace.c tools/fps_bpf.c tools/fps_sample.c
+
+all: $(TARGET) $(TOOL)
+
+$(TARGET): $(SRC) src/walt_cap.h src/gpu_cap.h src/device_info.h src/app_policy.h src/smart_policy.h src/smart_sample.h src/game_presence.h src/energy_plan.h src/power_observe.h src/version.h
+	$(CC) $(CFLAGS) -o $@ $(SRC)
+
+$(TOOL): $(FPS_SRC) tools/fps_probe.h tools/fps_sample.h src/version.h
+	$(CC) $(CFLAGS) -Isrc -o $@ $(FPS_SRC)
+
+test: $(TOOL)
+	@set -eu; d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_ktufps" tests/test_ktufps.c tools/fps_proc.c tools/fps_symbols.c tools/fps_sample.c; \
+	"$$d/test_ktufps"; \
+	$(CC) $(CFLAGS) -Werror -DKTU_GPU_SYSFS_ROOT='"'"$$d"'/sys"' \
+		-Wl,--wrap=write,--wrap=open -o "$$d/test_gpu_cap" tests/test_gpu_cap.c src/gpu_cap.c; \
+	"$$d/test_gpu_cap"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_smart_policy" tests/test_smart_policy.c src/smart_policy.c; \
+	"$$d/test_smart_policy"; \
+	mkdir "$$d/proc"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_game_presence" tests/test_game_presence.c src/game_presence.c; \
+	"$$d/test_game_presence" "$$d/proc"; \
+	$(CC) $(CFLAGS) -Werror -DKTU_SMART_PROC_STAT='"'"$$d"'/stat"' -DKTU_SMART_SYSFS_ROOT='"'"$$d"'/sys"' -o "$$d/test_smart_sample" tests/test_smart_sample.c src/smart_sample.c src/smart_policy.c; \
+	"$$d/test_smart_sample"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_smart_runtime" tests/test_smart_runtime.c $(filter-out src/ktuned_powerd.c src/smart_sample.c,$(SRC)); \
+	"$$d/test_smart_runtime"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_no_interactive" tests/test_no_interactive_multiplier.c $(CORE_SUPPORT_SRC); \
+	"$$d/test_no_interactive"; \
+	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime -o "$$d/test_log_guard" tests/test_log_guard.c $(CORE_SUPPORT_SRC); \
+	"$$d/test_log_guard"
+	CC="$(CC)" python3 tests/test_energy.py
+	CC="$(CC)" python3 tests/test_em_compat.py
+	CC="$(CC)" python3 tests/test_power_observe.py
+	CC="$(CC)" python3 tests/test_powerd.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
+	python3 tests/test_retire_sleep.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
+	$(if $(TEST_ARCHIVE),python3 tests/test_apps_inventory.py "$(TEST_ARCHIVE)")
+	$(if $(TEST_ARCHIVE),python3 tests/test_native_status.py "$(TEST_ARCHIVE)")
+
+package: $(TARGET) $(if $(strip $(FPS_OUT)),$(TOOL))
+	python3 package.py "$(BASE)" "$(OUT)" --strip "$(STRIP)" $(if $(strip $(FPS_OUT)),--fps-out "$(FPS_OUT)") $(if $(strip $(APP_APK)),--app-apk "$(APP_APK)",--no-app-apk)
+
+clean:
+	rm -f $(TARGET) $(TOOL)
+
+.PHONY: all test package clean

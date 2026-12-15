@@ -1,1 +1,249 @@
-IyBDYWxsZWQgaW4gYSBzdWJzaGVsbC4gQSBQSUQgYWxvbmUgZG9lcyBub3QgaWRlbnRpZnkgdGhlIHdyaXRlciBvZiBydW4vc3RhdHVzLgpyZWFkX3NhdmVkX21vZGUoKSB7CiAgbG9jYWwgbW9kZT0kMQogIGNhc2UgIiRtb2RlIiBpbiBiYXNpY3xhZHZhbmNlZHxzbWFydHxvZmYpIHByaW50ZiAnJXMnICIkbW9kZSIgOzsgKikgcHJpbnRmIGFkdmFuY2VkIDs7IGVzYWMKfQoKcmVhZF9zdGF0dXNfY29uZmlnKCkgewogIGF3ayAnCiAgICBCRUdJTiB7IG1vZGU9ImFkdmFuY2VkIjsgdz0xOyBnPTA7IHBjdD03MCB9CiAgICBmdW5jdGlvbiB0cmltKHMpIHsgZ3N1YigvXltbOnNwYWNlOl1dK3xbWzpzcGFjZTpdXSskLywgIiIsIHMpOyByZXR1cm4gcyB9CiAgICBpbmRleCgkMCwiPSIpIHsKICAgICAgc2VwPWluZGV4KCQwLCI9Iik7IGtleT10cmltKHN1YnN0cigkMCwxLHNlcC0xKSk7IHZhbHVlPXN1YnN0cigkMCxzZXArMSkKICAgICAgaWYgKGtleSAhfiAvXihMSU1JVF9NT0RFfFdBTFRfQ0FQX0VOQUJMRUR8R1BVX0NBUF9FTkFCTEVEfEdQVV9QQ1QpJC8pIG5leHQKICAgICAgc3ViKC8jLiovLCAiIiwgdmFsdWUpOyB2YWx1ZT10cmltKHZhbHVlKTsgcT1zdWJzdHIodmFsdWUsMSwxKQogICAgICBpZiAobGVuZ3RoKHZhbHVlKT49MiAmJiAocT09c3ByaW50ZigiJWMiLDM0KSB8fCBxPT1zcHJpbnRmKCIlYyIsMzkpKSAmJiBzdWJzdHIodmFsdWUsbGVuZ3RoKHZhbHVlKSwxKT09cSkKICAgICAgICB2YWx1ZT1zdWJzdHIodmFsdWUsMixsZW5ndGgodmFsdWUpLTIpCiAgICAgIGlmIChrZXk9PSJMSU1JVF9NT0RFIiAmJiB2YWx1ZSB+IC9eKGJhc2ljfHNjZW5lfGFkdmFuY2VkfHNtYXJ0fG9mZikkLykgbW9kZT0odmFsdWU9PSJzY2VuZSI/ImFkdmFuY2VkIjp2YWx1ZSkKICAgICAgaWYgKGtleT09IldBTFRfQ0FQX0VOQUJMRUQiKSB3PSh2YWx1ZSB+IC9eMSQvPzE6MCkKICAgICAgaWYgKGtleT09IkdQVV9DQVBfRU5BQkxFRCIpIGc9KHZhbHVlIH4gL14xJC8/MTowKQogICAgICBpZiAoa2V5PT0iR1BVX1BDVCIpIHBjdD0odmFsdWUgfiAvXlswLTldKyQvICYmIHZhbHVlKzA+PTEgJiYgdmFsdWUrMDw9MTAwP3ZhbHVlKzA6NzApCiAgICB9CiAgICBFTkQgeyBwcmludCBtb2RlLCB3LCBnLCBwY3QgfQogICcgIiRDT05GIiAyPi9kZXYvbnVsbAp9CgojIE9ubHkgaW50ZXJwb2xhdGUgY2Fub25pY2FsIGRlY2ltYWwgbnVtYmVycyBhbmQgc2VwYXJhdGVseSBlc2NhcGVkIHRleHQuCnZhbGlkX2RlYygpIHsKICBjYXNlICIkMSIgaW4gJyd8KlshMC05XSp8MD8qKSByZXR1cm4gMSA7OyBlc2FjCiAgWyAiJHsjMX0iIC1sZSAiJDIiIF0KfQoKanNvbl9udW1iZXIoKSB7CiAgaWYgdmFsaWRfZGVjICIkMSIgIiQyIjsgdGhlbiBwcmludGYgJyVzJyAiJDEiOyBlbHNlIHByaW50ZiAwOyBmaQp9CgojIE9wdGlvbmFsIHNtYXJ0IG1lYXN1cmVtZW50cyByZXRhaW4gLTEgZm9yIHVuYXZhaWxhYmxlOyBjbGFtcCBub3RoaW5nIGludG8gYSBmYWxzZSByZWFkaW5nLgpzbWFydF9udW1iZXIoKSB7CiAgaWYgdmFsaWRfZGVjICIkMSIgIiQyIiAmJiBbICIkMSIgLWxlICIkMyIgXTsgdGhlbiBwcmludGYgJyVzJyAiJDEiOyBlbHNlIHByaW50ZiAnJXMnIC0xOyBmaQp9CgpyZWFkX2lkZW50aXR5KCkgewogIF9waWQ9IF9zdGFydD0gX2FsaXZlPTAKICBsb2NhbCB0b2tlbiBwIHN0YXJ0IGV4dHJhCiAgdG9rZW49JCgiJE1PRERJUi9iaW4vcG93ZXJkIiAtLXByb2JlLWRldGFpbCAyPi9kZXYvbnVsbCkgfHwgcmV0dXJuIDAKICBJRlM9JyAnIHJlYWQgLXIgcCBzdGFydCBleHRyYSA8PEVPRgokdG9rZW4KRU9GCiAgaWYgdmFsaWRfZGVjICIkcCIgMTAgJiYgWyAiJHAiIC1ndCAxIF0gJiYgdmFsaWRfZGVjICIkc3RhcnQiIDE2ICYmIFsgIiRzdGFydCIgIT0gMCBdICYmIFsgLXogIiRleHRyYSIgXTsgdGhlbgogICAgX3BpZD0kcCBfc3RhcnQ9JHN0YXJ0IF9hbGl2ZT0xCiAgZmkKfQoKcmVhZF9ydW50aW1lX3NhbXBsZSgpIHsKICBfcnVudGltZT1zdG9wcGVkIF9zdGF0ZT1zdG9wcGVkIF9ydW5fbW9kZT0gX3NjaGVtYT0gX2NvcmVfdmVyc2lvbj0KICBfd3JpdGVyX3BpZD0gX3dyaXRlcl9zdGFydD0gX3dyaXRlcl9ib290PSBfc2FtcGxlX21zPTAgX2ludGVydmFsPTAgX2xhc3Q9CiAgX2ZnPSBfZmdfc3JjPSBfZ2FtZT0gX3NjZW5lPSBfc2NyZWVuPSBfc29jPSBfY3B1PSBfY3B1X2RhdGE9IF9jcHVfc2Vlbj0nICcgX2NwdV9jb25maWc9JyAnCiAgX3NtYXJ0X3N0YXRlPSBfc21hcnRfYWxwaGE9IF9zbWFydF9jb25maWRlbmNlPSBfc21hcnRfYnVja2V0PQogIF9lbV9tb2RlPSBfZW1fcmVhZHk9IF9lbV9jYW5kaWRhdGVzPSBfZW1fc2VsZWN0ZWQ9CiAgX3BvX3N0YXRlPSBfcG9fd2luZG93cz0gX3BvX3V3PSBfcG9fcGFpcj0KICBfc21hcnRfY3B1PSBfc21hcnRfcGVhaz0gX3NtYXJ0X2dwdT0gX3NtYXJ0X3NvYz0gX3NtYXJ0X3NraW49IF9zbWFydF9sZWFybmluZz0gX3NtYXJ0X3JlZHVjZWQ9CiAgX2dwdT0gX2dwdV9zdGF0ZT1zdG9wcGVkIF9ncHVfZW5hYmxlZD0gX2dwdV9wY3Q9IF9ncHVfc3VwcG9ydGVkPSBfZ3B1X2N1cnJlbnQ9MCBfZ3B1X2NhcD0wCiAgX3dhbHRfc3RhdGU9c3RvcHBlZCBfd2FsdF9uPTAgX3dhbHRfZW5hYmxlZD0gX3dhbHRfc3VwcG9ydGVkPSBfd2FsdF9yZWFzb249bm9uZQogIHJlYWRfaWRlbnRpdHkKICBbICIkX2FsaXZlIiA9IDEgXSB8fCByZXR1cm4gMAogIF9ydW50aW1lPXdhaXRpbmcgX3N0YXRlPXdhaXRpbmcKICBbIC1yICIkUlVOX0RJUi9zdGF0dXMiIF0gJiYgWyAtZiAiJFJVTl9ESVIvc3RhdHVzIiBdICYmIFsgISAtTCAiJFJVTl9ESVIvc3RhdHVzIiBdIHx8IHJldHVybiAwCiAgbG9jYWwgayB2CiAgd2hpbGUgSUZTPSc9JyByZWFkIC1yIGsgdjsgZG8KICAgIGNhc2UgIiRrIiBpbgogICAgICBzdGF0dXNfc2NoZW1hKSBfc2NoZW1hPSR2IDs7IGNvcmVfdmVyc2lvbikgX2NvcmVfdmVyc2lvbj0kdiA7OwogICAgICB3cml0ZXJfcGlkKSBfd3JpdGVyX3BpZD0kdiA7OyB3cml0ZXJfc3RhcnQpIF93cml0ZXJfc3RhcnQ9JHYgOzsgd3JpdGVyX2Jvb3RfaWQpIF93cml0ZXJfYm9vdD0kdiA7OwogICAgICBzYW1wbGVkX2F0X2Jvb3R0aW1lX21zKSBfc2FtcGxlX21zPSR2IDs7IHNhbXBsZV9pbnRlcnZhbF9zZWMpIF9pbnRlcnZhbD0kdiA7OyBsYXN0X3NlZW4pIF9sYXN0PSR2IDs7CiAgICAgIHN0YXRlKSBfc3RhdGU9JHYgOzsgbGltaXRfbW9kZSkgX3J1bl9tb2RlPSR2IDs7IGZnKSBfZmc9JHYgOzsgZmdfc3JjKSBfZmdfc3JjPSR2IDs7CiAgICAgIGdhbWVfcGtnKSBfZ2FtZT0kdiA7OyBzY2VuZSkgX3NjZW5lPSR2IDs7IHNjcmVlbikgX3NjcmVlbj0kdiA7OyBzb2MpIF9zb2M9JHYgOzsKICAgICAgd2FsdF9zdXBwb3J0ZWQpIF93YWx0X3N1cHBvcnRlZD0kdiA7OyB3YWx0X2NhcF9lbmFibGVkKSBfd2FsdF9lbmFibGVkPSR2IDs7CiAgICAgIHdhbHRfc3RhdGUpIF93YWx0X3N0YXRlPSR2IDs7IHdhbHRfcmVhc29uKSBfd2FsdF9yZWFzb249JHYgOzsgd2FsdF9hY3RpdmVfY2x1c3RlcnMpIF93YWx0X249JHYgOzsKICAgICAgZ3B1X3Jlc3VsdCkgX2dwdT0kdiA7OyBncHVfc3VwcG9ydGVkKSBfZ3B1X3N1cHBvcnRlZD0kdiA7OyBncHVfY2FwX2VuYWJsZWQpIF9ncHVfZW5hYmxlZD0kdiA7OwogICAgICBncHVfcGN0KSBfZ3B1X3BjdD0kdiA7OyBncHVfc3RhdGUpIF9ncHVfc3RhdGU9JHYgOzsgZ3B1X2N1cnJlbnRfaHopIF9ncHVfY3VycmVudD0kdiA7OyBncHVfY2FwX2h6KSBfZ3B1X2NhcD0kdiA7OwogICAgICBzbWFydF9zdGF0ZSkgX3NtYXJ0X3N0YXRlPSR2IDs7IHNtYXJ0X2FscGhhKSBfc21hcnRfYWxwaGE9JHYgOzsKICAgICAgc21hcnRfY29uZmlkZW5jZSkgX3NtYXJ0X2NvbmZpZGVuY2U9JHYgOzsgc21hcnRfYnVja2V0KSBfc21hcnRfYnVja2V0PSR2IDs7CiAgICAgIHNtYXJ0X2NwdV9wY3QpIF9zbWFydF9jcHU9JHYgOzsgc21hcnRfY3B1X3BlYWtfcGN0KSBfc21hcnRfcGVhaz0kdiA7OyBzbWFydF9ncHVfcGN0KSBfc21hcnRfZ3B1PSR2IDs7CiAgICAgIHNtYXJ0X3NvY19tYykgX3NtYXJ0X3NvYz0kdiA7OyBzbWFydF9za2luX21jKSBfc21hcnRfc2tpbj0kdiA7OwogICAgICBzbWFydF9sZWFybmluZykgX3NtYXJ0X2xlYXJuaW5nPSR2IDs7IHNtYXJ0X3JlZHVjZWRfcG9saWNpZXMpIF9zbWFydF9yZWR1Y2VkPSR2IDs7CiAgICAgIGVtX21vZGUpIF9lbV9tb2RlPSR2IDs7IGVtX3JlYWR5KSBfZW1fcmVhZHk9JHYgOzsKICAgICAgZW1fY2FuZGlkYXRlcykgX2VtX2NhbmRpZGF0ZXM9JHYgOzsgZW1fc2VsZWN0ZWQpIF9lbV9zZWxlY3RlZD0kdiA7OwogICAgICBwYXNzaXZlX3N0YXRlKSBfcG9fc3RhdGU9JHYgOzsgcGFzc2l2ZV93aW5kb3dzKSBfcG9fd2luZG93cz0kdiA7OwogICAgICBwYXNzaXZlX3N5c3RlbV91dykgX3BvX3V3PSR2IDs7IHBhc3NpdmVfcGFpcikgX3BvX3BhaXI9JHYgOzsKICAgICAgY3B1X2NvbmZpZ19wb2xpY3lbMC05XXxjcHVfY29uZmlnX3BvbGljeVsxLTJdWzAtOV18Y3B1X2NvbmZpZ19wb2xpY3kzWzAxXSkKICAgICAgICB2YWxpZF9kZWMgIiR2IiAxMCAmJiBfY3B1X2NvbmZpZz0iJF9jcHVfY29uZmlnJHtrI2NwdV9jb25maWdffTokdiAiIDs7CiAgICAgIGNwdV9wb2xpY3lbMC05XXxjcHVfcG9saWN5WzEtMl1bMC05XXxjcHVfcG9saWN5M1swMV0pCiAgICAgICAgX2NwdV9kYXRhPSIke19jcHVfZGF0YX0ke2sjY3B1X309JHYKIiA7OwogICAgZXNhYwogIGRvbmUgPCAiJFJVTl9ESVIvc3RhdHVzIgogIGxvY2FsIGNwdV9rZXkgY3B1X2RhdGEKICB3aGlsZSBJRlM9Jz0nIHJlYWQgLXIgY3B1X2tleSBjcHVfZGF0YTsgZG8KICAgIFsgLW4gIiRjcHVfa2V5IiBdICYmIGFkZF9jcHUgIiRjcHVfa2V5IiAiJGNwdV9kYXRhIgogIGRvbmUgPDxFT0YKJF9jcHVfZGF0YQpFT0YKICBsb2NhbCBib290PScnIHNlZW5fcGlkPScnIHNlZW5fc3RhcnQ9JycKICByZWFkIC1yIGJvb3QgPCAvcHJvYy9zeXMva2VybmVsL3JhbmRvbS9ib290X2lkIHx8IHJldHVybiAwCiAgaWYgWyAtciAiJE1PRERJUi9wb3dlcmQubG9jay9waWQiIF07IHRoZW4gcmVhZCAtciBzZWVuX3BpZCBzZWVuX3N0YXJ0IDwgIiRNT0RESVIvcG93ZXJkLmxvY2svcGlkIiB8fCA6OyBmaQogIGNhc2UgIiRfc3RhdGU6JF9ydW5fbW9kZSIgaW4gcnVubmluZzpiYXNpY3xydW5uaW5nOmFkdmFuY2VkfHJ1bm5pbmc6c21hcnR8Z2FtZTpiYXNpY3xnYW1lOmFkdmFuY2VkfGdhbWU6c21hcnQpIDs7ICopIHJldHVybiAwIDs7IGVzYWMKICBpZiBbICIkX3NjaGVtYSIgPSAyIF0gJiYgWyAtbiAiJGJvb3QiIF0gJiYgWyAiJGJvb3QiID0gIiRfd3JpdGVyX2Jvb3QiIF0gJiYKICAgICBbICIkX3BpZCIgPSAiJF93cml0ZXJfcGlkIiBdICYmIFsgIiRfc3RhcnQiID0gIiRfd3JpdGVyX3N0YXJ0IiBdICYmCiAgICAgWyAiJF9waWQiID0gIiRzZWVuX3BpZCIgXSAmJiBbICIkX3N0YXJ0IiA9ICIkc2Vlbl9zdGFydCIgXSAmJgogICAgIHZhbGlkX2RlYyAiJF9zYW1wbGVfbXMiIDE2ICYmIFsgIiRfc2FtcGxlX21zIiAhPSAwIF0gJiYKICAgICB2YWxpZF9kZWMgIiRfaW50ZXJ2YWwiIDIgJiYgWyAiJF9pbnRlcnZhbCIgLWdlIDEgXSAmJiBbICIkX2ludGVydmFsIiAtbGUgNjAgXTsgdGhlbgogICAgX3J1bnRpbWU9Y3VycmVudAogIGZpCn0KCmFkZF9jcHUoKSB7CiAgbG9jYWwgcG9sPSIkMSIgY3VyIG1heCB0YXJnZXQgc3RhdGUgZXh0cmEKICBjYXNlICIkX2NwdV9zZWVuIiBpbiAqIiAkcG9sICIqKSByZXR1cm4gMCA7OyBlc2FjCiAgSUZTPScgJyByZWFkIC1yIGN1ciBtYXggdGFyZ2V0IHN0YXRlIGV4dHJhIDw8RU9GCiQyCkVPRgogIFsgLXogIiRleHRyYSIgXSB8fCByZXR1cm4gMAogIHZhbGlkX2RlYyAiJGN1ciIgMTAgfHwgY3VyPTAKICB2YWxpZF9kZWMgIiRtYXgiIDEwIHx8IG1heD0wCiAgdmFsaWRfZGVjICIkdGFyZ2V0IiAxMCB8fCB0YXJnZXQ9MAogIGNhc2UgIiRzdGF0ZSIgaW4gYWN0aXZlfHBlbmRpbmd8eWllbGRlZHxmbG9vcnxzdWZmaWNpZW50fHVuYXZhaWxhYmxlfGlkbGUpIDs7ICopIHN0YXRlPXVuYXZhaWxhYmxlIDs7IGVzYWMKICBsb2NhbCBjb25maWc9MCBlbnRyeQogIGZvciBlbnRyeSBpbiAkX2NwdV9jb25maWc7IGRvCiAgICBjYXNlICIkZW50cnkiIGluICIkcG9sIjoqKSBjb25maWc9JHtlbnRyeSMqOn0gOzsgZXNhYwogIGRvbmUKICBbIC16ICIkX2NwdSIgXSB8fCBfY3B1PSIkX2NwdSwiCiAgX2NwdT0iJF9jcHV7XCJwb2xcIjpcIiRwb2xcIixcImN1cnJlbnRfa2h6XCI6JGN1cixcIm1heF9raHpcIjokbWF4LFwidGFyZ2V0X2toelwiOiR0YXJnZXQsXCJjb25maWd1cmVkX2toelwiOiRjb25maWcsXCJjYXBfc3RhdGVcIjpcIiRzdGF0ZVwifSIKICBfY3B1X3NlZW49IiRfY3B1X3NlZW4kcG9sICIKfQoKIyBXYWl0aW5nL3N0b3BwZWQgcmVzcG9uc2VzIHN0aWxsIGNvbnZleSBjYXBhYmlsaXR5IGFuZCBjb25maWd1cmF0aW9uLCBub3QgYQojIHNhbXBsZSBmcm9tIGFub3RoZXIgcHJvY2Vzcy4gU3RhcnQvc3RvcCByYWNlcyB0aGVyZWZvcmUgY2Fubm90IGxlYWsgb2xkIGRhdGEuCmNsZWFyX3J1bnRpbWVfc2FtcGxlKCkgewogIF9zdGF0ZT0kX3J1bnRpbWUgX3J1bl9tb2RlPSBfY29yZV92ZXJzaW9uPSBfc2FtcGxlX21zPTAgX2ludGVydmFsPTAgX2xhc3Q9CiAgX2ZnPSBfZmdfc3JjPSBfZ2FtZT0gX3NjZW5lPSBfc2NyZWVuPSBfc29jPSBfY3B1PQogIF9zbWFydF9zdGF0ZT0gX3NtYXJ0X2FscGhhPSBfc21hcnRfY29uZmlkZW5jZT0gX3NtYXJ0X2J1Y2tldD0KICBfZW1fbW9kZT0gX2VtX3JlYWR5PSBfZW1fY2FuZGlkYXRlcz0gX2VtX3NlbGVjdGVkPQogIF9wb19zdGF0ZT0gX3BvX3dpbmRvd3M9IF9wb191dz0gX3BvX3BhaXI9CiAgX3NtYXJ0X2NwdT0gX3NtYXJ0X3BlYWs9IF9zbWFydF9ncHU9IF9zbWFydF9zb2M9IF9zbWFydF9za2luPSBfc21hcnRfbGVhcm5pbmc9IF9zbWFydF9yZWR1Y2VkPQogIF93YWx0X2VuYWJsZWQ9IF93YWx0X3N1cHBvcnRlZD0gX3dhbHRfcmVhc29uPW5vbmUgX3dhbHRfbj0wIF93YWx0X3N0YXRlPSRfcnVudGltZQogIF9ncHU9IF9ncHVfZW5hYmxlZD0gX2dwdV9wY3Q9IF9ncHVfc3VwcG9ydGVkPSBfZ3B1X2N1cnJlbnQ9MCBfZ3B1X2NhcD0wIF9ncHVfc3RhdGU9JF9ydW50aW1lCn0KCmNtZF9zdGF0dXMoKSAoCiAgbG9jYWwgbW9kZSB3IGcgcGN0IHZlcnNpb24gdmVyc2lvbl9jb2RlIGNhcHMKICBsb2NhbCBjZmcKICBjZmc9JChyZWFkX3N0YXR1c19jb25maWcpIHx8IGVyciAn5peg5rOV6K+75Y+W5qih5Z2X6YWN572uJwogIElGUz0nICcgcmVhZCAtciBtb2RlIHcgZyBwY3QgPDxFT0YKJGNmZwpFT0YKICByZWFkX3J1bnRpbWVfc2FtcGxlCiAgaWYgWyAiJF9ydW50aW1lIiAhPSBjdXJyZW50IF07IHRoZW4KICAgIGNsZWFyX3J1bnRpbWVfc2FtcGxlCiAgICBpZiBbICIkX3J1bnRpbWU6JG1vZGUiID0gc3RvcHBlZDpvZmYgXTsgdGhlbiBfcnVuX21vZGU9b2ZmOyBmaQogIGZpCiAgaWYgWyAteiAiJF9zb2MiIF07IHRoZW4KICAgIF9zb2M9JChnZXRwcm9wIHJvLnNvYy5tb2RlbCAyPi9kZXYvbnVsbCkKICAgIFsgLW4gIiRfc29jIiBdIHx8IF9zb2M9JChnZXRwcm9wIHJvLmJvYXJkLnBsYXRmb3JtIDI+L2Rldi9udWxsKQogIGZpCiAgY2FzZSAiJF9mZ19zcmMiIGluIGZyZXFjYXBfYWNjZXNzaWJpbGl0eXx0b3BfYXBwX2NwdXNldCkgOzsgKikgX2ZnX3NyYz0gOzsgZXNhYwogIHZhbGlkX3BrZyAiJF9mZyIgfHwgeyBfZmc9OyBfZmdfc3JjPTsgfQogIHZhbGlkX3BrZyAiJF9nYW1lIiB8fCBfZ2FtZT0KICBjYXNlICIkX3NjcmVlbiIgaW4gb258b2ZmKSA7OyAqKSBfc2NyZWVuPSA7OyBlc2FjCiAgY2FzZSAiJF9zY2VuZSIgaW4gYmFzaWN8aW50ZXJhY3RpdmV8c3RhdGljfGdhbWV8YmxhY2tsaXN0fG1lZGlhfG11c2ljfHNvY2lhbHxyZWFkaW5nfG5hdmlnYXRpb258Y2FtZXJhfHVua25vd24pIDs7ICopIF9zY2VuZT0gOzsgZXNhYwogIGNhc2UgIiRfd2FsdF9zdGF0ZSIgaW4gYWN0aXZlfGlkbGV8dW5zdXBwb3J0ZWR8dW5hdmFpbGFibGV8ZGlzYWJsZWR8eWllbGRlZHxwZW5kaW5nfHN0b3BwZWQpIDs7ICopIF93YWx0X3N0YXRlPXBlbmRpbmcgOzsgZXNhYwogIGNhc2UgIiRfd2FsdF9yZWFzb24iIGluIG5vbmV8c2NlbmVfZXhlbXB0fGNwdV9zZXR0bGluZ3xjcHVfZXh0ZXJuYWx8Y3B1X2Zsb29yfGNwdV9zdWZmaWNpZW50fGdvdmVybm9yfHRvcG9sb2d5fG5vZGVfaW98bm9fY3B1X2NhcHxjcHVfaW98bm9kZV9leHRlcm5hbHx3YWx0X3N1ZmZpY2llbnQpIDs7ICopIF93YWx0X3JlYXNvbj1ub25lIDs7IGVzYWMKICBjYXNlICIkX3dhbHRfbiIgaW4gWzAtOF0pIDs7ICopIF93YWx0X249MCA7OyBlc2FjCiAgY2FzZSAiJF9ncHVfc3RhdGUiIGluIGFjdGl2ZXxpZGxlfGRpc2FibGVkfHlpZWxkZWR8Zmxvb3J8cGVuZGluZ3x1bmF2YWlsYWJsZXx1bnN1cHBvcnRlZHxzdG9wcGVkKSA7OyAqKSBfZ3B1X3N0YXRlPXBlbmRpbmcgOzsgZXNhYwogIGNhc2UgIiRfc21hcnRfc3RhdGUiIGluIGluYWN0aXZlfHdhaXRpbmd8ZGVlcF9pZGxlfGxpZ2h0X2lkbGV8bW9kZXJhdGV8aGVhdnl8c3VzdGFpbmVkfGdhbWluZ3xleGVtcHQpIDs7ICopIF9zbWFydF9zdGF0ZT0gOzsgZXNhYwogIF9zbWFydF9hbHBoYT0kKHNtYXJ0X251bWJlciAiJF9zbWFydF9hbHBoYSIgNCAxMDAwKQogIF9zbWFydF9jb25maWRlbmNlPSQoc21hcnRfbnVtYmVyICIkX3NtYXJ0X2NvbmZpZGVuY2UiIDQgMTAwMCkKICBjYXNlICIkX3NtYXJ0X2J1Y2tldCIgaW4gLTF8WzAtOV18MTB8MTEpIDs7ICopIF9zbWFydF9idWNrZXQ9LTEgOzsgZXNhYwogIHZlcnNpb25fY29kZT0kKGF3ayAtRj0gJyQxPT0idmVyc2lvbkNvZGUie3ByaW50ICQyO2V4aXR9JyAiJE1PRERJUi9tb2R1bGUucHJvcCIgMj4vZGV2L251bGwpCiAgaWYgWyAteiAiJF9jb3JlX3ZlcnNpb24iIF07IHRoZW4KICAgIHZlcnNpb249JCgiJE1PRERJUi9iaW4vcG93ZXJkIiAtLXZlcnNpb24gMj4vZGV2L251bGwpCiAgICBfY29yZV92ZXJzaW9uPSR7dmVyc2lvbiNrdHUtfQogIGZpCiAgY2FzZSAiJF9jb3JlX3ZlcnNpb24iIGluICpbITAtOS5dKikgX2NvcmVfdmVyc2lvbj0gOzsgZXNhYwogIGlmIFsgLXogIiRfd2FsdF9zdXBwb3J0ZWQiIF0gfHwgWyAteiAiJF9ncHVfc3VwcG9ydGVkIiBdOyB0aGVuCiAgICBjYXBzPSQoIiRNT0RESVIvYmluL3Bvd2VyZCIgLS1jYXBhYmlsaXRpZXMgMj4vZGV2L251bGwpCiAgICBjYXNlICIkX3dhbHRfc3VwcG9ydGVkOiRjYXBzIiBpbiA6Kicid2FsdF9zdXBwb3J0ZWQiOnRydWUnKikgX3dhbHRfc3VwcG9ydGVkPTEgOzsgZXNhYwogICAgY2FzZSAiJF9ncHVfc3VwcG9ydGVkOiRjYXBzIiBpbiA6KiciZ3B1X3N1cHBvcnRlZCI6dHJ1ZScqKSBfZ3B1X3N1cHBvcnRlZD0xIDs7IGVzYWMKICBmaQogIF93YWx0X3Zpc2libGU9ZmFsc2U7IFsgIiRfd2FsdF9zdXBwb3J0ZWQiID0gMSBdICYmIF93YWx0X3Zpc2libGU9dHJ1ZQogIF9ncHVfdmlzaWJsZT1mYWxzZTsgWyAiJF9ncHVfc3VwcG9ydGVkIiA9IDEgXSAmJiBfZ3B1X3Zpc2libGU9dHJ1ZQogIF93YWx0X3JlcXVlc3RlZD1mYWxzZTsgWyAiJHciID0gMSBdICYmIF93YWx0X3JlcXVlc3RlZD10cnVlCiAgX2dwdV9yZXF1ZXN0ZWQ9ZmFsc2U7IFsgIiRnIiA9IDEgXSAmJiBfZ3B1X3JlcXVlc3RlZD10cnVlCiAgaWYgWyAiJF93YWx0X3Zpc2libGUiID0gZmFsc2UgXTsgdGhlbgogICAgX3dhbHRfc3RhdGU9dW5zdXBwb3J0ZWQgX3dhbHRfcmVhc29uPW5vbmUgX3dhbHRfbj0wCiAgZWxpZiBbICIkX3J1bnRpbWUiID0gY3VycmVudCBdICYmIFsgIiRfd2FsdF9lbmFibGVkIiAhPSAiJHciIF07IHRoZW4KICAgIF93YWx0X3N0YXRlPXBlbmRpbmcgX3dhbHRfcmVhc29uPW5vbmUKICBmaQogIGlmIFsgIiRfZ3B1X3Zpc2libGUiID0gZmFsc2UgXTsgdGhlbiBfZ3B1X3N0YXRlPXVuc3VwcG9ydGVkCiAgZWxpZiBbICIkX3J1bnRpbWUiID0gY3VycmVudCBdICYmIHsgWyAiJF9ncHVfZW5hYmxlZCIgIT0gIiRnIiBdIHx8IHsgWyAiJGciID0gMSBdICYmIFsgIiRfZ3B1X3BjdCIgIT0gIiRwY3QiIF07IH07IH07IHRoZW4gX2dwdV9zdGF0ZT1wZW5kaW5nCiAgZmkKICBfcGF1c2VkPTA7IFsgLWYgIiRNT0RESVIvcGF1c2UiIF0gJiYgX3BhdXNlZD0xCiAgdmFsaWRfZGVjICIkX2xhc3QiIDE2IHx8IF9sYXN0PScnCiAgY2FzZSAiJF9ncHUiIGluICpbIWEtekEtWjAtOVwgLl0qKSBfZ3B1PSA7OyBlc2FjCiAgcHJpbnRmICd7InN0YXR1c19zY2hlbWEiOjIsImNvcmVfdmVyc2lvbiI6IiVzIiwibW9kdWxlX3ZlcnNpb25fY29kZSI6JXMsInJ1bnRpbWVfc2FtcGxlIjoiJXMiLCJzdGF0ZSI6IiVzIiwiYWxpdmUiOiVkLCJwYXVzZWQiOiVkLCJwaWQiOiIlcyIsImNvbmZpZ3VyZWRfbW9kZSI6IiVzIiwibGltaXRfbW9kZSI6IiVzIiwnIFwKICAgICIkX2NvcmVfdmVyc2lvbiIgIiQoanNvbl9udW1iZXIgIiR2ZXJzaW9uX2NvZGUiIDkpIiAiJF9ydW50aW1lIiAiJF9zdGF0ZSIgIiRfYWxpdmUiICIkX3BhdXNlZCIgIiRfcGlkIiAiJChyZWFkX3NhdmVkX21vZGUgIiRtb2RlIikiICIkX3J1bl9tb2RlIgogIHByaW50ZiAnInNhbXBsZWRfYXRfYm9vdHRpbWVfbXMiOiVzLCJzYW1wbGVfaW50ZXJ2YWxfc2VjIjolcywibGFzdF9zZWVuIjoiJXMiLCJzY3JlZW4iOiIlcyIsInNjZW5lIjoiJXMiLCJzb2MiOiIlcyIsImZnIjoiJXMiLCJmZ19zcmMiOiIlcyIsImdhbWVfcGtnIjoiJXMiLCJlbmdpbmUiOiJiaW4iLCcgXAogICAgIiQoanNvbl9udW1iZXIgIiRfc2FtcGxlX21zIiAxNikiICIkKGpzb25fbnVtYmVyICIkX2ludGVydmFsIiAyKSIgIiRfbGFzdCIgIiRfc2NyZWVuIiAiJF9zY2VuZSIgIiQoamVzYyAiJF9zb2MiKSIgIiRfZmciICIkX2ZnX3NyYyIgIiRfZ2FtZSIKICBjYXNlICIkX2VtX21vZGUiIGluIG9mZnxvYnNlcnZlfGFwcGx5KSA7OyAqKSBfZW1fbW9kZT0gOzsgZXNhYwogIGNhc2UgIiRfcG9fc3RhdGUiIGluIG9mZnxndWFyZHxtb2RlbHxwYW5lbHxtZXRlcnxyZXNpZGVuY3l8Ym91bmRhcnl8ZHJpZnR8ZXhwaXJlZHx3YXJtaW5nfGNvbGxlY3Rpbmd8cGFpcmVkfHVubWF0Y2hlZCkgOzsgKikgX3BvX3N0YXRlPSA7OyBlc2FjCiAgbG9jYWwgcG9fcGFpcj1udWxsIHBvX2lkIGxvIGhpIGxvX3V3IGhpX3V3IG1vcmUKICBpZiBbICIkX3BvX3N0YXRlIiA9IHBhaXJlZCBdICYmIFsgIiRfcG9fd2luZG93cyIgPSA0IF07IHRoZW4KICAgIElGUz0nICcgcmVhZCAtciBwb19pZCBsbyBoaSBsb191dyBoaV91dyBtb3JlIDw8RU9GCiRfcG9fcGFpcgpFT0YKICAgIGlmIFsgLXogIiRtb3JlIiBdICYmIHZhbGlkX2RlYyAiJHBvX2lkIiAyICYmIFsgIiRwb19pZCIgLWxlIDMxIF0gJiYKICAgICAgIHZhbGlkX2RlYyAiJGxvIiA4ICYmIHZhbGlkX2RlYyAiJGhpIiA4ICYmIFsgIiRsbyIgLWdlIDEwMDAwIF0gJiYgWyAiJGxvIiAtbHQgIiRoaSIgXSAmJiBbICIkaGkiIC1sZSAxMDAwMDAwMCBdICYmCiAgICAgICB2YWxpZF9kZWMgIiRsb191dyIgOCAmJiB2YWxpZF9kZWMgIiRoaV91dyIgOCAmJiBbICIkbG9fdXciIC1nZSAxMDAwMDAgXSAmJiBbICIkaGlfdXciIC1nZSAxMDAwMDAgXSAmJgogICAgICAgWyAiJGxvX3V3IiAtbGUgMjAwMDAwMDAgXSAmJiBbICIkaGlfdXciIC1sZSAyMDAwMDAwMCBdOyB0aGVuCiAgICAgIHBvX3BhaXI9IntcInBvbGljeVwiOiRwb19pZCxcImxvd19raHpcIjokbG8sXCJoaWdoX2toelwiOiRoaSxcImxvd19zeXN0ZW1fdXdcIjokbG9fdXcsXCJoaWdoX3N5c3RlbV91d1wiOiRoaV91d30iCiAgICBmaQogIGZpCiAgaWYgWyAiJF9wb19zdGF0ZSIgPSBwYWlyZWQgXSAmJiBbICIkcG9fcGFpciIgPSBudWxsIF07IHRoZW4gX3BvX3N0YXRlPTsgZmkKICBjYXNlICIkX3BvX3N0YXRlIiBpbiBjb2xsZWN0aW5nfHVubWF0Y2hlZHxwYWlyZWQpIDs7ICopIF9wb191dz0gOzsgZXNhYwogIFsgLW4gIiRfcG9fc3RhdGUiIF0gfHwgX3BvX3dpbmRvd3M9CiAgcHJpbnRmICcicGFzc2l2ZV9zdGF0ZSI6IiVzIiwicGFzc2l2ZV93aW5kb3dzIjolcywicGFzc2l2ZV9zeXN0ZW1fdXciOiVzLCJwYXNzaXZlX3BhaXIiOiVzLCcgXAogICAgIiRfcG9fc3RhdGUiICIkKHNtYXJ0X251bWJlciAiJF9wb193aW5kb3dzIiAxIDQpIiAiJChzbWFydF9udW1iZXIgIiRfcG9fdXciIDggMjAwMDAwMDApIiAiJHBvX3BhaXIiCiAgcHJpbnRmICciZW1fbW9kZSI6IiVzIiwiZW1fcmVhZHkiOiVzLCJlbV9jYW5kaWRhdGVzIjolcywiZW1fc2VsZWN0ZWQiOiVzLCcgXAogICAgIiRfZW1fbW9kZSIgIiQoc21hcnRfbnVtYmVyICIkX2VtX3JlYWR5IiAxIDgpIiAiJChzbWFydF9udW1iZXIgIiRfZW1fY2FuZGlkYXRlcyIgMSA4KSIgIiQoc21hcnRfbnVtYmVyICIkX2VtX3NlbGVjdGVkIiAxIDgpIgogIHByaW50ZiAnInNtYXJ0X2NwdV9wY3QiOiVzLCJzbWFydF9jcHVfcGVha19wY3QiOiVzLCJzbWFydF9ncHVfcGN0Ijolcywic21hcnRfc29jX21jIjolcywic21hcnRfc2tpbl9tYyI6JXMsInNtYXJ0X2xlYXJuaW5nIjolcywic21hcnRfcmVkdWNlZF9wb2xpY2llcyI6JXMsJyBcCiAgICAiJChzbWFydF9udW1iZXIgIiRfc21hcnRfY3B1IiAzIDEwMCkiICIkKHNtYXJ0X251bWJlciAiJF9zbWFydF9wZWFrIiAzIDEwMCkiICIkKHNtYXJ0X251bWJlciAiJF9zbWFydF9ncHUiIDMgMTAwKSIgXAogICAgIiQoc21hcnRfbnVtYmVyICIkX3NtYXJ0X3NvYyIgNiAxNDAwMDApIiAiJChzbWFydF9udW1iZXIgIiRfc21hcnRfc2tpbiIgNiAxNDAwMDApIiBcCiAgICAiJChzbWFydF9udW1iZXIgIiRfc21hcnRfbGVhcm5pbmciIDEgMSkiICIkKHNtYXJ0X251bWJlciAiJF9zbWFydF9yZWR1Y2VkIiAxIDgpIgogIHByaW50ZiAnIndhbHRfc3VwcG9ydGVkIjolcywid2FsdF9yZXF1ZXN0ZWQiOiVzLCJ3YWx0X3N0YXRlIjoiJXMiLCJ3YWx0X3JlYXNvbiI6IiVzIiwid2FsdF9hY3RpdmVfY2x1c3RlcnMiOiVzLCJncHVfc3VwcG9ydGVkIjolcywiZ3B1X3JlcXVlc3RlZCI6JXMsImdwdV9zdGF0ZSI6IiVzIiwiZ3B1X3Jlc3VsdCI6IiVzIiwiZ3B1X2N1cnJlbnRfaHoiOiVzLCJncHVfY2FwX2h6Ijolcywic21hcnRfc3RhdGUiOiIlcyIsInNtYXJ0X2FscGhhIjolcywic21hcnRfY29uZmlkZW5jZSI6JXMsInNtYXJ0X2J1Y2tldCI6JXMsImNwdSI6WyVzXX1cbicgXAogICAgIiRfd2FsdF92aXNpYmxlIiAiJF93YWx0X3JlcXVlc3RlZCIgIiRfd2FsdF9zdGF0ZSIgIiRfd2FsdF9yZWFzb24iICIkX3dhbHRfbiIgIiRfZ3B1X3Zpc2libGUiICIkX2dwdV9yZXF1ZXN0ZWQiICIkX2dwdV9zdGF0ZSIgIiRfZ3B1IiBcCiAgICAiJChqc29uX251bWJlciAiJF9ncHVfY3VycmVudCIgMTIpIiAiJChqc29uX251bWJlciAiJF9ncHVfY2FwIiAxMikiICIkX3NtYXJ0X3N0YXRlIiBcCiAgICAiJF9zbWFydF9hbHBoYSIgIiRfc21hcnRfY29uZmlkZW5jZSIgIiRfc21hcnRfYnVja2V0IiAiJF9jcHUiCikKCmNtZF9tb2RlX2dldCgpICgKICBsb2NhbCBjb25maWd1cmVkIHNjZW5lIHN3aXRjaGluZz0wCiAgY29uZmlndXJlZD0kKF9tb2RlX3JlYWQpCiAgcmVhZF9ydW50aW1lX3NhbXBsZQogIGlmIFsgIiRfcnVudGltZSIgIT0gY3VycmVudCBdOyB0aGVuCiAgICBfcnVuX21vZGU9CiAgICBpZiBbICIkX3J1bnRpbWU6JGNvbmZpZ3VyZWQiID0gc3RvcHBlZDpvZmYgXTsgdGhlbiBfcnVuX21vZGU9b2ZmOyBmaQogIGZpCiAgWyAiJGNvbmZpZ3VyZWQiID0gIiRfcnVuX21vZGUiIF0gfHwgc3dpdGNoaW5nPTEKICBzY2VuZT0kKF9jb25mX3JlYWQgU0NFTkVfRU5BQkxFRCk7IFsgIiRzY2VuZSIgPSAxIF0gfHwgc2NlbmU9MAogIHByaW50ZiAneyJtb2RlIjoiJXMiLCJjb25maWd1cmVkX21vZGUiOiIlcyIsInNjZW5lIjolZCwiYWxpdmUiOiVkLCJzd2l0Y2hpbmciOiVkfVxuJyBcCiAgICAiJF9ydW5fbW9kZSIgIiRjb25maWd1cmVkIiAiJHNjZW5lIiAiJF9hbGl2ZSIgIiRzd2l0Y2hpbmciCikK
+# Called in a subshell. A PID alone does not identify the writer of run/status.
+read_saved_mode() {
+  local mode=$1
+  case "$mode" in basic|advanced|smart|off) printf '%s' "$mode" ;; *) printf advanced ;; esac
+}
+
+read_status_config() {
+  awk '
+    BEGIN { mode="advanced"; w=1; g=0; pct=70 }
+    function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+    index($0,"=") {
+      sep=index($0,"="); key=trim(substr($0,1,sep-1)); value=substr($0,sep+1)
+      if (key !~ /^(LIMIT_MODE|WALT_CAP_ENABLED|GPU_CAP_ENABLED|GPU_PCT)$/) next
+      sub(/#.*/, "", value); value=trim(value); q=substr(value,1,1)
+      if (length(value)>=2 && (q==sprintf("%c",34) || q==sprintf("%c",39)) && substr(value,length(value),1)==q)
+        value=substr(value,2,length(value)-2)
+      if (key=="LIMIT_MODE" && value ~ /^(basic|scene|advanced|smart|off)$/) mode=(value=="scene"?"advanced":value)
+      if (key=="WALT_CAP_ENABLED") w=(value ~ /^1$/?1:0)
+      if (key=="GPU_CAP_ENABLED") g=(value ~ /^1$/?1:0)
+      if (key=="GPU_PCT") pct=(value ~ /^[0-9]+$/ && value+0>=1 && value+0<=100?value+0:70)
+    }
+    END { print mode, w, g, pct }
+  ' "$CONF" 2>/dev/null
+}
+
+# Only interpolate canonical decimal numbers and separately escaped text.
+valid_dec() {
+  case "$1" in ''|*[!0-9]*|0?*) return 1 ;; esac
+  [ "${#1}" -le "$2" ]
+}
+
+json_number() {
+  if valid_dec "$1" "$2"; then printf '%s' "$1"; else printf 0; fi
+}
+
+# Optional smart measurements retain -1 for unavailable; clamp nothing into a false reading.
+smart_number() {
+  if valid_dec "$1" "$2" && [ "$1" -le "$3" ]; then printf '%s' "$1"; else printf '%s' -1; fi
+}
+
+read_identity() {
+  _pid= _start= _alive=0
+  local token p start extra
+  token=$("$MODDIR/bin/powerd" --probe-detail 2>/dev/null) || return 0
+  IFS=' ' read -r p start extra <<EOF
+$token
+EOF
+  if valid_dec "$p" 10 && [ "$p" -gt 1 ] && valid_dec "$start" 16 && [ "$start" != 0 ] && [ -z "$extra" ]; then
+    _pid=$p _start=$start _alive=1
+  fi
+}
+
+read_runtime_sample() {
+  _runtime=stopped _state=stopped _run_mode= _schema= _core_version=
+  _writer_pid= _writer_start= _writer_boot= _sample_ms=0 _interval=0 _last=
+  _fg= _fg_src= _game= _scene= _screen= _soc= _cpu= _cpu_data= _cpu_seen=' ' _cpu_config=' '
+  _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
+  _em_mode= _em_ready= _em_candidates= _em_selected=
+  _po_state= _po_windows= _po_uw= _po_pair=
+  _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
+  _gpu= _gpu_state=stopped _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0
+  _walt_state=stopped _walt_n=0 _walt_enabled= _walt_supported= _walt_reason=none
+  read_identity
+  [ "$_alive" = 1 ] || return 0
+  _runtime=waiting _state=waiting
+  [ -r "$RUN_DIR/status" ] && [ -f "$RUN_DIR/status" ] && [ ! -L "$RUN_DIR/status" ] || return 0
+  local k v
+  while IFS='=' read -r k v; do
+    case "$k" in
+      status_schema) _schema=$v ;; core_version) _core_version=$v ;;
+      writer_pid) _writer_pid=$v ;; writer_start) _writer_start=$v ;; writer_boot_id) _writer_boot=$v ;;
+      sampled_at_boottime_ms) _sample_ms=$v ;; sample_interval_sec) _interval=$v ;; last_seen) _last=$v ;;
+      state) _state=$v ;; limit_mode) _run_mode=$v ;; fg) _fg=$v ;; fg_src) _fg_src=$v ;;
+      game_pkg) _game=$v ;; scene) _scene=$v ;; screen) _screen=$v ;; soc) _soc=$v ;;
+      walt_supported) _walt_supported=$v ;; walt_cap_enabled) _walt_enabled=$v ;;
+      walt_state) _walt_state=$v ;; walt_reason) _walt_reason=$v ;; walt_active_clusters) _walt_n=$v ;;
+      gpu_result) _gpu=$v ;; gpu_supported) _gpu_supported=$v ;; gpu_cap_enabled) _gpu_enabled=$v ;;
+      gpu_pct) _gpu_pct=$v ;; gpu_state) _gpu_state=$v ;; gpu_current_hz) _gpu_current=$v ;; gpu_cap_hz) _gpu_cap=$v ;;
+      smart_state) _smart_state=$v ;; smart_alpha) _smart_alpha=$v ;;
+      smart_confidence) _smart_confidence=$v ;; smart_bucket) _smart_bucket=$v ;;
+      smart_cpu_pct) _smart_cpu=$v ;; smart_cpu_peak_pct) _smart_peak=$v ;; smart_gpu_pct) _smart_gpu=$v ;;
+      smart_soc_mc) _smart_soc=$v ;; smart_skin_mc) _smart_skin=$v ;;
+      smart_learning) _smart_learning=$v ;; smart_reduced_policies) _smart_reduced=$v ;;
+      em_mode) _em_mode=$v ;; em_ready) _em_ready=$v ;;
+      em_candidates) _em_candidates=$v ;; em_selected) _em_selected=$v ;;
+      passive_state) _po_state=$v ;; passive_windows) _po_windows=$v ;;
+      passive_system_uw) _po_uw=$v ;; passive_pair) _po_pair=$v ;;
+      cpu_config_policy[0-9]|cpu_config_policy[1-2][0-9]|cpu_config_policy3[01])
+        valid_dec "$v" 10 && _cpu_config="$_cpu_config${k#cpu_config_}:$v " ;;
+      cpu_policy[0-9]|cpu_policy[1-2][0-9]|cpu_policy3[01])
+        _cpu_data="${_cpu_data}${k#cpu_}=$v
+" ;;
+    esac
+  done < "$RUN_DIR/status"
+  local cpu_key cpu_data
+  while IFS='=' read -r cpu_key cpu_data; do
+    [ -n "$cpu_key" ] && add_cpu "$cpu_key" "$cpu_data"
+  done <<EOF
+$_cpu_data
+EOF
+  local boot='' seen_pid='' seen_start=''
+  read -r boot < /proc/sys/kernel/random/boot_id || return 0
+  if [ -r "$MODDIR/powerd.lock/pid" ]; then read -r seen_pid seen_start < "$MODDIR/powerd.lock/pid" || :; fi
+  case "$_state:$_run_mode" in running:basic|running:advanced|running:smart|game:basic|game:advanced|game:smart) ;; *) return 0 ;; esac
+  if [ "$_schema" = 2 ] && [ -n "$boot" ] && [ "$boot" = "$_writer_boot" ] &&
+     [ "$_pid" = "$_writer_pid" ] && [ "$_start" = "$_writer_start" ] &&
+     [ "$_pid" = "$seen_pid" ] && [ "$_start" = "$seen_start" ] &&
+     valid_dec "$_sample_ms" 16 && [ "$_sample_ms" != 0 ] &&
+     valid_dec "$_interval" 2 && [ "$_interval" -ge 1 ] && [ "$_interval" -le 60 ]; then
+    _runtime=current
+  fi
+}
+
+add_cpu() {
+  local pol="$1" cur max target state extra
+  case "$_cpu_seen" in *" $pol "*) return 0 ;; esac
+  IFS=' ' read -r cur max target state extra <<EOF
+$2
+EOF
+  [ -z "$extra" ] || return 0
+  valid_dec "$cur" 10 || cur=0
+  valid_dec "$max" 10 || max=0
+  valid_dec "$target" 10 || target=0
+  case "$state" in active|pending|yielded|floor|sufficient|unavailable|idle) ;; *) state=unavailable ;; esac
+  local config=0 entry
+  for entry in $_cpu_config; do
+    case "$entry" in "$pol":*) config=${entry#*:} ;; esac
+  done
+  [ -z "$_cpu" ] || _cpu="$_cpu,"
+  _cpu="$_cpu{\"pol\":\"$pol\",\"current_khz\":$cur,\"max_khz\":$max,\"target_khz\":$target,\"configured_khz\":$config,\"cap_state\":\"$state\"}"
+  _cpu_seen="$_cpu_seen$pol "
+}
+
+# Waiting/stopped responses still convey capability and configuration, not a
+# sample from another process. Start/stop races therefore cannot leak old data.
+clear_runtime_sample() {
+  _state=$_runtime _run_mode= _core_version= _sample_ms=0 _interval=0 _last=
+  _fg= _fg_src= _game= _scene= _screen= _soc= _cpu=
+  _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
+  _em_mode= _em_ready= _em_candidates= _em_selected=
+  _po_state= _po_windows= _po_uw= _po_pair=
+  _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
+  _walt_enabled= _walt_supported= _walt_reason=none _walt_n=0 _walt_state=$_runtime
+  _gpu= _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0 _gpu_state=$_runtime
+}
+
+cmd_status() (
+  local mode w g pct version version_code caps
+  local cfg
+  cfg=$(read_status_config) || err '无法读取模块配置'
+  IFS=' ' read -r mode w g pct <<EOF
+$cfg
+EOF
+  read_runtime_sample
+  if [ "$_runtime" != current ]; then
+    clear_runtime_sample
+    if [ "$_runtime:$mode" = stopped:off ]; then _run_mode=off; fi
+  fi
+  if [ -z "$_soc" ]; then
+    _soc=$(getprop ro.soc.model 2>/dev/null)
+    [ -n "$_soc" ] || _soc=$(getprop ro.board.platform 2>/dev/null)
+  fi
+  case "$_fg_src" in freqcap_accessibility|top_app_cpuset) ;; *) _fg_src= ;; esac
+  valid_pkg "$_fg" || { _fg=; _fg_src=; }
+  valid_pkg "$_game" || _game=
+  case "$_screen" in on|off) ;; *) _screen= ;; esac
+  case "$_scene" in basic|interactive|static|game|blacklist|media|music|social|reading|navigation|camera|unknown) ;; *) _scene= ;; esac
+  case "$_walt_state" in active|idle|unsupported|unavailable|disabled|yielded|pending|stopped) ;; *) _walt_state=pending ;; esac
+  case "$_walt_reason" in none|scene_exempt|cpu_settling|cpu_external|cpu_floor|cpu_sufficient|governor|topology|node_io|no_cpu_cap|cpu_io|node_external|walt_sufficient) ;; *) _walt_reason=none ;; esac
+  case "$_walt_n" in [0-8]) ;; *) _walt_n=0 ;; esac
+  case "$_gpu_state" in active|idle|disabled|yielded|floor|pending|unavailable|unsupported|stopped) ;; *) _gpu_state=pending ;; esac
+  case "$_smart_state" in inactive|waiting|deep_idle|light_idle|moderate|heavy|sustained|gaming|exempt) ;; *) _smart_state= ;; esac
+  _smart_alpha=$(smart_number "$_smart_alpha" 4 1000)
+  _smart_confidence=$(smart_number "$_smart_confidence" 4 1000)
+  case "$_smart_bucket" in -1|[0-9]|10|11) ;; *) _smart_bucket=-1 ;; esac
+  version_code=$(awk -F= '$1=="versionCode"{print $2;exit}' "$MODDIR/module.prop" 2>/dev/null)
+  if [ -z "$_core_version" ]; then
+    version=$("$MODDIR/bin/powerd" --version 2>/dev/null)
+    _core_version=${version#ktu-}
+  fi
+  case "$_core_version" in *[!0-9.]*) _core_version= ;; esac
+  if [ -z "$_walt_supported" ] || [ -z "$_gpu_supported" ]; then
+    caps=$("$MODDIR/bin/powerd" --capabilities 2>/dev/null)
+    case "$_walt_supported:$caps" in :*'"walt_supported":true'*) _walt_supported=1 ;; esac
+    case "$_gpu_supported:$caps" in :*'"gpu_supported":true'*) _gpu_supported=1 ;; esac
+  fi
+  _walt_visible=false; [ "$_walt_supported" = 1 ] && _walt_visible=true
+  _gpu_visible=false; [ "$_gpu_supported" = 1 ] && _gpu_visible=true
+  _walt_requested=false; [ "$w" = 1 ] && _walt_requested=true
+  _gpu_requested=false; [ "$g" = 1 ] && _gpu_requested=true
+  if [ "$_walt_visible" = false ]; then
+    _walt_state=unsupported _walt_reason=none _walt_n=0
+  elif [ "$_runtime" = current ] && [ "$_walt_enabled" != "$w" ]; then
+    _walt_state=pending _walt_reason=none
+  fi
+  if [ "$_gpu_visible" = false ]; then _gpu_state=unsupported
+  elif [ "$_runtime" = current ] && { [ "$_gpu_enabled" != "$g" ] || { [ "$g" = 1 ] && [ "$_gpu_pct" != "$pct" ]; }; }; then _gpu_state=pending
+  fi
+  _paused=0; [ -f "$MODDIR/pause" ] && _paused=1
+  valid_dec "$_last" 16 || _last=''
+  case "$_gpu" in *[!a-zA-Z0-9\ .]*) _gpu= ;; esac
+  printf '{"status_schema":2,"core_version":"%s","module_version_code":%s,"runtime_sample":"%s","state":"%s","alive":%d,"paused":%d,"pid":"%s","configured_mode":"%s","limit_mode":"%s",' \
+    "$_core_version" "$(json_number "$version_code" 9)" "$_runtime" "$_state" "$_alive" "$_paused" "$_pid" "$(read_saved_mode "$mode")" "$_run_mode"
+  printf '"sampled_at_boottime_ms":%s,"sample_interval_sec":%s,"last_seen":"%s","screen":"%s","scene":"%s","soc":"%s","fg":"%s","fg_src":"%s","game_pkg":"%s","engine":"bin",' \
+    "$(json_number "$_sample_ms" 16)" "$(json_number "$_interval" 2)" "$_last" "$_screen" "$_scene" "$(jesc "$_soc")" "$_fg" "$_fg_src" "$_game"
+  case "$_em_mode" in off|observe|apply) ;; *) _em_mode= ;; esac
+  case "$_po_state" in off|guard|model|panel|meter|residency|boundary|drift|expired|warming|collecting|paired|unmatched) ;; *) _po_state= ;; esac
+  local po_pair=null po_id lo hi lo_uw hi_uw more
+  if [ "$_po_state" = paired ] && [ "$_po_windows" = 4 ]; then
+    IFS=' ' read -r po_id lo hi lo_uw hi_uw more <<EOF
+$_po_pair
+EOF
+    if [ -z "$more" ] && valid_dec "$po_id" 2 && [ "$po_id" -le 31 ] &&
+       valid_dec "$lo" 8 && valid_dec "$hi" 8 && [ "$lo" -ge 10000 ] && [ "$lo" -lt "$hi" ] && [ "$hi" -le 10000000 ] &&
+       valid_dec "$lo_uw" 8 && valid_dec "$hi_uw" 8 && [ "$lo_uw" -ge 100000 ] && [ "$hi_uw" -ge 100000 ] &&
+       [ "$lo_uw" -le 20000000 ] && [ "$hi_uw" -le 20000000 ]; then
+      po_pair="{\"policy\":$po_id,\"low_khz\":$lo,\"high_khz\":$hi,\"low_system_uw\":$lo_uw,\"high_system_uw\":$hi_uw}"
+    fi
+  fi
+  if [ "$_po_state" = paired ] && [ "$po_pair" = null ]; then _po_state=; fi
+  case "$_po_state" in collecting|unmatched|paired) ;; *) _po_uw= ;; esac
+  [ -n "$_po_state" ] || _po_windows=
+  printf '"passive_state":"%s","passive_windows":%s,"passive_system_uw":%s,"passive_pair":%s,' \
+    "$_po_state" "$(smart_number "$_po_windows" 1 4)" "$(smart_number "$_po_uw" 8 20000000)" "$po_pair"
+  printf '"em_mode":"%s","em_ready":%s,"em_candidates":%s,"em_selected":%s,' \
+    "$_em_mode" "$(smart_number "$_em_ready" 1 8)" "$(smart_number "$_em_candidates" 1 8)" "$(smart_number "$_em_selected" 1 8)"
+  printf '"smart_cpu_pct":%s,"smart_cpu_peak_pct":%s,"smart_gpu_pct":%s,"smart_soc_mc":%s,"smart_skin_mc":%s,"smart_learning":%s,"smart_reduced_policies":%s,' \
+    "$(smart_number "$_smart_cpu" 3 100)" "$(smart_number "$_smart_peak" 3 100)" "$(smart_number "$_smart_gpu" 3 100)" \
+    "$(smart_number "$_smart_soc" 6 140000)" "$(smart_number "$_smart_skin" 6 140000)" \
+    "$(smart_number "$_smart_learning" 1 1)" "$(smart_number "$_smart_reduced" 1 8)"
+  printf '"walt_supported":%s,"walt_requested":%s,"walt_state":"%s","walt_reason":"%s","walt_active_clusters":%s,"gpu_supported":%s,"gpu_requested":%s,"gpu_state":"%s","gpu_result":"%s","gpu_current_hz":%s,"gpu_cap_hz":%s,"smart_state":"%s","smart_alpha":%s,"smart_confidence":%s,"smart_bucket":%s,"cpu":[%s]}\n' \
+    "$_walt_visible" "$_walt_requested" "$_walt_state" "$_walt_reason" "$_walt_n" "$_gpu_visible" "$_gpu_requested" "$_gpu_state" "$_gpu" \
+    "$(json_number "$_gpu_current" 12)" "$(json_number "$_gpu_cap" 12)" "$_smart_state" \
+    "$_smart_alpha" "$_smart_confidence" "$_smart_bucket" "$_cpu"
+)
+
+cmd_mode_get() (
+  local configured scene switching=0
+  configured=$(_mode_read)
+  read_runtime_sample
+  if [ "$_runtime" != current ]; then
+    _run_mode=
+    if [ "$_runtime:$configured" = stopped:off ]; then _run_mode=off; fi
+  fi
+  [ "$configured" = "$_run_mode" ] || switching=1
+  scene=$(_conf_read SCENE_ENABLED); [ "$scene" = 1 ] || scene=0
+  printf '{"mode":"%s","configured_mode":"%s","scene":%d,"alive":%d,"switching":%d}\n' \
+    "$_run_mode" "$configured" "$scene" "$_alive" "$switching"
+)

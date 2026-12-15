@@ -1,1 +1,113 @@
-IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJFeGVyY2lzZSB0aGUgc2hpcHBlZCBuYXRpdmUgaW50ZXJmYWNlLCB3aXRoIG5vIGxpdmUgQW5kcm9pZC9rZXJuZWwgd3JpdGVzLiIiIgppbXBvcnQganNvbgppbXBvcnQgb3MKZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCmltcG9ydCBzdWJwcm9jZXNzIGFzIHNwCmltcG9ydCBzeXMKaW1wb3J0IHRlbXBmaWxlCmZyb20gemlwZmlsZSBpbXBvcnQgWmlwRmlsZQoKCmRlZiBydW4ocm9vdCwgYXJjaGl2ZSk6CiAgICBmb3IgZGlyZWN0b3J5IGluICgnYmluJywgJ2FwcCcsICdydW4nLCAncG93ZXJkLmxvY2snKToKICAgICAgICAocm9vdCAvIGRpcmVjdG9yeSkubWtkaXIoKQogICAgd2l0aCBaaXBGaWxlKGFyY2hpdmUpIGFzIHo6CiAgICAgICAgKHJvb3QgLyAnYXBwL2FwaS5zaCcpLndyaXRlX2J5dGVzKHoucmVhZCgnYXBwL2FwaS5zaCcpKQogICAgICAgIChyb290IC8gJ21vZHVsZS5wcm9wJykud3JpdGVfYnl0ZXMoei5yZWFkKCdtb2R1bGUucHJvcCcpKQogICAgICAgIGFzc2VydCBub3QgYW55KG4uc3RhcnRzd2l0aCgnd2Vicm9vdC8nKSBmb3IgbiBpbiB6Lm5hbWVsaXN0KCkpCiAgICAocm9vdCAvICdwb3dlcmQuY29uZicpLndyaXRlX3RleHQoJ0xJTUlUX01PREU9c2NlbmVcbldBTFRfQ0FQX0VOQUJMRUQ9MVxuR1BVX0NBUF9FTkFCTEVEPTFcbkdQVV9QQ1Q9NzBcbicpCiAgICAocm9vdCAvICdiaW4vcG93ZXJkJykud3JpdGVfdGV4dCgnJycjIS9iaW4vc2gKY2FzZSAiJDEiIGluCiAgLS1wcm9iZS1kZXRhaWwpIFsgLWYgIiRGSVhfSUQiIF0gJiYgY2F0ICIkRklYX0lEIiA7OwogIC0tdmVyc2lvbikgcHJpbnRmICdrdHUtMS40LjNcXG4nIDs7CiAgLS1jYXBhYmlsaXRpZXMpIHByaW50ZiAneyJ3YWx0X3N1cHBvcnRlZCI6dHJ1ZSwiZ3B1X3N1cHBvcnRlZCI6dHJ1ZX1cXG4nIDs7CiAgKikgZXhpdCA0MiA7Owplc2FjCicnJykKICAgIChyb290IC8gJ2Jpbi9wb3dlcmQnKS5jaG1vZCgwbzc1NSkKICAgIGlkZW50aXR5ID0gcm9vdCAvICdpZGVudGl0eScKICAgIHBpZF9maWxlID0gcm9vdCAvICdwb3dlcmQubG9jay9waWQnCiAgICBzYW1wbGUgPSByb290IC8gJ3J1bi9zdGF0dXMnCiAgICBib290ID0gUGF0aCgnL3Byb2Mvc3lzL2tlcm5lbC9yYW5kb20vYm9vdF9pZCcpLnJlYWRfdGV4dCgpLnN0cmlwKCkKICAgIGVudiA9IGRpY3Qob3MuZW52aXJvbiwgRklYX0lEPXN0cihpZGVudGl0eSkpCgogICAgZGVmIGFwaSgqYXJncyk6CiAgICAgICAgcmV0dXJuIGpzb24ubG9hZHMoc3AuY2hlY2tfb3V0cHV0KFsnc2gnLCByb290LydhcHAvYXBpLnNoJywgKmFyZ3NdLCB0ZXh0PVRydWUsIGVudj1lbnYsIHRpbWVvdXQ9NSkpCgogICAgZGF0YSA9IHsnc3RhdHVzX3NjaGVtYSc6MiwgJ2NvcmVfdmVyc2lvbic6JzEuNC4zJywgJ3N0YXRlJzonZ2FtZScsICdsaW1pdF9tb2RlJzonYWR2YW5jZWQnLAogICAgICAgICAgICAnd3JpdGVyX3BpZCc6NDQxLCAnd3JpdGVyX3N0YXJ0Jzo1MDAwLCAnd3JpdGVyX2Jvb3RfaWQnOmJvb3QsCiAgICAgICAgICAgICdzYW1wbGVkX2F0X2Jvb3R0aW1lX21zJzo0MDAxLCAnc2FtcGxlX2ludGVydmFsX3NlYyc6NjAsCiAgICAgICAgICAgICdsYXN0X3NlZW4nOjM4MDEsICdmZyc6J2NvbS5leGFtcGxlLm9sZCcsICdnYW1lX3BrZyc6J2NvbS5leGFtcGxlLm9sZCcsICdzY2VuZSc6J2dhbWUnLAogICAgICAgICAgICAnd2FsdF9zdXBwb3J0ZWQnOjEsICd3YWx0X2NhcF9lbmFibGVkJzoxLCAnd2FsdF9hY3RpdmVfY2x1c3RlcnMnOjIsICd3YWx0X3N0YXRlJzonYWN0aXZlJywKICAgICAgICAgICAgJ2dwdV9zdXBwb3J0ZWQnOjEsICdncHVfY2FwX2VuYWJsZWQnOjEsICdncHVfcGN0Jzo3MCwgJ2dwdV9zdGF0ZSc6J2FjdGl2ZScsCiAgICAgICAgICAgICdncHVfY3VycmVudF9oeic6MzQyMDAwMDAwLCAnZ3B1X2NhcF9oeic6ODI2MDAwMDAwLCAnY3B1X3BvbGljeTAnOicxMTEzNjAwIDEyMjg4MDAgMTU1NTIwMCB5aWVsZGVkJywKICAgICAgICAgICAgJ2NwdV9jb25maWdfcG9saWN5MCc6MTg2MjQwMCwgJ3NtYXJ0X3N0YXRlJzonaW5hY3RpdmUnLCdzbWFydF9hbHBoYSc6MCwnc21hcnRfY29uZmlkZW5jZSc6MCwnc21hcnRfYnVja2V0JzotMX0KCiAgICBkZWYgd3JpdGVfZGF0YSgqKm92ZXJyaWRlcyk6CiAgICAgICAgc2FtcGxlLndyaXRlX3RleHQoJycuam9pbihmJ3trfT17dn1cbicgZm9yIGssdiBpbiB7KipkYXRhLCAqKm92ZXJyaWRlc30uaXRlbXMoKSkpCgogICAgaWRlbnRpdHkud3JpdGVfdGV4dCgnNDQxIDUwMDBcbicpCiAgICBwaWRfZmlsZS53cml0ZV90ZXh0KCc0NDEgNTAwMFxuJykKICAgIHdyaXRlX2RhdGEoKQogICAgbGl2ZSA9IGFwaSgnc3RhdHVzJykKICAgIGFzc2VydCBsaXZlWydjb25maWd1cmVkX21vZGUnXSA9PSBsaXZlWydsaW1pdF9tb2RlJ10gPT0gJ2FkdmFuY2VkJwogICAgYXNzZXJ0IGxpdmVbJ3J1bnRpbWVfc2FtcGxlJ10gPT0gJ2N1cnJlbnQnIGFuZCBsaXZlWydmZyddID09ICdjb20uZXhhbXBsZS5vbGQnCiAgICBhc3NlcnQgbGl2ZVsnc2FtcGxlX2ludGVydmFsX3NlYyddID09IDYwIGFuZCBsaXZlWydzYW1wbGVkX2F0X2Jvb3R0aW1lX21zJ10gPT0gNDAwMQogICAgYXNzZXJ0IGFwaSgnc3RhdHVzJylbJ3NhbXBsZWRfYXRfYm9vdHRpbWVfbXMnXSA9PSA0MDAxLCAncmVhZHMgbXVzdCBuZXZlciBhZHZhbmNlIHByb2R1Y2VyIHRpbWUnCiAgICBhc3NlcnQgbGl2ZVsnY3B1J10gPT0gW3sncG9sJzoncG9saWN5MCcsJ2N1cnJlbnRfa2h6JzoxMTEzNjAwLCdtYXhfa2h6JzoxMjI4ODAwLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgJ3RhcmdldF9raHonOjE1NTUyMDAsJ2NhcF9zdGF0ZSc6J3lpZWxkZWQnLCdjb25maWd1cmVkX2toeic6MTg2MjQwMH1dCiAgICAocm9vdCAvICdwb3dlcmQuY29uZicpLndyaXRlX3RleHQoJ0xJTUlUX01PREU9c21hcnRcblNDRU5FX0VOQUJMRUQ9MVxuJykKICAgIHdyaXRlX2RhdGEobGltaXRfbW9kZT0nc21hcnQnLCBzbWFydF9zdGF0ZT0nbW9kZXJhdGUnLCBzbWFydF9hbHBoYT01NTAsIHNtYXJ0X2NvbmZpZGVuY2U9ODAwLCBzbWFydF9idWNrZXQ9NiwKICAgICAgICAgICAgICAgc21hcnRfY3B1X3BjdD0xMiwgc21hcnRfY3B1X3BlYWtfcGN0PTk3LCBzbWFydF9ncHVfcGN0PS0xLCBzbWFydF9zb2NfbWM9NTIwMDAsCiAgICAgICAgICAgICAgIHNtYXJ0X3NraW5fbWM9MTUyMDAwLCBzbWFydF9sZWFybmluZz0wLCBzbWFydF9yZWR1Y2VkX3BvbGljaWVzPTIsCiAgICAgICAgICAgICAgIGVtX21vZGU9J29ic2VydmUnLCBlbV9yZWFkeT0xLCBlbV9jYW5kaWRhdGVzPTEsIGVtX3NlbGVjdGVkPTAsCiAgICAgICAgICAgICAgIHBhc3NpdmVfc3RhdGU9J3BhaXJlZCcsIHBhc3NpdmVfd2luZG93cz00LCBwYXNzaXZlX3N5c3RlbV91dz0xNDQwMDAwLAogICAgICAgICAgICAgICBwYXNzaXZlX3BhaXI9JzAgNDAwMDAwIDgwMDAwMCAxNDQwMDAwIDE3MjgwMDAnKQogICAgc21hcnQgPSBhcGkoJ3N0YXR1cycpCiAgICBhc3NlcnQgKHNtYXJ0WydlbV9tb2RlJ10sc21hcnRbJ2VtX3JlYWR5J10sc21hcnRbJ2VtX2NhbmRpZGF0ZXMnXSxzbWFydFsnZW1fc2VsZWN0ZWQnXSkgPT0gKCdvYnNlcnZlJywxLDEsMCkKICAgIGFzc2VydCBzbWFydFsncGFzc2l2ZV9zdGF0ZSddPT0ncGFpcmVkJyBhbmQgc21hcnRbJ3Bhc3NpdmVfc3lzdGVtX3V3J109PTE0NDAwMDAKICAgIGFzc2VydCBzbWFydFsncGFzc2l2ZV9wYWlyJ109PWRpY3QocG9saWN5PTAsbG93X2toej00MDAwMDAsaGlnaF9raHo9ODAwMDAwLGxvd19zeXN0ZW1fdXc9MTQ0MDAwMCxoaWdoX3N5c3RlbV91dz0xNzI4MDAwKQogICAgZm9yIGJhZCBpbiAoJzIgMzAwMDAwIDIwMDAwMCAxNDQwMDAwIDE3MjgwMDAnLCc5OSAxMDAwMCAxMjAwMCAxNDQwMDAwIDE3MjgwMDAnLCAnMiAxMDAwMCAxMjAwMCAwIDEnLCAnYSAxIDIgMyA0Jyk6CiAgICAgICAgd3JpdGVfZGF0YShwYXNzaXZlX3N0YXRlPSdwYWlyZWQnLHBhc3NpdmVfd2luZG93cz00LHBhc3NpdmVfcGFpcj1iYWQpCiAgICAgICAgYXNzZXJ0IGFwaSgnc3RhdHVzJylbJ3Bhc3NpdmVfcGFpciddIGlzIE5vbmUKICAgIGFzc2VydCBzbWFydFsnY29uZmlndXJlZF9tb2RlJ10gPT0gc21hcnRbJ2xpbWl0X21vZGUnXSA9PSAnc21hcnQnCiAgICBhc3NlcnQgc21hcnRbJ3NtYXJ0X3N0YXRlJ10gPT0gJ21vZGVyYXRlJyBhbmQgc21hcnRbJ3NtYXJ0X2FscGhhJ10gPT0gNTUwCiAgICBmb3Iga2V5LCBleHBlY3RlZCBpbiB7J3NtYXJ0X2NwdV9wY3QnOjEyLCAnc21hcnRfY3B1X3BlYWtfcGN0Jzo5NywgJ3NtYXJ0X2dwdV9wY3QnOi0xLAogICAgICAgICAgICAgICAgICAgICAgICAgICdzbWFydF9zb2NfbWMnOjUyMDAwLCAnc21hcnRfc2tpbl9tYyc6LTEsICdzbWFydF9sZWFybmluZyc6MCwKICAgICAgICAgICAgICAgICAgICAgICAgICAnc21hcnRfcmVkdWNlZF9wb2xpY2llcyc6Mn0uaXRlbXMoKToKICAgICAgICBhc3NlcnQgc21hcnRba2V5XSA9PSBleHBlY3RlZCwgKGtleSwgc21hcnRba2V5XSkKICAgIGFzc2VydCBzbWFydFsnY3B1J11bMF1bJ2NvbmZpZ3VyZWRfa2h6J10gPT0gMTg2MjQwMAogICAgKHJvb3QgLyAncG93ZXJkLmNvbmYnKS53cml0ZV90ZXh0KCdMSU1JVF9NT0RFPXNjZW5lXG5XQUxUX0NBUF9FTkFCTEVEPTFcbkdQVV9DQVBfRU5BQkxFRD0xXG5HUFVfUENUPTcwXG4nKQogICAgd3JpdGVfZGF0YSgpCgogICAgZGVmIGFzc2VydF9ub3RfZGlzcGxheWVkKGV4cGVjdGVkKToKICAgICAgICBzdGF0dXMgPSBhcGkoJ3N0YXR1cycpCiAgICAgICAgYXNzZXJ0IHN0YXR1c1sncnVudGltZV9zYW1wbGUnXSA9PSBleHBlY3RlZCwgc3RhdHVzCiAgICAgICAgYXNzZXJ0IHN0YXR1c1snc3RhdGUnXSA9PSBleHBlY3RlZCBhbmQgc3RhdHVzWydzYW1wbGVkX2F0X2Jvb3R0aW1lX21zJ10gPT0gMAogICAgICAgIGFzc2VydCBzdGF0dXNbJ2xpbWl0X21vZGUnXSA9PSBzdGF0dXNbJ2ZnJ10gPT0gc3RhdHVzWydzY2VuZSddID09IHN0YXR1c1snZ3B1X3Jlc3VsdCddID09ICcnCiAgICAgICAgYXNzZXJ0IHN0YXR1c1snY3B1J10gPT0gW10gYW5kIHN0YXR1c1snZ3B1X2N1cnJlbnRfaHonXSA9PSBzdGF0dXNbJ2dwdV9jYXBfaHonXSA9PSAwCiAgICAgICAgYXNzZXJ0IHN0YXR1c1snc21hcnRfc3RhdGUnXSA9PSAnJyBhbmQgc3RhdHVzWydzbWFydF9jcHVfcGN0J10gPT0gc3RhdHVzWydzbWFydF9sZWFybmluZyddID09IC0xCiAgICAgICAgYXNzZXJ0IHN0YXR1c1snZW1fbW9kZSddID09ICcnIGFuZCBzdGF0dXNbJ2VtX3JlYWR5J10gPT0gc3RhdHVzWydlbV9jYW5kaWRhdGVzJ10gPT0gc3RhdHVzWydlbV9zZWxlY3RlZCddID09IC0xCiAgICAgICAgYXNzZXJ0IHN0YXR1c1snd2FsdF9hY3RpdmVfY2x1c3RlcnMnXSA9PSAwIGFuZCBzdGF0dXNbJ3dhbHRfc3VwcG9ydGVkJ10gaXMgVHJ1ZQogICAgICAgIGFzc2VydCBhcGkoJ21vZGVfZ2V0JylbJ21vZGUnXSA9PSAnJwoKICAgIGZvciBiYWQgaW4gKHsnd3JpdGVyX3BpZCc6NDQwfSwgeyd3cml0ZXJfc3RhcnQnOjQwMDB9LCB7J3dyaXRlcl9ib290X2lkJzond3JvbmctYm9vdCd9LAogICAgICAgICAgICAgICAgeydzdGF0dXNfc2NoZW1hJzoxfSwgeydzYW1wbGVkX2F0X2Jvb3R0aW1lX21zJzowfSwgeydzYW1wbGVfaW50ZXJ2YWxfc2VjJzo2MX0pOgogICAgICAgIHdyaXRlX2RhdGEoKipiYWQpCiAgICAgICAgYXNzZXJ0X25vdF9kaXNwbGF5ZWQoJ3dhaXRpbmcnKQogICAgd3JpdGVfZGF0YSgpCiAgICBwaWRfZmlsZS53cml0ZV90ZXh0KCc0NDIgNTAwMFxuJykKICAgIGFzc2VydF9ub3RfZGlzcGxheWVkKCd3YWl0aW5nJykKICAgIGlkZW50aXR5LnVubGluaygpCiAgICBhc3NlcnRfbm90X2Rpc3BsYXllZCgnc3RvcHBlZCcpCiAgICAocm9vdCAvICdwb3dlcmQuY29uZicpLndyaXRlX3RleHQoJ0xJTUlUX01PREU9b2ZmXG4nKQogICAgc3RvcHBlZCA9IGFwaSgnc3RhdHVzJykKICAgIGFzc2VydCBzdG9wcGVkWydjb25maWd1cmVkX21vZGUnXSA9PSBzdG9wcGVkWydsaW1pdF9tb2RlJ10gPT0gJ29mZicKICAgIGFzc2VydCBzdG9wcGVkWydydW50aW1lX3NhbXBsZSddID09ICdzdG9wcGVkJyBhbmQgbm90IHN0b3BwZWRbJ2NwdSddCiAgICBwcmludCgnUEFTUyBuYXRpdmUgdGVsZW1ldHJ5OiByZXBlYXRlZCByZWFkcywgd3JpdGVyIFBJRC9zdGFydC9ib290IHZhbGlkYXRpb24sIHJlc3RhcnQvd2FpdCwgc3RvcCB2cyBvZmYsIGV4YWN0IENQVSB1bml0cycpCgoKaWYgX19uYW1lX18gPT0gJ19fbWFpbl9fJzoKICAgIHdpdGggdGVtcGZpbGUuVGVtcG9yYXJ5RGlyZWN0b3J5KHByZWZpeD0na3R1LW5hdGl2ZS1zdGF0dXMtJykgYXMgdG1wOgogICAgICAgIHJ1bihQYXRoKHRtcCksIFBhdGgoc3lzLmFyZ3ZbMV0pLnJlc29sdmUoKSkK
+#!/usr/bin/env python3
+"""Exercise the shipped native interface, with no live Android/kernel writes."""
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+import tempfile
+from zipfile import ZipFile
+
+
+def run(root, archive):
+    for directory in ('bin', 'app', 'run', 'powerd.lock'):
+        (root / directory).mkdir()
+    with ZipFile(archive) as z:
+        (root / 'app/api.sh').write_bytes(z.read('app/api.sh'))
+        (root / 'module.prop').write_bytes(z.read('module.prop'))
+        assert not any(n.startswith('webroot/') for n in z.namelist())
+    (root / 'powerd.conf').write_text('LIMIT_MODE=scene\nWALT_CAP_ENABLED=1\nGPU_CAP_ENABLED=1\nGPU_PCT=70\n')
+    (root / 'bin/powerd').write_text('''#!/bin/sh
+case "$1" in
+  --probe-detail) [ -f "$FIX_ID" ] && cat "$FIX_ID" ;;
+  --version) printf 'ktu-1.4.3\\n' ;;
+  --capabilities) printf '{"walt_supported":true,"gpu_supported":true}\\n' ;;
+  *) exit 42 ;;
+esac
+''')
+    (root / 'bin/powerd').chmod(0o755)
+    identity = root / 'identity'
+    pid_file = root / 'powerd.lock/pid'
+    sample = root / 'run/status'
+    boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    env = dict(os.environ, FIX_ID=str(identity))
+
+    def api(*args):
+        return json.loads(sp.check_output(['sh', root/'app/api.sh', *args], text=True, env=env, timeout=5))
+
+    data = {'status_schema':2, 'core_version':'1.4.3', 'state':'game', 'limit_mode':'advanced',
+            'writer_pid':441, 'writer_start':5000, 'writer_boot_id':boot,
+            'sampled_at_boottime_ms':4001, 'sample_interval_sec':60,
+            'last_seen':3801, 'fg':'com.example.old', 'game_pkg':'com.example.old', 'scene':'game',
+            'walt_supported':1, 'walt_cap_enabled':1, 'walt_active_clusters':2, 'walt_state':'active',
+            'gpu_supported':1, 'gpu_cap_enabled':1, 'gpu_pct':70, 'gpu_state':'active',
+            'gpu_current_hz':342000000, 'gpu_cap_hz':826000000, 'cpu_policy0':'1113600 1228800 1555200 yielded',
+            'cpu_config_policy0':1862400, 'smart_state':'inactive','smart_alpha':0,'smart_confidence':0,'smart_bucket':-1}
+
+    def write_data(**overrides):
+        sample.write_text(''.join(f'{k}={v}\n' for k,v in {**data, **overrides}.items()))
+
+    identity.write_text('441 5000\n')
+    pid_file.write_text('441 5000\n')
+    write_data()
+    live = api('status')
+    assert live['configured_mode'] == live['limit_mode'] == 'advanced'
+    assert live['runtime_sample'] == 'current' and live['fg'] == 'com.example.old'
+    assert live['sample_interval_sec'] == 60 and live['sampled_at_boottime_ms'] == 4001
+    assert api('status')['sampled_at_boottime_ms'] == 4001, 'reads must never advance producer time'
+    assert live['cpu'] == [{'pol':'policy0','current_khz':1113600,'max_khz':1228800,
+                            'target_khz':1555200,'cap_state':'yielded','configured_khz':1862400}]
+    (root / 'powerd.conf').write_text('LIMIT_MODE=smart\nSCENE_ENABLED=1\n')
+    write_data(limit_mode='smart', smart_state='moderate', smart_alpha=550, smart_confidence=800, smart_bucket=6,
+               smart_cpu_pct=12, smart_cpu_peak_pct=97, smart_gpu_pct=-1, smart_soc_mc=52000,
+               smart_skin_mc=152000, smart_learning=0, smart_reduced_policies=2,
+               em_mode='observe', em_ready=1, em_candidates=1, em_selected=0,
+               passive_state='paired', passive_windows=4, passive_system_uw=1440000,
+               passive_pair='0 400000 800000 1440000 1728000')
+    smart = api('status')
+    assert (smart['em_mode'],smart['em_ready'],smart['em_candidates'],smart['em_selected']) == ('observe',1,1,0)
+    assert smart['passive_state']=='paired' and smart['passive_system_uw']==1440000
+    assert smart['passive_pair']==dict(policy=0,low_khz=400000,high_khz=800000,low_system_uw=1440000,high_system_uw=1728000)
+    for bad in ('2 300000 200000 1440000 1728000','99 10000 12000 1440000 1728000', '2 10000 12000 0 1', 'a 1 2 3 4'):
+        write_data(passive_state='paired',passive_windows=4,passive_pair=bad)
+        assert api('status')['passive_pair'] is None
+    assert smart['configured_mode'] == smart['limit_mode'] == 'smart'
+    assert smart['smart_state'] == 'moderate' and smart['smart_alpha'] == 550
+    for key, expected in {'smart_cpu_pct':12, 'smart_cpu_peak_pct':97, 'smart_gpu_pct':-1,
+                          'smart_soc_mc':52000, 'smart_skin_mc':-1, 'smart_learning':0,
+                          'smart_reduced_policies':2}.items():
+        assert smart[key] == expected, (key, smart[key])
+    assert smart['cpu'][0]['configured_khz'] == 1862400
+    (root / 'powerd.conf').write_text('LIMIT_MODE=scene\nWALT_CAP_ENABLED=1\nGPU_CAP_ENABLED=1\nGPU_PCT=70\n')
+    write_data()
+
+    def assert_not_displayed(expected):
+        status = api('status')
+        assert status['runtime_sample'] == expected, status
+        assert status['state'] == expected and status['sampled_at_boottime_ms'] == 0
+        assert status['limit_mode'] == status['fg'] == status['scene'] == status['gpu_result'] == ''
+        assert status['cpu'] == [] and status['gpu_current_hz'] == status['gpu_cap_hz'] == 0
+        assert status['smart_state'] == '' and status['smart_cpu_pct'] == status['smart_learning'] == -1
+        assert status['em_mode'] == '' and status['em_ready'] == status['em_candidates'] == status['em_selected'] == -1
+        assert status['walt_active_clusters'] == 0 and status['walt_supported'] is True
+        assert api('mode_get')['mode'] == ''
+
+    for bad in ({'writer_pid':440}, {'writer_start':4000}, {'writer_boot_id':'wrong-boot'},
+                {'status_schema':1}, {'sampled_at_boottime_ms':0}, {'sample_interval_sec':61}):
+        write_data(**bad)
+        assert_not_displayed('waiting')
+    write_data()
+    pid_file.write_text('442 5000\n')
+    assert_not_displayed('waiting')
+    identity.unlink()
+    assert_not_displayed('stopped')
+    (root / 'powerd.conf').write_text('LIMIT_MODE=off\n')
+    stopped = api('status')
+    assert stopped['configured_mode'] == stopped['limit_mode'] == 'off'
+    assert stopped['runtime_sample'] == 'stopped' and not stopped['cpu']
+    print('PASS native telemetry: repeated reads, writer PID/start/boot validation, restart/wait, stop vs off, exact CPU units')
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(prefix='ktu-native-status-') as tmp:
+        run(Path(tmp), Path(sys.argv[1]).resolve())

@@ -1,1 +1,96 @@
-IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwojIFNQRFgtTGljZW5zZS1JZGVudGlmaWVyOiBHUEwtMy4wLW9yLWxhdGVyCiIiIkNvbXBpbGUgdGhlIHJlYWwgb2JzZXJ2ZXIgYWdhaW5zdCBhIHByaXZhdGUgdHJlZSwgZmVlZCBkZXRlcm1pbmlzdGljIHZpcnR1YWwgdGltZS4iIiIKaW1wb3J0IG9zLCBzaGxleCwgc3VicHJvY2VzcywgdGVtcGZpbGUKZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpTUkM9UGF0aChfX2ZpbGVfXykucmVzb2x2ZSgpLnBhcmVudHNbMV0vJ3NyYycKRFJJVkVSPXInJycKI2luY2x1ZGUgInBvd2VyX29ic2VydmUuaCIKI2luY2x1ZGUgPHN0ZGlvLmg+CiNpbmNsdWRlIDxzdHJpbmcuaD4KaW50IG1haW4odm9pZCkgewogICAgc3RydWN0IHBvX2N0eCBjPXswfTsKICAgIHN0cnVjdCBwb19kb21haW4gcFsyXT17ezAsMywodW5zaWduZWQgbG9uZ1tdKXs0MDAwMDAsODAwMDAwLDEyMDAwMDB9LHRydWV9LAogICAgICAgICAgICAgICAgICAgICAgICAgICB7NiwyLCh1bnNpZ25lZCBsb25nW10pezgwMDAwMCwxNjAwMDAwfSxmYWxzZX19OwogICAgc3RydWN0IHNtYXJ0X3NhbXBsZSBzPXsuaW50ZXJ2YWxfc2VjPTUsLmNwdV9wY3Q9MTAsLmNwdV9wZWFrX3BjdD0yMCwuZ3B1X3BjdD0xMCwKICAgICAgICAgICAgICAgICAgICAgICAgICAuc29jX21jPTM4MDAwLC5za2luX21jPTMwMDAwLC5iYXR0ZXJ5X3BjdD03MCwuZGlzY2hhcmdpbmc9MSwuc2NyZWVuX29uPTF9OwogICAgaW50IG1zLG90aGVyLGdlbixtYXNrOwogICAgcG9fY2xlYXIoJmMsIm9mZiIpOwogICAgd2hpbGUoc2NhbmYoIiVkJWQlZCVkJWQlZCVkJWQlZCVkJWQiLCZtcywmb3RoZXIsJmdlbiwmbWFzaywmcy5nYW1lLCZzLmV4ZW1wdCwmcy5zY3JlZW5fb24sCiAgICAgICAgICAgICAgICAmcy5kaXNjaGFyZ2luZywmcy5jcHVfcGN0LCZzLnNraW5fbWMsJnMuZ3B1X3BjdCk9PTExKXsKICAgICAgICBzLm1zPW1zOyBwWzBdLm1pc3Npbmc9bWFzayYxOyBwWzFdLm1pc3Npbmc9bWFzayYyOwogICAgICAgIHBvX3RpY2soJmMsJnMsb3RoZXI/ImNvbS50ZXN0LmIiOiJjb20udGVzdC5hIixnZW4scCwyKTsKICAgICAgICBzdHJ1Y3QgcG9fcmVwb3J0ICpyPSZjLnJlcG9ydDsKICAgICAgICBwcmludGYoIiVzICVkICVkICVkICVkICVkICVkICVkXG4iLHItPnN0YXRlLHItPndpbmRvd3Msci0+bGF0ZXN0X3V3LHItPnBvbGljeSwKICAgICAgICAgICAgICAgci0+bG93X2toeixyLT5oaWdoX2toeixyLT5sb3dfdXcsci0+aGlnaF91dyk7CiAgICAgICAgZmZsdXNoKHN0ZG91dCk7CiAgICB9CiAgICByZXR1cm4gMDsKfQonJycKCmRlZiBydW4ocm9vdCk6CiAgICBkcml2ZXI9cm9vdC8ndGVzdC5jJzsgZHJpdmVyLndyaXRlX3RleHQoRFJJVkVSKQogICAgYmluYXJ5PXJvb3QvJ3Rlc3QnCiAgICBmbGFncz1bZictREtUVV97a2V5fT0ie3Jvb3Qvc3VifSInIGZvciBrZXksc3ViIGluIFsoJ0NQVV9ST09UJywnY3B1JyksKCdTTUFSVF9TWVNGU19ST09UJywnc3lzJyksKCdCQUNLTElHSFRfUk9PVCcsJ2JsJyldXQogICAgc3VicHJvY2Vzcy5ydW4oc2hsZXguc3BsaXQob3MuZW52aXJvbi5nZXQoJ0NDJywnY2MnKSkrWyctTzInLCctV2FsbCcsJy1XZXh0cmEnLCctV2Vycm9yJywnLUknLFNSQywqZmxhZ3MsCiAgICAgICAgICAgICAgICAgICAnLW8nLGJpbmFyeSxkcml2ZXIsU1JDLydwb3dlcl9vYnNlcnZlLmMnXSxjaGVjaz1UcnVlKQogICAgYmF0PSdzeXMvY2xhc3MvcG93ZXJfc3VwcGx5L2JhdHRlcnkvJwogICAgZGVmIHB1dChuYW1lLHYpOgogICAgICAgIHA9cm9vdC9uYW1lO3AucGFyZW50Lm1rZGlyKGV4aXN0X29rPVRydWUscGFyZW50cz1UcnVlKTtwLndyaXRlX3RleHQoc3RyKHYpKydcbicpCiAgICBkZWYgdGlzKGsscm93cyk6CiAgICAgICAgcHV0KGYnY3B1L2NwdWZyZXEvcG9saWN5e2t9L3N0YXRzL3RpbWVfaW5fc3RhdGUnLCdcbicuam9pbihmJ3tmfSB7dH0nIGZvciBmLHQgaW4gcm93cykpCiAgICB0aWNrX3Blcl9zZWM9b3Muc3lzY29uZignU0NfQ0xLX1RDSycpCiAgICBkZWYgZXhlcmNpc2Uoa2luZCk6CiAgICAgICAgdD1bMTAwLDMwLDAsMF07IHU9WzUsMTBdOyB2YWw9MzUwMDAwMAogICAgICAgIHB1dCgnYmwvZGlzcGxheS9icmlnaHRuZXNzJyw3MCk7cHV0KGJhdCsndm9sdGFnZV9ub3cnLDQwMDAwMDApO3B1dChiYXQrJ2NoYXJnZV9mdWxsJyw1MDAwMDAwKQogICAgICAgIHdpdGggc3VicHJvY2Vzcy5Qb3BlbihbYmluYXJ5XSxzdGRpbj1zdWJwcm9jZXNzLlBJUEUsc3Rkb3V0PXN1YnByb2Nlc3MuUElQRSx0ZXh0PVRydWUpIGFzIHRhc2s6CiAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgIGZvciBpIGluIHJhbmdlKDYxKToKICAgICAgICAgICAgICAgICAgICBhPVsxMDAwK2kqNTAwMCwwLDEsMSwwLDAsMSwxLDEwLDMwMDAwLDEwXQogICAgICAgICAgICAgICAgICAgIGo9bWF4KDAsaS0xKS8vMTI7IHNpZGU9aW50KGogaW4gKDEsMikpCiAgICAgICAgICAgICAgICAgICAgaWYgaToKICAgICAgICAgICAgICAgICAgICAgICAgaWR4PXNpZGUKICAgICAgICAgICAgICAgICAgICAgICAgaWYga2luZD09J25vbmFkamFjZW50JzogaWR4Kj0yCiAgICAgICAgICAgICAgICAgICAgICAgIGlmIGtpbmQ9PSdib29zdCc6IGlkeD0zCiAgICAgICAgICAgICAgICAgICAgICAgIGlmIGtpbmQ9PSdtaXhlZCcgYW5kIGk8PTU6IGlkeD0xCiAgICAgICAgICAgICAgICAgICAgICAgIGlmIGtpbmQ9PSdzYW1lJzogaWR4PTAKICAgICAgICAgICAgICAgICAgICAgICAgdFtpZHhdKz01KnRpY2tfcGVyX3NlYwogICAgICAgICAgICAgICAgICAgICAgICB1W3NpZGUgaWYga2luZD09J2JvdGgnIGVsc2UgMF0rPTUqdGlja19wZXJfc2VjCiAgICAgICAgICAgICAgICAgICAgICAgIHZhbC09NTAwKzEwMCooMS1zaWRlIGlmIGtpbmQ9PSdyZXZlcnNlJyBlbHNlIHNpZGUpCiAgICAgICAgICAgICAgICAgICAgaWYga2luZD09J3N0YXRpb25hcnknOiB2YWw9MzUwMDAwMAogICAgICAgICAgICAgICAgICAgIGlmIGtpbmQ9PSdub2lzZScgYW5kIGo9PTM6IHZhbC09MjAwCiAgICAgICAgICAgICAgICAgICAgaWYga2luZD09J2NwdScgYW5kIHNpZGU6IGFbOF09MTYKICAgICAgICAgICAgICAgICAgICBpZiBraW5kPT0nbW9kZWxfb25seSc6IGFbM109MgogICAgICAgICAgICAgICAgICAgIGlmIGk9PTE6CiAgICAgICAgICAgICAgICAgICAgICAgIGZvciByZWFzb24sa2V5LHggaW4gWygnZmcnLDEsMSksKCdnZW5lcmF0aW9uJywyLDIpLCgnZ2FtZScsNCwxKSwoJ2V4ZW1wdCcsNSwxKSwoJ3NjcmVlbicsNiwwKSwoJ2NoYXJnZScsNywwKSwoJ2J1c3knLDgsOTkpLCgnaG90Jyw5LDQ4MDAwKSwoJ2dwdScsMTAsLTEpLCgnZ2FwJywwLDk5OTk5KSwoJ25vX21pc3NpbmcnLDMsMCldOgogICAgICAgICAgICAgICAgICAgICAgICAgICAgaWYga2luZD09cmVhc29uOmFba2V5XT14CiAgICAgICAgICAgICAgICAgICAgICAgIGlmIGtpbmQ9PSdkcmlmdCc6cHV0KCdibC9kaXNwbGF5L2JyaWdodG5lc3MnLDcxKQogICAgICAgICAgICAgICAgICAgICAgICBpZiBraW5kPT0nYmFkX3ZvbHRhZ2UnOnB1dChiYXQrJ3ZvbHRhZ2Vfbm93Jyw0MDAwKQogICAgICAgICAgICAgICAgICAgICAgICBpZiBraW5kPT0naW5jcmVhc2UnOnZhbD0zNTAwMDAxCiAgICAgICAgICAgICAgICAgICAgaWYga2luZD09J3JvbGxiYWNrJyBhbmQgaT09MTI6dFswXT0xCiAgICAgICAgICAgICAgICAgICAgcHV0KGJhdCsnY2hhcmdlX2NvdW50ZXInLHZhbCkKICAgICAgICAgICAgICAgICAgICB0aXMoMCx6aXAoWzQwMDAwMCw4MDAwMDAsMTIwMDAwMCwxNDAwMDAwXSx0KSk7dGlzKDYsemlwKFs4MDAwMDAsMTYwMDAwMF0sdSkpCiAgICAgICAgICAgICAgICAgICAgaWYga2luZD09J21hbGZvcm1lZCc6dGlzKDAsWyg0MDAwMDAsMCksKDQwMDAwMCwxMDApXSkKICAgICAgICAgICAgICAgICAgICB0YXNrLnN0ZGluLndyaXRlKCcgJy5qb2luKG1hcChzdHIsYSkpKydcbicpO3Rhc2suc3RkaW4uZmx1c2goKQogICAgICAgICAgICAgICAgICAgIGdvdD10YXNrLnN0ZG91dC5yZWFkbGluZSgpLnN0cmlwKCkuc3BsaXQoKTsgYXNzZXJ0IGxlbihnb3QpPT04LCAoa2luZCxpLGdvdCkKICAgICAgICAgICAgICAgICAgICBpZiBnb3RbMF0gbm90IGluICgnd2FybWluZycsJ2NvbGxlY3RpbmcnLCdwYWlyZWQnLCd1bm1hdGNoZWQnKTpyZXR1cm4gZ290CiAgICAgICAgICAgICAgICAgICAgaWYgaT09NDggYW5kIGtpbmQhPSdleHBpcnknOnJldHVybiBnb3QKICAgICAgICAgICAgICAgIHJhaXNlIEFzc2VydGlvbkVycm9yKChraW5kLGdvdCkpCiAgICAgICAgICAgIGZpbmFsbHk6dGFzay5zdGRpbi5jbG9zZSgpO2Fzc2VydCB0YXNrLndhaXQoNCk9PTAKICAgIGFzc2VydCBleGVyY2lzZSgnbm9ybWFsJyk9PSdwYWlyZWQgNCAxNDQwMDAwIDAgNDAwMDAwIDgwMDAwMCAxNDQwMDAwIDE3MjgwMDAnLnNwbGl0KCkKICAgIGFzc2VydCBleGVyY2lzZSgncmV2ZXJzZScpPT0ncGFpcmVkIDQgMTcyODAwMCAwIDQwMDAwMCA4MDAwMDAgMTcyODAwMCAxNDQwMDAwJy5zcGxpdCgpCiAgICBwcmludCgnUEFTUyA0eDYwcyB2aXJ0dWFsIHRpbWU6IGZvcndhcmQgYW5kIHJldmVyc2VkIHdob2xlLWRldmljZSByZWFkaW5nczsgbm8gaW5mZXJyZWQgc2F2aW5nJykKICAgIGJhZD17J2JvdW5kYXJ5JzonZmcgZ2VuZXJhdGlvbiBnYXAnLCdndWFyZCc6J2dhbWUgZXhlbXB0IHNjcmVlbiBjaGFyZ2UgYnVzeSBob3QgZ3B1IG5vX21pc3NpbmcnLAogICAgICAgICAnbWV0ZXInOidiYWRfdm9sdGFnZSBzdGF0aW9uYXJ5JywnZHJpZnQnOidpbmNyZWFzZSBkcmlmdCcsJ3Jlc2lkZW5jeSc6J3JvbGxiYWNrIGJvb3N0IG1peGVkIG1hbGZvcm1lZCcsCiAgICAgICAgICd1bm1hdGNoZWQnOidub25hZGphY2VudCBzYW1lIGJvdGggbW9kZWxfb25seSBub2lzZSBjcHUnLCdleHBpcmVkJzonZXhwaXJ5J30KICAgIGZvciB3aHksY2FzZXMgaW4gYmFkLml0ZW1zKCk6CiAgICAgICAgZm9yIG5hbWUgaW4gY2FzZXMuc3BsaXQoKToKICAgICAgICAgICAgdj1leGVyY2lzZShuYW1lKQogICAgICAgICAgICBhc3NlcnQgdlswXT09d2h5IGFuZCB2WzM6XT09WyctMScsJzAnLCcwJywnMCcsJzAnXSwobmFtZSx2KQogICAgICAgICAgICBpZiB3aHkhPSd1bm1hdGNoZWQnOmFzc2VydCB2WzE6M109PVsnMCcsJzAnXSwobmFtZSx2KQogICAgcHJpbnQoJ1BBU1MnLHN1bShsZW4oYy5zcGxpdCgpKSBmb3IgYyBpbiBiYWQudmFsdWVzKCkpLCdvYnNlcnZlciB2ZXRvZXMsIG1ldGVyLCByZXNpZGVuY3ksIGRyaWZ0LCBsb2FkLCBhbWJpZ3VvdXMgcGFpcnMgYW5kIGV4cGlyeScpCgppZiBfX25hbWVfXz09J19fbWFpbl9fJzoKICAgIHdpdGggdGVtcGZpbGUuVGVtcG9yYXJ5RGlyZWN0b3J5KHByZWZpeD0ncG8tJykgYXMgZDpydW4oUGF0aChkKS5yZXNvbHZlKCkpCg==
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Compile the real observer against a private tree, feed deterministic virtual time."""
+import os, shlex, subprocess, tempfile
+from pathlib import Path
+
+SRC=Path(__file__).resolve().parents[1]/'src'
+DRIVER=r'''
+#include "power_observe.h"
+#include <stdio.h>
+#include <string.h>
+int main(void) {
+    struct po_ctx c={0};
+    struct po_domain p[2]={{0,3,(unsigned long[]){400000,800000,1200000},true},
+                           {6,2,(unsigned long[]){800000,1600000},false}};
+    struct smart_sample s={.interval_sec=5,.cpu_pct=10,.cpu_peak_pct=20,.gpu_pct=10,
+                          .soc_mc=38000,.skin_mc=30000,.battery_pct=70,.discharging=1,.screen_on=1};
+    int ms,other,gen,mask;
+    po_clear(&c,"off");
+    while(scanf("%d%d%d%d%d%d%d%d%d%d%d",&ms,&other,&gen,&mask,&s.game,&s.exempt,&s.screen_on,
+                &s.discharging,&s.cpu_pct,&s.skin_mc,&s.gpu_pct)==11){
+        s.ms=ms; p[0].missing=mask&1; p[1].missing=mask&2;
+        po_tick(&c,&s,other?"com.test.b":"com.test.a",gen,p,2);
+        struct po_report *r=&c.report;
+        printf("%s %d %d %d %d %d %d %d\n",r->state,r->windows,r->latest_uw,r->policy,
+               r->low_khz,r->high_khz,r->low_uw,r->high_uw);
+        fflush(stdout);
+    }
+    return 0;
+}
+'''
+
+def run(root):
+    driver=root/'test.c'; driver.write_text(DRIVER)
+    binary=root/'test'
+    flags=[f'-DKTU_{key}="{root/sub}"' for key,sub in [('CPU_ROOT','cpu'),('SMART_SYSFS_ROOT','sys'),('BACKLIGHT_ROOT','bl')]]
+    subprocess.run(shlex.split(os.environ.get('CC','cc'))+['-O2','-Wall','-Wextra','-Werror','-I',SRC,*flags,
+                   '-o',binary,driver,SRC/'power_observe.c'],check=True)
+    bat='sys/class/power_supply/battery/'
+    def put(name,v):
+        p=root/name;p.parent.mkdir(exist_ok=True,parents=True);p.write_text(str(v)+'\n')
+    def tis(k,rows):
+        put(f'cpu/cpufreq/policy{k}/stats/time_in_state','\n'.join(f'{f} {t}' for f,t in rows))
+    tick_per_sec=os.sysconf('SC_CLK_TCK')
+    def exercise(kind):
+        t=[100,30,0,0]; u=[5,10]; val=3500000
+        put('bl/display/brightness',70);put(bat+'voltage_now',4000000);put(bat+'charge_full',5000000)
+        with subprocess.Popen([binary],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as task:
+            try:
+                for i in range(61):
+                    a=[1000+i*5000,0,1,1,0,0,1,1,10,30000,10]
+                    j=max(0,i-1)//12; side=int(j in (1,2))
+                    if i:
+                        idx=side
+                        if kind=='nonadjacent': idx*=2
+                        if kind=='boost': idx=3
+                        if kind=='mixed' and i<=5: idx=1
+                        if kind=='same': idx=0
+                        t[idx]+=5*tick_per_sec
+                        u[side if kind=='both' else 0]+=5*tick_per_sec
+                        val-=500+100*(1-side if kind=='reverse' else side)
+                    if kind=='stationary': val=3500000
+                    if kind=='noise' and j==3: val-=200
+                    if kind=='cpu' and side: a[8]=16
+                    if kind=='model_only': a[3]=2
+                    if i==1:
+                        for reason,key,x in [('fg',1,1),('generation',2,2),('game',4,1),('exempt',5,1),('screen',6,0),('charge',7,0),('busy',8,99),('hot',9,48000),('gpu',10,-1),('gap',0,99999),('no_missing',3,0)]:
+                            if kind==reason:a[key]=x
+                        if kind=='drift':put('bl/display/brightness',71)
+                        if kind=='bad_voltage':put(bat+'voltage_now',4000)
+                        if kind=='increase':val=3500001
+                    if kind=='rollback' and i==12:t[0]=1
+                    put(bat+'charge_counter',val)
+                    tis(0,zip([400000,800000,1200000,1400000],t));tis(6,zip([800000,1600000],u))
+                    if kind=='malformed':tis(0,[(400000,0),(400000,100)])
+                    task.stdin.write(' '.join(map(str,a))+'\n');task.stdin.flush()
+                    got=task.stdout.readline().strip().split(); assert len(got)==8, (kind,i,got)
+                    if got[0] not in ('warming','collecting','paired','unmatched'):return got
+                    if i==48 and kind!='expiry':return got
+                raise AssertionError((kind,got))
+            finally:task.stdin.close();assert task.wait(4)==0
+    assert exercise('normal')=='paired 4 1440000 0 400000 800000 1440000 1728000'.split()
+    assert exercise('reverse')=='paired 4 1728000 0 400000 800000 1728000 1440000'.split()
+    print('PASS 4x60s virtual time: forward and reversed whole-device readings; no inferred saving')
+    bad={'boundary':'fg generation gap','guard':'game exempt screen charge busy hot gpu no_missing',
+         'meter':'bad_voltage stationary','drift':'increase drift','residency':'rollback boost mixed malformed',
+         'unmatched':'nonadjacent same both model_only noise cpu','expired':'expiry'}
+    for why,cases in bad.items():
+        for name in cases.split():
+            v=exercise(name)
+            assert v[0]==why and v[3:]==['-1','0','0','0','0'],(name,v)
+            if why!='unmatched':assert v[1:3]==['0','0'],(name,v)
+    print('PASS',sum(len(c.split()) for c in bad.values()),'observer vetoes, meter, residency, drift, load, ambiguous pairs and expiry')
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory(prefix='po-') as d:run(Path(d).resolve())

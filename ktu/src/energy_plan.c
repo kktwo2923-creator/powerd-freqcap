@@ -1,1 +1,437 @@
-LyogU1BEWC1MaWNlbnNlLUlkZW50aWZpZXI6IEdQTC0zLjAtb3ItbGF0ZXIgKi8KI2RlZmluZSBfR05VX1NPVVJDRQojaW5jbHVkZSAiZW5lcmd5X3BsYW4uaCIKI2luY2x1ZGUgPGRpcmVudC5oPgojaW5jbHVkZSA8ZXJybm8uaD4KI2luY2x1ZGUgPGZjbnRsLmg+CiNpbmNsdWRlIDxpbnR0eXBlcy5oPgojaW5jbHVkZSA8bGltaXRzLmg+CiNpbmNsdWRlIDxsaW51eC9tYWdpYy5oPgojaW5jbHVkZSA8c3RkaW8uaD4KI2luY2x1ZGUgPHN0ZGxpYi5oPgojaW5jbHVkZSA8c3RyaW5nLmg+CiNpbmNsdWRlIDxzeXMvc3RhdC5oPgojaW5jbHVkZSA8c3lzL3Zmcy5oPgojaW5jbHVkZSA8dW5pc3RkLmg+CgojZGVmaW5lIERJUl9GTEFHUyAoT19ESVJFQ1RPUlkgfCBPX1JET05MWSB8IE9fTk9GT0xMT1cgfCBPX0NMT0VYRUMpCgppbnQgZW1fb3Blbl9yb290KHZvaWQpCnsKI2lmZGVmIEtUVV9GSVhUVVJFX0VNX1JPT1QKICAgIC8qIENvbXBpbGUtdGltZSB2aXJ0dWFsIHRyZWUgZm9yIHRlc3RzLiBOZXZlciBhIHJ1bnRpbWUgcGF0aCBvdmVycmlkZS4gKi8KICAgIHJldHVybiBvcGVuKEtUVV9GSVhUVVJFX0VNX1JPT1QsIERJUl9GTEFHUyk7CiNlbHNlCiAgICBGSUxFICptb3VudHMgPSBmb3BlbigiL3Byb2Mvc2VsZi9tb3VudHMiLCAicmUiKTsKICAgIGlmICghbW91bnRzKSByZXR1cm4gLTE7CiAgICBpbnQgcm9vdCA9IC0xOwogICAgY2hhciBsaW5lWzQwOTZdOwogICAgd2hpbGUgKGZnZXRzKGxpbmUsIHNpemVvZiBsaW5lLCBtb3VudHMpKSB7CiAgICAgICAgaWYgKCFzdHJjaHIobGluZSwgJ1xuJykpIHsKICAgICAgICAgICAgaW50IGM7CiAgICAgICAgICAgIHdoaWxlICgoYyA9IGZnZXRjKG1vdW50cykpICE9IEVPRiAmJiBjICE9ICdcbicpIHt9CiAgICAgICAgICAgIGNvbnRpbnVlOwogICAgICAgIH0KICAgICAgICBjaGFyICpuZXh0ID0gTlVMTDsKICAgICAgICBpZiAoIXN0cnRva19yKGxpbmUsICIgIiwgJm5leHQpKSBjb250aW51ZTsKICAgICAgICBjaGFyICpwYXRoID0gc3RydG9rX3IoTlVMTCwgIiAiLCAmbmV4dCksICp0eXBlID0gc3RydG9rX3IoTlVMTCwgIiAiLCAmbmV4dCk7CiAgICAgICAgaWYgKCFwYXRoIHx8ICF0eXBlIHx8IHN0cmNtcCh0eXBlLCAiZGVidWdmcyIpIHx8ICpwYXRoICE9ICcvJyB8fCBzdHJjaHIocGF0aCwgJ1xcJykpIGNvbnRpbnVlOwogICAgICAgIGludCBmZCA9IG9wZW4ocGF0aCwgRElSX0ZMQUdTKTsKICAgICAgICBpZiAoZmQgPCAwKSBjb250aW51ZTsKICAgICAgICBzdHJ1Y3Qgc3RhdGZzIHN0OwogICAgICAgIGlmIChmc3RhdGZzKGZkLCAmc3QpID09IDAgJiYgc3QuZl90eXBlID09IERFQlVHRlNfTUFHSUMpCiAgICAgICAgICAgIHJvb3QgPSBvcGVuYXQoZmQsICJlbmVyZ3lfbW9kZWwiLCBESVJfRkxBR1MpOwogICAgICAgIGNsb3NlKGZkKTsKICAgICAgICBpZiAocm9vdCA8IDApIGNvbnRpbnVlOwogICAgICAgIGlmIChmc3RhdGZzKHJvb3QsICZzdCkgPT0gMCAmJiBzdC5mX3R5cGUgPT0gREVCVUdGU19NQUdJQykgYnJlYWs7CiAgICAgICAgY2xvc2Uocm9vdCk7CiAgICAgICAgcm9vdCA9IC0xOwogICAgfQogICAgZmNsb3NlKG1vdW50cyk7CiAgICByZXR1cm4gcm9vdDsKI2VuZGlmCn0KCi8qIE5ldmVyIHRydXN0IHRoZSBmaXJzdCB0b2tlbiBvZiBhIHBhcnRpYWwgb3IgbXVsdGktbGluZSByZWFkLiAqLwpzdGF0aWMgYm9vbCBsaW5lX2F0KGludCBkaXIsIGNvbnN0IGNoYXIgKmZpbGUsIGNoYXIgKmRzdCwgc2l6ZV90IHNpemUpCnsKICAgIGludCBmZCA9IG9wZW5hdChkaXIsIGZpbGUsIE9fUkRPTkxZIHwgT19DTE9FWEVDIHwgT19OT0ZPTExPVyB8IE9fTk9OQkxPQ0spOwogICAgaWYgKGZkIDwgMCkgcmV0dXJuIGZhbHNlOwogICAgc3RydWN0IHN0YXQgc3Q7CiAgICBib29sIG9rID0gIWZzdGF0KGZkLCAmc3QpICYmIFNfSVNSRUcoc3Quc3RfbW9kZSk7CiAgICBzaXplX3QgdXNlZCA9IDA7CiAgICB3aGlsZSAob2sgJiYgdXNlZCA8IHNpemUpIHsKICAgICAgICBzc2l6ZV90IG4gPSByZWFkKGZkLCBkc3QgKyB1c2VkLCBzaXplIC0gdXNlZCk7CiAgICAgICAgaWYgKG4gPCAwICYmIGVycm5vID09IEVJTlRSKSBjb250aW51ZTsKICAgICAgICBpZiAobiA8PSAwKSB7IG9rID0gbiA9PSAwOyBicmVhazsgfQogICAgICAgIHVzZWQgKz0gKHNpemVfdCluOwogICAgfQogICAgY2xvc2UoZmQpOwogICAgaWYgKCFvayB8fCAhdXNlZCB8fCB1c2VkID09IHNpemUgfHwgbWVtY2hyKGRzdCwgMCwgdXNlZCkgfHwgZHN0W3VzZWQgLSAxXSAhPSAnXG4nKSByZXR1cm4gZmFsc2U7CiAgICBkc3RbLS11c2VkXSA9IDA7CiAgICByZXR1cm4gdXNlZCAmJiAhc3RyY2hyKGRzdCwgJ1xuJyk7Cn0KCnN0YXRpYyBib29sIHVuc2lnbmVkX2F0KGludCBkaXIsIGNvbnN0IGNoYXIgKm5hbWUsIHVuc2lnbmVkIGludCBoaSwgdWludDMyX3QgKm91dCkKewogICAgY2hhciBidWZbMzJdLCAqZW5kOwogICAgaWYgKCFsaW5lX2F0KGRpciwgbmFtZSwgYnVmLCBzaXplb2YgYnVmKSB8fCBidWZbMF0gPCAnMCcgfHwgYnVmWzBdID4gJzknKSByZXR1cm4gZmFsc2U7CiAgICBlcnJubyA9IDA7CiAgICB1bnNpZ25lZCBsb25nIHggPSBzdHJ0b3VsKGJ1ZiwgJmVuZCwgMTApOwogICAgaWYgKGVycm5vIHx8ICplbmQgfHwgeCA+IGhpKSByZXR1cm4gZmFsc2U7CiAgICAqb3V0ID0gKHVpbnQzMl90KXg7CiAgICByZXR1cm4gdHJ1ZTsKfQoKLyogc3lzZnMgdXNlcyBzcGFjZS1zZXBhcmF0ZWQgbnVtYmVyczsgRU0gdXNlcyBhIGNwdWxpc3QgKGUuZy4gMC0zLDUpLiAqLwpzdGF0aWMgdWludDY0X3QgY3B1X21hc2soY29uc3QgY2hhciAqcCwgYm9vbCBsaXN0KQp7CiAgICB1aW50NjRfdCByZXN1bHQgPSAwOwogICAgY29uc3QgY2hhciBzZXAgPSBsaXN0ID8gJywnIDogJyAnOwogICAgd2hpbGUgKCpwKSB7CiAgICAgICAgY2hhciAqZW5kOwogICAgICAgIGlmICgqcCA8ICcwJyB8fCAqcCA+ICc5JykgcmV0dXJuIDA7CiAgICAgICAgdW5zaWduZWQgbG9uZyBsbyA9IHN0cnRvdWwocCwgJmVuZCwgMTApLCBoaSA9IGxvOwogICAgICAgIGlmIChsaXN0ICYmICplbmQgPT0gJy0nKSB7CiAgICAgICAgICAgIGlmIChlbmRbMV0gPCAnMCcgfHwgZW5kWzFdID4gJzknKSByZXR1cm4gMDsKICAgICAgICAgICAgaGkgPSBzdHJ0b3VsKGVuZCArIDEsICZlbmQsIDEwKTsKICAgICAgICB9CiAgICAgICAgaWYgKGhpID49IDY0IHx8IGxvID4gaGkpIHJldHVybiAwOwogICAgICAgIGZvciAodW5zaWduZWQgbG9uZyBpID0gbG87IGkgPD0gaGk7ICsraSkgewogICAgICAgICAgICB1aW50NjRfdCBiaXQgPSBVSU5UNjRfQygxKSA8PCBpOwogICAgICAgICAgICBpZiAoYml0ICYgcmVzdWx0KSByZXR1cm4gMDsKICAgICAgICAgICAgcmVzdWx0IHw9IGJpdDsKICAgICAgICB9CiAgICAgICAgaWYgKCEqZW5kKSBicmVhazsKICAgICAgICBpZiAoKmVuZCAhPSBzZXAgfHwgIWVuZFsxXSkgcmV0dXJuIDA7CiAgICAgICAgcCA9IGVuZCArIDE7CiAgICB9CiAgICByZXR1cm4gcmVzdWx0Owp9CgovKiBPbmx5IGEgcmVhbCBFTk9FTlQgY2FuIHNlbGVjdCBhbiBvbGRlciBsYXlvdXQuIEEgYnJva2VuIGZpbGUsIGxpbmsgb3IKICogYWNjZXNzIGRlbmlhbCBpcyBuZXZlciBldmlkZW5jZSBvZiBhIGRpZmZlcmVudCBBQkkuICovCnN0YXRpYyBpbnQgcHJlc2VuY2UoaW50IGZkLCBjb25zdCBjaGFyICpuYW1lKQp7CiAgICBzdHJ1Y3Qgc3RhdCBzdDsKICAgIGlmICghZnN0YXRhdChmZCwgbmFtZSwgJnN0LCBBVF9TWU1MSU5LX05PRk9MTE9XKSkgcmV0dXJuIFNfSVNSRUcoc3Quc3RfbW9kZSkgPyAxIDogLTE7CiAgICByZXR1cm4gZXJybm8gPT0gRU5PRU5UID8gMCA6IC0xOwp9CgpzdGF0aWMgdWludDY0X3QgbWF0Y2hpbmdfZG9tYWluKGludCBwZCwgaW50IHBvbGljeSwgaW50IGlkLCBib29sICptdykKewogICAgY2hhciBidWZbMjU2XTsKICAgIGludCBmbGFncyA9IHByZXNlbmNlKHBkLCAiZmxhZ3MiKSwgdW5pdHMgPSBwcmVzZW5jZShwZCwgInVuaXRzIik7CiAgICBpZiAoZmxhZ3MgPT0gMSAmJiB1bml0cyA9PSAwKSB7CiAgICAgICAgaWYgKCFsaW5lX2F0KHBkLCAiZmxhZ3MiLCBidWYsIHNpemVvZiBidWYpIHx8CiAgICAgICAgICAgIChzdHJjbXAoYnVmLCAiMHgxIikgJiYgc3RyY21wKGJ1ZiwgIjB4MyIpKSkgcmV0dXJuIDA7CiAgICAgICAgKm13ID0gZmFsc2U7CiAgICB9IGVsc2UgaWYgKGZsYWdzID09IDAgJiYgdW5pdHMgPT0gMSkgewogICAgICAgIGlmICghbGluZV9hdChwZCwgInVuaXRzIiwgYnVmLCBzaXplb2YgYnVmKSB8fCBzdHJjbXAoYnVmLCAibWlsbGlXYXR0cyIpKSByZXR1cm4gMDsKICAgICAgICAqbXcgPSB0cnVlOwogICAgfSBlbHNlIHJldHVybiAwOwogICAgaWYgKCFsaW5lX2F0KHBkLCAiY3B1cyIsIGJ1Ziwgc2l6ZW9mIGJ1ZikpIHJldHVybiAwOwogICAgdWludDY0X3QgbWFzayA9IGNwdV9tYXNrKGJ1ZiwgdHJ1ZSk7CiAgICBpZiAoIShtYXNrICYgKFVJTlQ2NF9DKDEpIDw8IGlkKSkgfHwgIWxpbmVfYXQocG9saWN5LCAicmVsYXRlZF9jcHVzIiwgYnVmLCBzaXplb2YgYnVmKSB8fAogICAgICAgIG1hc2sgIT0gY3B1X21hc2soYnVmLCBmYWxzZSkpIHJldHVybiAwOwogICAgcmV0dXJuIG1hc2s7Cn0KCi8qIENyb3NzLWNoZWNrIHRoZSBjb21wbGV0ZSwgdW5pcXVlLCByZWd1bGFyIE9QUCBzZXQgYWdhaW5zdCB0aGUgb3JpZ2luYWwKICogc3lzZnMgbm9kZS4gTmV2ZXIgZmlsbCBhIG1pc3NpbmcgcG9pbnQgZnJvbSBib29zdCBvciBjcHVpbmZvX21heF9mcmVxLiAqLwpzdGF0aWMgYm9vbCBtYXRjaGluZ190YWJsZShpbnQgcG9saWN5LCBjb25zdCB1bnNpZ25lZCBsb25nICpmLCBpbnQgbiwgdW5zaWduZWQgbG9uZyB0b3ApCnsKICAgIGNoYXIgYnVmWzIwNDhdOwogICAgaWYgKG4gPCBFTV9USUVSUyB8fCBuID4gRU1fTUFYX1BPSU5UUyB8fCBmW24gLSAxXSAhPSB0b3AgfHwKICAgICAgICAhbGluZV9hdChwb2xpY3ksICJzY2FsaW5nX2F2YWlsYWJsZV9mcmVxdWVuY2llcyIsIGJ1Ziwgc2l6ZW9mIGJ1ZikpIHJldHVybiBmYWxzZTsKICAgIGZvciAoaW50IGkgPSAwOyBpIDwgbjsgKytpKQogICAgICAgIGlmIChmW2ldIDwgMTAwMDAgfHwgZltpXSA+IDEwMDAwMDAwIHx8IChpICYmIGZbaSAtIDFdID49IGZbaV0pKSByZXR1cm4gZmFsc2U7CiAgICBpbnQgY291bnQgPSAwOwogICAgYm9vbCBzZWVuW0VNX01BWF9QT0lOVFNdID0ge2ZhbHNlfTsKICAgIGNoYXIgKnJlc3QgPSBOVUxMOwogICAgZm9yIChjaGFyICpwID0gc3RydG9rX3IoYnVmLCAiIFx0IiwgJnJlc3QpOyBwOyBwID0gc3RydG9rX3IoTlVMTCwgIiBcdCIsICZyZXN0KSkgewogICAgICAgIGlmICgqcCA8ICcwJyB8fCAqcCA+ICc5JykgcmV0dXJuIGZhbHNlOwogICAgICAgIGNoYXIgKmVuZDsKICAgICAgICB1bnNpZ25lZCBsb25nIHYgPSBzdHJ0b3VsKHAsICZlbmQsIDEwKTsKICAgICAgICBpbnQgaSA9IDA7CiAgICAgICAgd2hpbGUgKGkgPCBuICYmIGZbaV0gIT0gdikgKytpOwogICAgICAgIGlmICgqZW5kIHx8IGkgPT0gbiB8fCBzZWVuW2ldKSByZXR1cm4gZmFsc2U7CiAgICAgICAgc2VlbltpXSA9IHRydWU7CiAgICAgICAgKytjb3VudDsKICAgIH0KICAgIHJldHVybiBjb3VudCA9PSBuOwp9CgovKiBFTSBtYXhpbXVtIGNhbiBpbmNsdWRlIGJvb3N0IHN0YXRlcyBleGNsdWRlZCBieSBjcHVmcmVxLiBDaGVjayBhbGwgb2YKICogdGhlbSB3aGVuIGluZmVycmluZyB1bml0cywgcGVyZm9ybWFuY2UgYW5kIG5vbi1hZGphY2VudCBkb21pbmFuY2UuICovCnN0YXRpYyBpbnQgZW51bWVyYXRlKGludCBwZCwgdW5zaWduZWQgbG9uZyAqZnJlcSkKewogICAgaW50IGNvcHkgPSBvcGVuYXQocGQsICIuIiwgRElSX0ZMQUdTKTsKICAgIGlmIChjb3B5IDwgMCkgcmV0dXJuIC0xOwogICAgRElSICpkaXIgPSBmZG9wZW5kaXIoY29weSk7CiAgICBpZiAoIWRpcikgeyBjbG9zZShjb3B5KTsgcmV0dXJuIC0xOyB9CiAgICBpbnQgbiA9IDAsIGJ1ZGdldCA9IEVNX01BWF9TVEFURVMgKyAxNjsKICAgIGZvciAoOzspIHsKICAgICAgICBlcnJubyA9IDA7CiAgICAgICAgc3RydWN0IGRpcmVudCAqZSA9IHJlYWRkaXIoZGlyKTsKICAgICAgICBpZiAoIWUpIHsgaWYgKGVycm5vKSBuID0gLTE7IGJyZWFrOyB9CiAgICAgICAgaWYgKC0tYnVkZ2V0IDwgMCkgeyBuID0gLTE7IGJyZWFrOyB9CiAgICAgICAgaWYgKHN0cm5jbXAoZS0+ZF9uYW1lLCAicHM6IiwgMykpIGNvbnRpbnVlOwogICAgICAgIGNoYXIgKnMgPSBlLT5kX25hbWUgKyAzLCAqZW5kOwogICAgICAgIHVuc2lnbmVkIGxvbmcgZiA9IHN0cnRvdWwocywgJmVuZCwgMTApOwogICAgICAgIGlmICgqcyA8ICcxJyB8fCAqcyA+ICc5JyB8fCAqZW5kIHx8IGVycm5vIHx8IG4gPT0gRU1fTUFYX1NUQVRFUyB8fAogICAgICAgICAgICBmIDwgMTAwMDAgfHwgZiA+IDEwMDAwMDAwKSB7IG4gPSAtMTsgYnJlYWs7IH0KICAgICAgICBpbnQgcG9zID0gbjsKICAgICAgICB3aGlsZSAocG9zICYmIGZyZXFbcG9zIC0gMV0gPiBmKSB7IGZyZXFbcG9zXSA9IGZyZXFbcG9zIC0gMV07IC0tcG9zOyB9CiAgICAgICAgaWYgKHBvcyAmJiBmcmVxW3BvcyAtIDFdID09IGYpIHsgbiA9IC0xOyBicmVhazsgfQogICAgICAgIGZyZXFbcG9zXSA9IGY7CiAgICAgICAgKytuOwogICAgfQogICAgY2xvc2VkaXIoZGlyKTsKICAgIHJldHVybiBuOwp9CgpzdGF0aWMgdWludDMyX3QgY2FwYWNpdHlfZm9yKGNvbnN0IGNoYXIgKmNwdV9yb290LCB1aW50NjRfdCBtYXNrKQp7CiAgICB1aW50MzJfdCBzY2FsZSA9IDA7CiAgICBpbnQgcm9vdCA9IG9wZW4oY3B1X3Jvb3QsIERJUl9GTEFHUyk7CiAgICBpZiAocm9vdCA8IDApIHJldHVybiAwOwogICAgZm9yIChpbnQgaSA9IDA7IG1hc2s7ICsraSwgbWFzayA+Pj0gMSkgewogICAgICAgIGlmICghKG1hc2sgJiAxKSkgY29udGludWU7CiAgICAgICAgY2hhciBwYXRoWzMyXTsKICAgICAgICBzbnByaW50ZihwYXRoLCBzaXplb2YgcGF0aCwgImNwdSVkIiwgaSk7CiAgICAgICAgaW50IGNwdSA9IG9wZW5hdChyb290LCBwYXRoLCBESVJfRkxBR1MpOwogICAgICAgIHVpbnQzMl90IHZhbHVlOwogICAgICAgIGJvb2wgb2sgPSBjcHUgPj0gMCAmJiB1bnNpZ25lZF9hdChjcHUsICJjcHVfY2FwYWNpdHkiLCAxMDI0LCAmdmFsdWUpICYmIHZhbHVlOwogICAgICAgIGlmIChjcHUgPj0gMCkgY2xvc2UoY3B1KTsKICAgICAgICBpZiAoIW9rIHx8IChzY2FsZSAmJiB2YWx1ZSAhPSBzY2FsZSkpIHsgc2NhbGUgPSAwOyBicmVhazsgfQogICAgICAgIHNjYWxlID0gdmFsdWU7CiAgICB9CiAgICBjbG9zZShyb290KTsKICAgIHJldHVybiBzY2FsZTsKfQoKc3RhdGljIGVudW0gZW1fYWJpIGxheW91dChpbnQgcHMsIGJvb2wgbXcpCnsKICAgIGludCBwZXJmID0gcHJlc2VuY2UocHMsICJwZXJmb3JtYW5jZSIpLCBza2lwID0gcHJlc2VuY2UocHMsICJpbmVmZmljaWVudCIpOwogICAgaWYgKG13KSByZXR1cm4gIXBlcmYgJiYgIXNraXAgPyBFTV9BQklfTEVHQUNZIDogRU1fQUJJX1VOS05PV047CiAgICBpZiAoc2tpcCAhPSAxKSByZXR1cm4gRU1fQUJJX1VOS05PV047CiAgICByZXR1cm4gcGVyZiA9PSAxID8gRU1fQUJJX01PREVSTiA6IHBlcmYgPT0gMCA/IEVNX0FCSV82MSA6IEVNX0FCSV9VTktOT1dOOwp9CgpzdGF0aWMgYm9vbCBnZXRfcG9pbnQoaW50IHBzLCB1bnNpZ25lZCBsb25nIGYsIGNvbnN0IHN0cnVjdCBlbV9jdXJ2ZSAqYywgc3RydWN0IGVtX3BvaW50ICpvdXQpCnsKICAgIGJvb2wgbXcgPSBjLT5hYmkgPT0gRU1fQUJJX0xFR0FDWTsKICAgIGNoYXIgY29zdFszMl0sICplbmQ7CiAgICB1aW50MzJfdCBraHosIHJhd19wb3dlcjsKICAgIGlmICghdW5zaWduZWRfYXQocHMsICJmcmVxdWVuY3kiLCAxMDAwMDAwMCwgJmtoeikgfHwga2h6ICE9IGYgfHwKICAgICAgICAhdW5zaWduZWRfYXQocHMsICJwb3dlciIsIG13ID8gNjU1MzUgOiA2NDAwMDAwMCwgJnJhd19wb3dlcikgfHwgIXJhd19wb3dlciB8fAogICAgICAgICFsaW5lX2F0KHBzLCAiY29zdCIsIGNvc3QsIHNpemVvZiBjb3N0KSB8fCBjb3N0WzBdIDwgJzAnIHx8IGNvc3RbMF0gPiAnOScpIHJldHVybiBmYWxzZTsKICAgIG91dC0+dXcgPSByYXdfcG93ZXI7CiAgICBlcnJubyA9IDA7CiAgICBvdXQtPmNvc3QgPSBzdHJ0b3VsbChjb3N0LCAmZW5kLCAxMCk7CiAgICBpZiAoZXJybm8gfHwgKmVuZCB8fCAhb3V0LT5jb3N0KSByZXR1cm4gZmFsc2U7CiAgICBvdXQtPmtoeiA9IGY7CiAgICBpZiAoIW13ICYmICF1bnNpZ25lZF9hdChwcywgImluZWZmaWNpZW50IiwgMSwgJm91dC0+c2tpcCkpIHJldHVybiBmYWxzZTsKICAgIGlmIChjLT5hYmkgPT0gRU1fQUJJX01PREVSTikgewogICAgICAgIHJldHVybiB1bnNpZ25lZF9hdChwcywgInBlcmZvcm1hbmNlIiwgMTAyNCwgJm91dC0+cGVyZikgJiYgb3V0LT5wZXJmICYmCiAgICAgICAgICAgICAgIG91dC0+Y29zdCA9PSBvdXQtPnV3ICogMTB1IC8gb3V0LT5wZXJmOwogICAgfQogICAgLyogUHJlLWNhcGFjaXR5IEFCSXMgb24gYXJtNjQ6IG1pbGxpV2F0dHMgKiAxMDAwICg1LngpLCB1VyAoNi4xKS4KICAgICAqIEtlZXAgdGhlIGFjdHVhbCBuYXRpdmUgY29zdC4gRm1heCAqIHBvd2VyIDw9IDYuNTU0ZTE0LCB1aW50NjRfdC4gKi8KICAgIGlmIChtdykgb3V0LT51dyAqPSAxMDAwOwogICAgb3V0LT5wZXJmID0gKHVpbnQzMl90KSgodWludDY0X3QpYy0+Y2FwYWNpdHlfc2NhbGUgKiBmIC8gYy0+ZW1fbWF4X2toeik7CiAgICByZXR1cm4gb3V0LT5wZXJmICYmIG91dC0+Y29zdCA9PSBjLT5lbV9tYXhfa2h6ICogb3V0LT51dyAvIGY7Cn0KCi8qIFNhbWUtY2x1c3RlciB1dGlsaXR5OiBtYXhpbWl6ZSB3KmNhcGFjaXR5L2NhcGFjaXR5X21heCAtIHBvd2VyL3Bvd2VyX21heC4KICogU2lnbmVkIHByb2R1Y3RzIDw9IDI1MCoxMDI0KjY1NTM1MDAwLiBObyBmbG9hdHMsIG5vIGNyb3NzLWNsdXN0ZXIgc2NvcmVzLiAqLwpzdGF0aWMgY29uc3QgaW50IHdlaWdodFtFTV9USUVSU10gPSB7NTUsIDEwMCwgMTUwLCAyNTB9OwpzdGF0aWMgaW50NjRfdCB1dGlsaXR5KGNvbnN0IHN0cnVjdCBlbV9wb2ludCAqcCwgY29uc3Qgc3RydWN0IGVtX3BvaW50ICp0b3AsIGVudW0gZW1fdGllciB0aWVyKQp7CiAgICByZXR1cm4gKGludDY0X3Qpd2VpZ2h0W3RpZXJdICogcC0+cGVyZiAqIHRvcC0+dXcgLSAoaW50NjRfdCkxMDAgKiBwLT51dyAqIHRvcC0+cGVyZjsKfQoKc3RhdGljIGJvb2wgZml0KHN0cnVjdCBlbV9jdXJ2ZSAqYywgaW50IG4pCnsKICAgIGNvbnN0IHN0cnVjdCBlbV9wb2ludCAqdG9wID0gJmMtPnBvaW50W24gLSAxXTsKICAgIGlmICh0b3AtPnNraXApIHJldHVybiBmYWxzZTsKICAgIGZvciAoaW50IGkgPSAwOyBpIDwgbjsgKytpKSB7CiAgICAgICAgY29uc3Qgc3RydWN0IGVtX3BvaW50ICpwID0gJmMtPnBvaW50W2ldOwogICAgICAgIGlmIChpICYmIChwLT5wZXJmIDw9IGMtPnBvaW50W2ktMV0ucGVyZiB8fCBwLT51dyA8PSBjLT5wb2ludFtpLTFdLnV3KSkgcmV0dXJuIGZhbHNlOwogICAgICAgIGlmICghcC0+c2tpcCkgKytjLT51c2FibGU7CiAgICB9CiAgICBpZiAoYy0+dXNhYmxlIDwgRU1fVElFUlMpIHJldHVybiBmYWxzZTsKICAgIGZvciAoaW50IHQgPSAwOyB0IDwgRU1fVElFUlM7ICsrdCkgewogICAgICAgIGludDY0X3QgYmVzdCA9IElOVDY0X01JTjsKICAgICAgICBmb3IgKGludCBpID0gMDsgaSA8IG47ICsraSkgewogICAgICAgICAgICBjb25zdCBzdHJ1Y3QgZW1fcG9pbnQgKnAgPSAmYy0+cG9pbnRbaV07CiAgICAgICAgICAgIGlmIChwLT5za2lwKSBjb250aW51ZTsKICAgICAgICAgICAgaW50NjRfdCBzY29yZSA9IHV0aWxpdHkocCwgdG9wLCB0KTsKICAgICAgICAgICAgaWYgKHNjb3JlID4gYmVzdCkgewogICAgICAgICAgICAgICAgYmVzdCA9IHNjb3JlOwogICAgICAgICAgICAgICAgYy0+cmVmZXJlbmNlW3RdID0gcC0+a2h6OwogICAgICAgICAgICB9CiAgICAgICAgfQogICAgfQogICAgYy0+Y291bnQgPSBuOwogICAgcmV0dXJuIHRydWU7Cn0KCnN0YXRpYyBib29sIHJlYWRfZG9tYWluKHN0cnVjdCBlbV9jdXJ2ZSAqYywgaW50IHBkLCBpbnQgcG9saWN5LCBjb25zdCBjaGFyICpjcHVfcm9vdCwKICAgICAgICAgICAgICAgICAgICAgICAgaW50IGlkLCB1aW50NjRfdCBtYXNrLCBib29sIG13LCBjb25zdCB1bnNpZ25lZCBsb25nICpyZWd1bGFyLCBpbnQgbikKewogICAgdW5zaWduZWQgbG9uZyBmcmVxW0VNX01BWF9TVEFURVNdLCBhZ2FpbltFTV9NQVhfU1RBVEVTXTsKICAgIGludCBzdGF0ZXMgPSBlbnVtZXJhdGUocGQsIGZyZXEpOwogICAgaWYgKHN0YXRlcyA8IG4pIHJldHVybiBmYWxzZTsKICAgIGMtPmVtX21heF9raHogPSBmcmVxW3N0YXRlcyAtIDFdOwogICAgdWludDY0X3QgbWluX2Nvc3QgPSBVSU5UNjRfTUFYOwogICAgaW50IHBvcyA9IG47CiAgICBmb3IgKGludCBpID0gc3RhdGVzIC0gMTsgaSA+PSAwOyAtLWkpIHsKICAgICAgICBjaGFyIGRpcls0OF07CiAgICAgICAgc25wcmludGYoZGlyLCBzaXplb2YgZGlyLCAicHM6JWx1IiwgZnJlcVtpXSk7CiAgICAgICAgaW50IHBzID0gb3BlbmF0KHBkLCBkaXIsIERJUl9GTEFHUyk7CiAgICAgICAgaWYgKHBzIDwgMCkgcmV0dXJuIGZhbHNlOwogICAgICAgIGVudW0gZW1fYWJpIHR5cGUgPSBsYXlvdXQocHMsIG13KTsKICAgICAgICBpZiAoaSA9PSBzdGF0ZXMgLSAxKSB7CiAgICAgICAgICAgIGMtPmFiaSA9IHR5cGU7CiAgICAgICAgICAgIGlmICh0eXBlID09IEVNX0FCSV9MRUdBQ1kgfHwgdHlwZSA9PSBFTV9BQklfNjEpIHsKICAgICAgICAgICAgICAgIGMtPmNhcGFjaXR5X3NvdXJjZSA9IEVNX0NBUF9DUFVfQ0FQQUNJVFk7CiAgICAgICAgICAgICAgICBjLT5jYXBhY2l0eV9zY2FsZSA9IGNhcGFjaXR5X2ZvcihjcHVfcm9vdCwgbWFzayk7CiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgc3RydWN0IGVtX3BvaW50IHBvaW50ID0gezB9OwogICAgICAgIGJvb2wgb2sgPSB0eXBlICE9IEVNX0FCSV9VTktOT1dOICYmIHR5cGUgPT0gYy0+YWJpICYmIGdldF9wb2ludChwcywgZnJlcVtpXSwgYywgJnBvaW50KTsKICAgICAgICBjbG9zZShwcyk7CiAgICAgICAgaWYgKCFvaykgcmV0dXJuIGZhbHNlOwogICAgICAgIC8qIDUueCBleHBvc2VzIG5vIHNraXAgZmxhZy4gS2VybmVsIDYuMSBzdGlsbCBoYXMgdGhhdCBmbGFnOyByZXF1aXJlCiAgICAgICAgICogYWdyZWVtZW50IGluc3RlYWQgb2Ygc2lsZW50bHkgcmVwbGFjaW5nIGRhdGEgZnJvbSBhbiBPRU0gZm9yay4gKi8KICAgICAgICBpZiAodHlwZSA9PSBFTV9BQklfTEVHQUNZKSBwb2ludC5za2lwID0gcG9pbnQuY29zdCA+PSBtaW5fY29zdDsKICAgICAgICBpZiAodHlwZSA9PSBFTV9BQklfNjEgJiYgcG9pbnQuc2tpcCAhPSAocG9pbnQuY29zdCA+PSBtaW5fY29zdCkpIHJldHVybiBmYWxzZTsKICAgICAgICBpZiAocG9pbnQuY29zdCA8IG1pbl9jb3N0KSBtaW5fY29zdCA9IHBvaW50LmNvc3Q7CiAgICAgICAgaWYgKHBvcyAmJiByZWd1bGFyW3BvcyAtIDFdID09IGZyZXFbaV0pIGMtPnBvaW50Wy0tcG9zXSA9IHBvaW50OwogICAgICAgIGVsc2UgaWYgKHBvcyAmJiByZWd1bGFyW3BvcyAtIDFdID4gZnJlcVtpXSkgcmV0dXJuIGZhbHNlOwogICAgICAgIC8qIEV4dHJhIEVNIHN0YXRlcyBvdXRzaWRlIHRoZSBhdmFpbGFibGUgc2V0IG5ldmVyIGJlY29tZSB0YXJnZXRzLiAqLwogICAgfQogICAgYm9vbCBtd19hZnRlcjsKICAgIGlmIChwb3MgfHwgZW51bWVyYXRlKHBkLCBhZ2FpbikgIT0gc3RhdGVzIHx8IG1lbWNtcChmcmVxLCBhZ2FpbiwgKHNpemVfdClzdGF0ZXMgKiBzaXplb2YgKmZyZXEpIHx8CiAgICAgICAgbWF0Y2hpbmdfZG9tYWluKHBkLCBwb2xpY3ksIGlkLCAmbXdfYWZ0ZXIpICE9IG1hc2sgfHwgbXdfYWZ0ZXIgIT0gbXcgfHwKICAgICAgICAoYy0+Y2FwYWNpdHlfc2NhbGUgJiYgYy0+Y2FwYWNpdHlfc2NhbGUgIT0gY2FwYWNpdHlfZm9yKGNwdV9yb290LCBtYXNrKSkpIHJldHVybiBmYWxzZTsKICAgIHJldHVybiBtYXRjaGluZ190YWJsZShwb2xpY3ksIHJlZ3VsYXIsIG4sIHJlZ3VsYXJbbiAtIDFdKSAmJiBmaXQoYywgbik7Cn0KCnZvaWQgZW1fbG9hZChzdHJ1Y3QgZW1fY3VydmUgKmMsIGludCByb290LCBjb25zdCBjaGFyICpjcHVfcm9vdCwgaW50IGlkLAogICAgICAgICAgICAgY29uc3QgdW5zaWduZWQgbG9uZyAqZnJlcXVlbmNpZXMsIGludCBuLCB1bnNpZ25lZCBsb25nIG1heGltdW0pCnsKICAgICpjID0gKHN0cnVjdCBlbV9jdXJ2ZSl7MH07CiAgICBpZiAocm9vdCA8IDAgfHwgaWQgPCAwIHx8IGlkID49IDY0IHx8IG4gPCBFTV9USUVSUyB8fCBuID4gRU1fTUFYX1BPSU5UUykgcmV0dXJuOwogICAgY2hhciBwYXRoW1BBVEhfTUFYXTsKICAgIGludCBsZW4gPSBzbnByaW50ZihwYXRoLCBzaXplb2YgcGF0aCwgIiVzL2NwdWZyZXEvcG9saWN5JWQiLCBjcHVfcm9vdCwgaWQpOwogICAgaWYgKGxlbiA8PSAwIHx8IChzaXplX3QpbGVuID49IHNpemVvZiBwYXRoKSByZXR1cm47CiAgICBpbnQgcG9saWN5ID0gb3BlbihwYXRoLCBESVJfRkxBR1MpOwogICAgaWYgKHBvbGljeSA8IDApIHJldHVybjsKICAgIHNucHJpbnRmKHBhdGgsIHNpemVvZiBwYXRoLCAiY3B1JWQiLCBpZCk7CiAgICBpbnQgcGQgPSBvcGVuYXQocm9vdCwgcGF0aCwgRElSX0ZMQUdTKTsKICAgIGVudW0gZW1fcmVzdWx0IHJlc3VsdCA9IEVNX01JU1NJTkc7CiAgICBpZiAocGQgPj0gMCkgewogICAgICAgIGJvb2wgbXcgPSBmYWxzZTsKICAgICAgICB1aW50NjRfdCBtYXNrID0gbWF0Y2hpbmdfZG9tYWluKHBkLCBwb2xpY3ksIGlkLCAmbXcpOwogICAgICAgIGlmICghbWFzaykgcmVzdWx0ID0gRU1fQkFEX0RPTUFJTjsKICAgICAgICBlbHNlIGlmICghbWF0Y2hpbmdfdGFibGUocG9saWN5LCBmcmVxdWVuY2llcywgbiwgbWF4aW11bSkpIHJlc3VsdCA9IEVNX0JBRF9UQUJMRTsKICAgICAgICBlbHNlIGlmIChyZWFkX2RvbWFpbihjLCBwZCwgcG9saWN5LCBjcHVfcm9vdCwgaWQsIG1hc2ssIG13LCBmcmVxdWVuY2llcywgbikpCiAgICAgICAgICAgIHJlc3VsdCA9IEVNX1JFQURZOwogICAgICAgIGVsc2UgcmVzdWx0ID0gRU1fQkFEX1BPSU5UOwogICAgICAgIGNsb3NlKHBkKTsKICAgIH0KICAgIGNsb3NlKHBvbGljeSk7CiAgICBpZiAocmVzdWx0ICE9IEVNX1JFQURZKSAqYyA9IChzdHJ1Y3QgZW1fY3VydmUpezB9OwogICAgYy0+c3RhdHVzID0gcmVzdWx0Owp9Cgpjb25zdCBjaGFyICplbV9tb2RlX25hbWUoZW51bSBlbV9tb2RlIG1vZGUpCnsKICAgIHJldHVybiBtb2RlID09IEVNX0FQUExZID8gImFwcGx5IiA6IG1vZGUgPT0gRU1fT0JTRVJWRSA/ICJvYnNlcnZlIiA6ICJvZmYiOwp9Cgpjb25zdCBjaGFyICplbV9hYmlfbmFtZShlbnVtIGVtX2FiaSBhYmkpCnsKICAgIHN3aXRjaCAoYWJpKSB7CiAgICBjYXNlIEVNX0FCSV9NT0RFUk46IHJldHVybiAiY2FwYWNpdHlfdXciOwogICAgY2FzZSBFTV9BQklfNjE6IHJldHVybiAiZnJlcV91dyI7CiAgICBjYXNlIEVNX0FCSV9MRUdBQ1k6IHJldHVybiAiZnJlcV9tdyI7CiAgICBkZWZhdWx0OiByZXR1cm4gIm5vbmUiOwogICAgfQp9Cgp2b2lkIGVtX3ByaW50X3BvbGljeShjb25zdCBzdHJ1Y3QgZW1fY3VydmUgKmMsIGludCBpZCkKewogICAgc3RhdGljIGNvbnN0IGNoYXIgKmNvbnN0IHJlYXNvbltdID0geyJtaXNzaW5nIiwgImZyZXF1ZW5jeV90YWJsZSIsICJkb21haW4iLCAiY3VydmUiLCAicmVhZHkifTsKICAgIGJvb2wgcmVhZHkgPSBjLT5zdGF0dXMgPT0gRU1fUkVBRFk7CiAgICBwcmludGYoIntcInBvbFwiOlwicG9saWN5JWRcIixcInN0YXR1c1wiOlwiJXNcIixcInJlZ3VsYXJcIjolZCxcInVzYWJsZVwiOiVkLCIKICAgICAgICAgICAiXCJhYmlcIjpcIiVzXCIsXCJjYXBhY2l0eV9zb3VyY2VcIjpcIiVzXCIsXCJpbmVmZmljaWVudF9zb3VyY2VcIjpcIiVzXCIsIgogICAgICAgICAgICJcImNvc3RfYmFzaXNcIjpcIiVzXCIsXCJlbV9tYXhfa2h6XCI6JSIgUFJJdTY0ICIsXCJyZWZlcmVuY2Vfa2h6XCI6IiwKICAgICAgICAgICBpZCwgcmVhc29uW2MtPnN0YXR1c10sIGMtPmNvdW50LCBjLT51c2FibGUsIGVtX2FiaV9uYW1lKGMtPmFiaSksCiAgICAgICAgICAgIXJlYWR5ID8gIm5vbmUiIDogYy0+Y2FwYWNpdHlfc291cmNlID09IEVNX0NBUF9OQVRJVkUgPyAia2VybmVsIiA6ICJjcHVfY2FwYWNpdHlfc2NhbGVkIiwKICAgICAgICAgICAhcmVhZHkgPyAibm9uZSIgOiBjLT5hYmkgPT0gRU1fQUJJX0xFR0FDWSA/ICJjb21wdXRlZCIgOiAia2VybmVsIiwKICAgICAgICAgICAhcmVhZHkgPyAibm9uZSIgOiBjLT5hYmkgPT0gRU1fQUJJX01PREVSTiA/ICIxMHV3X3Blcl9jYXBhY2l0eSIgOiAicG93ZXJfdGltZXNfZm1heF9vdmVyX2ZyZXF1ZW5jeSIsCiAgICAgICAgICAgYy0+ZW1fbWF4X2toeik7CiAgICBpZiAoYy0+c3RhdHVzICE9IEVNX1JFQURZKSB7IGZwdXRzKCJudWxsLFwicG9pbnRzXCI6W119Iiwgc3Rkb3V0KTsgcmV0dXJuOyB9CiAgICBwcmludGYoIntcImVjb1wiOiVsdSxcImJhbGFuY2VkXCI6JWx1LFwicGVyZm9ybWFuY2VcIjolbHUsXCJmYXN0XCI6JWx1fSxcInBvaW50c1wiOlsiLAogICAgICAgICAgIGMtPnJlZmVyZW5jZVtFTV9FQ09dLCBjLT5yZWZlcmVuY2VbRU1fQkFMQU5DRURdLCBjLT5yZWZlcmVuY2VbRU1fUEVSRl0sIGMtPnJlZmVyZW5jZVtFTV9GQVNUXSk7CiAgICBmb3IgKGludCBpID0gMDsgaSA8IGMtPmNvdW50OyArK2kpIHsKICAgICAgICBjb25zdCBzdHJ1Y3QgZW1fcG9pbnQgKnAgPSBjLT5wb2ludCArIGk7CiAgICAgICAgcHJpbnRmKCIlc1slbHUsJXUsJXUsJSIgUFJJdTY0ICIsJXVdIiwgaSA/ICIsIiA6ICIiLCBwLT5raHosIHAtPnBlcmYsIHAtPnV3LCBwLT5jb3N0LCBwLT5za2lwKTsKICAgIH0KICAgIGZwdXRzKCJdfSIsIHN0ZG91dCk7Cn0KCnVuc2lnbmVkIGxvbmcgZW1fc3VnZ2VzdChjb25zdCBzdHJ1Y3QgZW1fY3VydmUgKmMsIHVuc2lnbmVkIGxvbmcgYmFzZSwgZW51bSBzbWFydF9zdGF0ZSBzdGF0ZSkKewogICAgaWYgKGMtPnN0YXR1cyAhPSBFTV9SRUFEWSB8fCAoc3RhdGUgIT0gU01BUlRfTElHSFRfSURMRSAmJiBzdGF0ZSAhPSBTTUFSVF9NT0RFUkFURSkpIHJldHVybiBiYXNlOwogICAgYm9vbCBsaWdodCA9IHN0YXRlID09IFNNQVJUX0xJR0hUX0lETEU7CiAgICBlbnVtIGVtX3RpZXIgdGllciA9IGxpZ2h0ID8gRU1fRUNPIDogRU1fQkFMQU5DRUQ7CiAgICBpZiAoYmFzZSA8PSBjLT5yZWZlcmVuY2VbdGllcl0pIHJldHVybiBiYXNlOwogICAgZm9yIChpbnQgaSA9IDE7IGkgPCBjLT5jb3VudDsgKytpKSB7CiAgICAgICAgY29uc3Qgc3RydWN0IGVtX3BvaW50ICpoaSA9IGMtPnBvaW50ICsgaSwgKmxvID0gaGkgLSAxLCAqdG9wID0gYy0+cG9pbnQgKyBjLT5jb3VudCAtIDE7CiAgICAgICAgaWYgKGhpLT5raHogIT0gYmFzZSkgY29udGludWU7CiAgICAgICAgaWYgKGhpLT5za2lwIHx8IGxvLT5za2lwIHx8IGxvLT5wZXJmICogMTAwdSA8IGhpLT5wZXJmICogKGxpZ2h0ID8gOTJ1IDogOTV1KSB8fAogICAgICAgICAgICAodWludDY0X3QpbG8tPmNvc3QgKiAxMDAgPiAodWludDY0X3QpaGktPmNvc3QgKiAobGlnaHQgPyA5NyA6IDk2KSB8fAogICAgICAgICAgICB1dGlsaXR5KGxvLCB0b3AsIHRpZXIpIDw9IHV0aWxpdHkoaGksIHRvcCwgdGllcikpIHJldHVybiBiYXNlOwogICAgICAgIHJldHVybiBsby0+a2h6OwogICAgfQogICAgcmV0dXJuIGJhc2U7Cn0KCmVudW0gZW1fYWN0aW9uIGVtX2dhdGUoc3RydWN0IGVtX3dpbmRvdyAqdywgY29uc3Qgc3RydWN0IHNtYXJ0X3NhbXBsZSAqcywKICAgICAgICAgICAgICAgICAgICAgICBlbnVtIHNtYXJ0X3N0YXRlIHN0YXRlLCBjb25zdCBjaGFyICpmZywgdW5zaWduZWQgaW50IGdlbmVyYXRpb24pCnsKICAgIGlmICghZmcgfHwgISpmZyB8fCBzdHJsZW4oZmcpID49IHNpemVvZiB3LT5wYWNrYWdlIHx8ICFzLT5zY3JlZW5fb24gfHwgIXMtPmRpc2NoYXJnaW5nIHx8CiAgICAgICAgcy0+Z2FtZSB8fCBzLT5leGVtcHQgfHwgcy0+c2tpcF9sZWFybmluZyB8fCBzLT5tcyA8PSAwIHx8CiAgICAgICAgcy0+aW50ZXJ2YWxfc2VjIDwgMSB8fCBzLT5pbnRlcnZhbF9zZWMgPiA1IHx8CiAgICAgICAgcy0+Y3B1X3BjdCA8IDAgfHwgcy0+Y3B1X3BlYWtfcGN0IDwgMCB8fCBzLT5ncHVfcGN0IDwgMCB8fAogICAgICAgIChzLT5za2luX21jIDwgNTAwMCAmJiBzLT5zb2NfbWMgPCA1MDAwKSkgewogICAgICAgICp3ID0gKHN0cnVjdCBlbV93aW5kb3cpezB9OwogICAgICAgIHJldHVybiBFTV9CWVBBU1M7CiAgICB9CiAgICBib29sIHNhbWUgPSB3LT5sYXN0X21zID4gMCAmJiBnZW5lcmF0aW9uID09IHctPmdlbmVyYXRpb24gJiYgIXN0cmNtcCh3LT5wYWNrYWdlLCBmZykgJiYKICAgICAgICAgICAgICAgIHMtPm1zID4gdy0+bGFzdF9tcyAmJiBzLT5tcyAtIHctPmxhc3RfbXMgPD0gMjAwMCAqIHMtPmludGVydmFsX3NlYyArIDUwMDsKICAgIGlmICghc2FtZSkgewogICAgICAgICp3ID0gKHN0cnVjdCBlbV93aW5kb3cpey5nZW5lcmF0aW9uID0gZ2VuZXJhdGlvbn07CiAgICAgICAgc3RyY3B5KHctPnBhY2thZ2UsIGZnKTsKICAgIH0KICAgIHctPmxhc3RfbXMgPSBzLT5tczsKICAgIC8qIEhvbGQgb25seSBhbiBhbHJlYWR5IHNlbGVjdGVkIGNlaWxpbmcgaW4gdGhlIHNhbWUgaG90IGVwaXNvZGUuIE5ldmVyCiAgICAgKiByZWNvbXB1dGUgYSBsb3dlciBjZWlsaW5nIGZyb20gYSBwcmV2aW91cyBFTSByZXN1bHQuICovCiAgICBpZiAoc3RhdGUgPT0gU01BUlRfU1VTVEFJTkVEKSB7CiAgICAgICAgdy0+c3RyZWFrID0gMDsKICAgICAgICByZXR1cm4gc2FtZSA/IEVNX0hPTEQgOiBFTV9CWVBBU1M7CiAgICB9CiAgICBpZiAoKHN0YXRlICE9IFNNQVJUX0xJR0hUX0lETEUgJiYgc3RhdGUgIT0gU01BUlRfTU9ERVJBVEUpIHx8CiAgICAgICAgcy0+Y3B1X3BjdCA+IDM1IHx8IHMtPmNwdV9wZWFrX3BjdCA+IDYwIHx8IHMtPmdwdV9wY3QgPiA0MCB8fAogICAgICAgIHMtPnNraW5fbWMgPj0gNDAwMDAgfHwgcy0+c29jX21jID49IDc1MDAwKSB7CiAgICAgICAgdy0+c3RyZWFrID0gMDsKICAgICAgICByZXR1cm4gRU1fQllQQVNTOwogICAgfQogICAgaWYgKHctPnN0cmVhayA8IDMpICsrdy0+c3RyZWFrOwogICAgcmV0dXJuIHctPnN0cmVhayA9PSAzID8gRU1fQ09NUEFSRSA6IEVNX0JZUEFTUzsKfQo=
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#define _GNU_SOURCE
+#include "energy_plan.h"
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <limits.h>
+#include <linux/magic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/vfs.h>
+#include <unistd.h>
+
+#define DIR_FLAGS (O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+
+int em_open_root(void)
+{
+#ifdef KTU_FIXTURE_EM_ROOT
+    /* Compile-time virtual tree for tests. Never a runtime path override. */
+    return open(KTU_FIXTURE_EM_ROOT, DIR_FLAGS);
+#else
+    FILE *mounts = fopen("/proc/self/mounts", "re");
+    if (!mounts) return -1;
+    int root = -1;
+    char line[4096];
+    while (fgets(line, sizeof line, mounts)) {
+        if (!strchr(line, '\n')) {
+            int c;
+            while ((c = fgetc(mounts)) != EOF && c != '\n') {}
+            continue;
+        }
+        char *next = NULL;
+        if (!strtok_r(line, " ", &next)) continue;
+        char *path = strtok_r(NULL, " ", &next), *type = strtok_r(NULL, " ", &next);
+        if (!path || !type || strcmp(type, "debugfs") || *path != '/' || strchr(path, '\\')) continue;
+        int fd = open(path, DIR_FLAGS);
+        if (fd < 0) continue;
+        struct statfs st;
+        if (fstatfs(fd, &st) == 0 && st.f_type == DEBUGFS_MAGIC)
+            root = openat(fd, "energy_model", DIR_FLAGS);
+        close(fd);
+        if (root < 0) continue;
+        if (fstatfs(root, &st) == 0 && st.f_type == DEBUGFS_MAGIC) break;
+        close(root);
+        root = -1;
+    }
+    fclose(mounts);
+    return root;
+#endif
+}
+
+/* Never trust the first token of a partial or multi-line read. */
+static bool line_at(int dir, const char *file, char *dst, size_t size)
+{
+    int fd = openat(dir, file, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return false;
+    struct stat st;
+    bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode);
+    size_t used = 0;
+    while (ok && used < size) {
+        ssize_t n = read(fd, dst + used, size - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { ok = n == 0; break; }
+        used += (size_t)n;
+    }
+    close(fd);
+    if (!ok || !used || used == size || memchr(dst, 0, used) || dst[used - 1] != '\n') return false;
+    dst[--used] = 0;
+    return used && !strchr(dst, '\n');
+}
+
+static bool unsigned_at(int dir, const char *name, unsigned int hi, uint32_t *out)
+{
+    char buf[32], *end;
+    if (!line_at(dir, name, buf, sizeof buf) || buf[0] < '0' || buf[0] > '9') return false;
+    errno = 0;
+    unsigned long x = strtoul(buf, &end, 10);
+    if (errno || *end || x > hi) return false;
+    *out = (uint32_t)x;
+    return true;
+}
+
+/* sysfs uses space-separated numbers; EM uses a cpulist (e.g. 0-3,5). */
+static uint64_t cpu_mask(const char *p, bool list)
+{
+    uint64_t result = 0;
+    const char sep = list ? ',' : ' ';
+    while (*p) {
+        char *end;
+        if (*p < '0' || *p > '9') return 0;
+        unsigned long lo = strtoul(p, &end, 10), hi = lo;
+        if (list && *end == '-') {
+            if (end[1] < '0' || end[1] > '9') return 0;
+            hi = strtoul(end + 1, &end, 10);
+        }
+        if (hi >= 64 || lo > hi) return 0;
+        for (unsigned long i = lo; i <= hi; ++i) {
+            uint64_t bit = UINT64_C(1) << i;
+            if (bit & result) return 0;
+            result |= bit;
+        }
+        if (!*end) break;
+        if (*end != sep || !end[1]) return 0;
+        p = end + 1;
+    }
+    return result;
+}
+
+/* Only a real ENOENT can select an older layout. A broken file, link or
+ * access denial is never evidence of a different ABI. */
+static int presence(int fd, const char *name)
+{
+    struct stat st;
+    if (!fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW)) return S_ISREG(st.st_mode) ? 1 : -1;
+    return errno == ENOENT ? 0 : -1;
+}
+
+static uint64_t matching_domain(int pd, int policy, int id, bool *mw)
+{
+    char buf[256];
+    int flags = presence(pd, "flags"), units = presence(pd, "units");
+    if (flags == 1 && units == 0) {
+        if (!line_at(pd, "flags", buf, sizeof buf) ||
+            (strcmp(buf, "0x1") && strcmp(buf, "0x3"))) return 0;
+        *mw = false;
+    } else if (flags == 0 && units == 1) {
+        if (!line_at(pd, "units", buf, sizeof buf) || strcmp(buf, "milliWatts")) return 0;
+        *mw = true;
+    } else return 0;
+    if (!line_at(pd, "cpus", buf, sizeof buf)) return 0;
+    uint64_t mask = cpu_mask(buf, true);
+    if (!(mask & (UINT64_C(1) << id)) || !line_at(policy, "related_cpus", buf, sizeof buf) ||
+        mask != cpu_mask(buf, false)) return 0;
+    return mask;
+}
+
+/* Cross-check the complete, unique, regular OPP set against the original
+ * sysfs node. Never fill a missing point from boost or cpuinfo_max_freq. */
+static bool matching_table(int policy, const unsigned long *f, int n, unsigned long top)
+{
+    char buf[2048];
+    if (n < EM_TIERS || n > EM_MAX_POINTS || f[n - 1] != top ||
+        !line_at(policy, "scaling_available_frequencies", buf, sizeof buf)) return false;
+    for (int i = 0; i < n; ++i)
+        if (f[i] < 10000 || f[i] > 10000000 || (i && f[i - 1] >= f[i])) return false;
+    int count = 0;
+    bool seen[EM_MAX_POINTS] = {false};
+    char *rest = NULL;
+    for (char *p = strtok_r(buf, " \t", &rest); p; p = strtok_r(NULL, " \t", &rest)) {
+        if (*p < '0' || *p > '9') return false;
+        char *end;
+        unsigned long v = strtoul(p, &end, 10);
+        int i = 0;
+        while (i < n && f[i] != v) ++i;
+        if (*end || i == n || seen[i]) return false;
+        seen[i] = true;
+        ++count;
+    }
+    return count == n;
+}
+
+/* EM maximum can include boost states excluded by cpufreq. Check all of
+ * them when inferring units, performance and non-adjacent dominance. */
+static int enumerate(int pd, unsigned long *freq)
+{
+    int copy = openat(pd, ".", DIR_FLAGS);
+    if (copy < 0) return -1;
+    DIR *dir = fdopendir(copy);
+    if (!dir) { close(copy); return -1; }
+    int n = 0, budget = EM_MAX_STATES + 16;
+    for (;;) {
+        errno = 0;
+        struct dirent *e = readdir(dir);
+        if (!e) { if (errno) n = -1; break; }
+        if (--budget < 0) { n = -1; break; }
+        if (strncmp(e->d_name, "ps:", 3)) continue;
+        char *s = e->d_name + 3, *end;
+        unsigned long f = strtoul(s, &end, 10);
+        if (*s < '1' || *s > '9' || *end || errno || n == EM_MAX_STATES ||
+            f < 10000 || f > 10000000) { n = -1; break; }
+        int pos = n;
+        while (pos && freq[pos - 1] > f) { freq[pos] = freq[pos - 1]; --pos; }
+        if (pos && freq[pos - 1] == f) { n = -1; break; }
+        freq[pos] = f;
+        ++n;
+    }
+    closedir(dir);
+    return n;
+}
+
+static uint32_t capacity_for(const char *cpu_root, uint64_t mask)
+{
+    uint32_t scale = 0;
+    int root = open(cpu_root, DIR_FLAGS);
+    if (root < 0) return 0;
+    for (int i = 0; mask; ++i, mask >>= 1) {
+        if (!(mask & 1)) continue;
+        char path[32];
+        snprintf(path, sizeof path, "cpu%d", i);
+        int cpu = openat(root, path, DIR_FLAGS);
+        uint32_t value;
+        bool ok = cpu >= 0 && unsigned_at(cpu, "cpu_capacity", 1024, &value) && value;
+        if (cpu >= 0) close(cpu);
+        if (!ok || (scale && value != scale)) { scale = 0; break; }
+        scale = value;
+    }
+    close(root);
+    return scale;
+}
+
+static enum em_abi layout(int ps, bool mw)
+{
+    int perf = presence(ps, "performance"), skip = presence(ps, "inefficient");
+    if (mw) return !perf && !skip ? EM_ABI_LEGACY : EM_ABI_UNKNOWN;
+    if (skip != 1) return EM_ABI_UNKNOWN;
+    return perf == 1 ? EM_ABI_MODERN : perf == 0 ? EM_ABI_61 : EM_ABI_UNKNOWN;
+}
+
+static bool get_point(int ps, unsigned long f, const struct em_curve *c, struct em_point *out)
+{
+    bool mw = c->abi == EM_ABI_LEGACY;
+    char cost[32], *end;
+    uint32_t khz, raw_power;
+    if (!unsigned_at(ps, "frequency", 10000000, &khz) || khz != f ||
+        !unsigned_at(ps, "power", mw ? 65535 : 64000000, &raw_power) || !raw_power ||
+        !line_at(ps, "cost", cost, sizeof cost) || cost[0] < '0' || cost[0] > '9') return false;
+    out->uw = raw_power;
+    errno = 0;
+    out->cost = strtoull(cost, &end, 10);
+    if (errno || *end || !out->cost) return false;
+    out->khz = f;
+    if (!mw && !unsigned_at(ps, "inefficient", 1, &out->skip)) return false;
+    if (c->abi == EM_ABI_MODERN) {
+        return unsigned_at(ps, "performance", 1024, &out->perf) && out->perf &&
+               out->cost == out->uw * 10u / out->perf;
+    }
+    /* Pre-capacity ABIs on arm64: milliWatts * 1000 (5.x), uW (6.1).
+     * Keep the actual native cost. Fmax * power <= 6.554e14, uint64_t. */
+    if (mw) out->uw *= 1000;
+    out->perf = (uint32_t)((uint64_t)c->capacity_scale * f / c->em_max_khz);
+    return out->perf && out->cost == c->em_max_khz * out->uw / f;
+}
+
+/* Same-cluster utility: maximize w*capacity/capacity_max - power/power_max.
+ * Signed products <= 250*1024*65535000. No floats, no cross-cluster scores. */
+static const int weight[EM_TIERS] = {55, 100, 150, 250};
+static int64_t utility(const struct em_point *p, const struct em_point *top, enum em_tier tier)
+{
+    return (int64_t)weight[tier] * p->perf * top->uw - (int64_t)100 * p->uw * top->perf;
+}
+
+static bool fit(struct em_curve *c, int n)
+{
+    const struct em_point *top = &c->point[n - 1];
+    if (top->skip) return false;
+    for (int i = 0; i < n; ++i) {
+        const struct em_point *p = &c->point[i];
+        if (i && (p->perf <= c->point[i-1].perf || p->uw <= c->point[i-1].uw)) return false;
+        if (!p->skip) ++c->usable;
+    }
+    if (c->usable < EM_TIERS) return false;
+    for (int t = 0; t < EM_TIERS; ++t) {
+        int64_t best = INT64_MIN;
+        for (int i = 0; i < n; ++i) {
+            const struct em_point *p = &c->point[i];
+            if (p->skip) continue;
+            int64_t score = utility(p, top, t);
+            if (score > best) {
+                best = score;
+                c->reference[t] = p->khz;
+            }
+        }
+    }
+    c->count = n;
+    return true;
+}
+
+static bool read_domain(struct em_curve *c, int pd, int policy, const char *cpu_root,
+                        int id, uint64_t mask, bool mw, const unsigned long *regular, int n)
+{
+    unsigned long freq[EM_MAX_STATES], again[EM_MAX_STATES];
+    int states = enumerate(pd, freq);
+    if (states < n) return false;
+    c->em_max_khz = freq[states - 1];
+    uint64_t min_cost = UINT64_MAX;
+    int pos = n;
+    for (int i = states - 1; i >= 0; --i) {
+        char dir[48];
+        snprintf(dir, sizeof dir, "ps:%lu", freq[i]);
+        int ps = openat(pd, dir, DIR_FLAGS);
+        if (ps < 0) return false;
+        enum em_abi type = layout(ps, mw);
+        if (i == states - 1) {
+            c->abi = type;
+            if (type == EM_ABI_LEGACY || type == EM_ABI_61) {
+                c->capacity_source = EM_CAP_CPU_CAPACITY;
+                c->capacity_scale = capacity_for(cpu_root, mask);
+            }
+        }
+        struct em_point point = {0};
+        bool ok = type != EM_ABI_UNKNOWN && type == c->abi && get_point(ps, freq[i], c, &point);
+        close(ps);
+        if (!ok) return false;
+        /* 5.x exposes no skip flag. Kernel 6.1 still has that flag; require
+         * agreement instead of silently replacing data from an OEM fork. */
+        if (type == EM_ABI_LEGACY) point.skip = point.cost >= min_cost;
+        if (type == EM_ABI_61 && point.skip != (point.cost >= min_cost)) return false;
+        if (point.cost < min_cost) min_cost = point.cost;
+        if (pos && regular[pos - 1] == freq[i]) c->point[--pos] = point;
+        else if (pos && regular[pos - 1] > freq[i]) return false;
+        /* Extra EM states outside the available set never become targets. */
+    }
+    bool mw_after;
+    if (pos || enumerate(pd, again) != states || memcmp(freq, again, (size_t)states * sizeof *freq) ||
+        matching_domain(pd, policy, id, &mw_after) != mask || mw_after != mw ||
+        (c->capacity_scale && c->capacity_scale != capacity_for(cpu_root, mask))) return false;
+    return matching_table(policy, regular, n, regular[n - 1]) && fit(c, n);
+}
+
+void em_load(struct em_curve *c, int root, const char *cpu_root, int id,
+             const unsigned long *frequencies, int n, unsigned long maximum)
+{
+    *c = (struct em_curve){0};
+    if (root < 0 || id < 0 || id >= 64 || n < EM_TIERS || n > EM_MAX_POINTS) return;
+    char path[PATH_MAX];
+    int len = snprintf(path, sizeof path, "%s/cpufreq/policy%d", cpu_root, id);
+    if (len <= 0 || (size_t)len >= sizeof path) return;
+    int policy = open(path, DIR_FLAGS);
+    if (policy < 0) return;
+    snprintf(path, sizeof path, "cpu%d", id);
+    int pd = openat(root, path, DIR_FLAGS);
+    enum em_result result = EM_MISSING;
+    if (pd >= 0) {
+        bool mw = false;
+        uint64_t mask = matching_domain(pd, policy, id, &mw);
+        if (!mask) result = EM_BAD_DOMAIN;
+        else if (!matching_table(policy, frequencies, n, maximum)) result = EM_BAD_TABLE;
+        else if (read_domain(c, pd, policy, cpu_root, id, mask, mw, frequencies, n))
+            result = EM_READY;
+        else result = EM_BAD_POINT;
+        close(pd);
+    }
+    close(policy);
+    if (result != EM_READY) *c = (struct em_curve){0};
+    c->status = result;
+}
+
+const char *em_mode_name(enum em_mode mode)
+{
+    return mode == EM_APPLY ? "apply" : mode == EM_OBSERVE ? "observe" : "off";
+}
+
+const char *em_abi_name(enum em_abi abi)
+{
+    switch (abi) {
+    case EM_ABI_MODERN: return "capacity_uw";
+    case EM_ABI_61: return "freq_uw";
+    case EM_ABI_LEGACY: return "freq_mw";
+    default: return "none";
+    }
+}
+
+void em_print_policy(const struct em_curve *c, int id)
+{
+    static const char *const reason[] = {"missing", "frequency_table", "domain", "curve", "ready"};
+    bool ready = c->status == EM_READY;
+    printf("{\"pol\":\"policy%d\",\"status\":\"%s\",\"regular\":%d,\"usable\":%d,"
+           "\"abi\":\"%s\",\"capacity_source\":\"%s\",\"inefficient_source\":\"%s\","
+           "\"cost_basis\":\"%s\",\"em_max_khz\":%" PRIu64 ",\"reference_khz\":",
+           id, reason[c->status], c->count, c->usable, em_abi_name(c->abi),
+           !ready ? "none" : c->capacity_source == EM_CAP_NATIVE ? "kernel" : "cpu_capacity_scaled",
+           !ready ? "none" : c->abi == EM_ABI_LEGACY ? "computed" : "kernel",
+           !ready ? "none" : c->abi == EM_ABI_MODERN ? "10uw_per_capacity" : "power_times_fmax_over_frequency",
+           c->em_max_khz);
+    if (c->status != EM_READY) { fputs("null,\"points\":[]}", stdout); return; }
+    printf("{\"eco\":%lu,\"balanced\":%lu,\"performance\":%lu,\"fast\":%lu},\"points\":[",
+           c->reference[EM_ECO], c->reference[EM_BALANCED], c->reference[EM_PERF], c->reference[EM_FAST]);
+    for (int i = 0; i < c->count; ++i) {
+        const struct em_point *p = c->point + i;
+        printf("%s[%lu,%u,%u,%" PRIu64 ",%u]", i ? "," : "", p->khz, p->perf, p->uw, p->cost, p->skip);
+    }
+    fputs("]}", stdout);
+}
+
+unsigned long em_suggest(const struct em_curve *c, unsigned long base, enum smart_state state)
+{
+    if (c->status != EM_READY || (state != SMART_LIGHT_IDLE && state != SMART_MODERATE)) return base;
+    bool light = state == SMART_LIGHT_IDLE;
+    enum em_tier tier = light ? EM_ECO : EM_BALANCED;
+    if (base <= c->reference[tier]) return base;
+    for (int i = 1; i < c->count; ++i) {
+        const struct em_point *hi = c->point + i, *lo = hi - 1, *top = c->point + c->count - 1;
+        if (hi->khz != base) continue;
+        if (hi->skip || lo->skip || lo->perf * 100u < hi->perf * (light ? 92u : 95u) ||
+            (uint64_t)lo->cost * 100 > (uint64_t)hi->cost * (light ? 97 : 96) ||
+            utility(lo, top, tier) <= utility(hi, top, tier)) return base;
+        return lo->khz;
+    }
+    return base;
+}
+
+enum em_action em_gate(struct em_window *w, const struct smart_sample *s,
+                       enum smart_state state, const char *fg, unsigned int generation)
+{
+    if (!fg || !*fg || strlen(fg) >= sizeof w->package || !s->screen_on || !s->discharging ||
+        s->game || s->exempt || s->skip_learning || s->ms <= 0 ||
+        s->interval_sec < 1 || s->interval_sec > 5 ||
+        s->cpu_pct < 0 || s->cpu_peak_pct < 0 || s->gpu_pct < 0 ||
+        (s->skin_mc < 5000 && s->soc_mc < 5000)) {
+        *w = (struct em_window){0};
+        return EM_BYPASS;
+    }
+    bool same = w->last_ms > 0 && generation == w->generation && !strcmp(w->package, fg) &&
+                s->ms > w->last_ms && s->ms - w->last_ms <= 2000 * s->interval_sec + 500;
+    if (!same) {
+        *w = (struct em_window){.generation = generation};
+        strcpy(w->package, fg);
+    }
+    w->last_ms = s->ms;
+    /* Hold only an already selected ceiling in the same hot episode. Never
+     * recompute a lower ceiling from a previous EM result. */
+    if (state == SMART_SUSTAINED) {
+        w->streak = 0;
+        return same ? EM_HOLD : EM_BYPASS;
+    }
+    if ((state != SMART_LIGHT_IDLE && state != SMART_MODERATE) ||
+        s->cpu_pct > 35 || s->cpu_peak_pct > 60 || s->gpu_pct > 40 ||
+        s->skin_mc >= 40000 || s->soc_mc >= 75000) {
+        w->streak = 0;
+        return EM_BYPASS;
+    }
+    if (w->streak < 3) ++w->streak;
+    return w->streak == 3 ? EM_COMPARE : EM_BYPASS;
+}

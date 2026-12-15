@@ -1,1 +1,100 @@
-cGFja2FnZSBjb20ua3R3by5mcmVxY2FwLmRhdGEKCmltcG9ydCBrb3RsaW54LmNvcm91dGluZXMuRGlzcGF0Y2hlcnMKaW1wb3J0IGtvdGxpbnguY29yb3V0aW5lcy5hc3luYwppbXBvcnQga290bGlueC5jb3JvdXRpbmVzLmF3YWl0QWxsCmltcG9ydCBrb3RsaW54LmNvcm91dGluZXMuY29yb3V0aW5lU2NvcGUKaW1wb3J0IGtvdGxpbnguY29yb3V0aW5lcy53aXRoQ29udGV4dAppbXBvcnQgb3JnLmpzb24uSlNPTk9iamVjdAoKLyoqIEFwcCDkuI7mqKHlnZfljp/nlJ/lkb3ku6TmjqXlj6PvvJvpobXpnaLkuI3nm7TmjqXor7vlj5Ygc3lzZnPjgIIgKi8Kb2JqZWN0IEFwaSB7CgogICAgc3VzcGVuZCBmdW4gc3RhdHVzKCk6IFN0YXR1cyB7CiAgICAgICAgdmFsIGVuZHBvaW50ID0gU2hlbGwubW9kdWxlRW5kcG9pbnQoKQogICAgICAgIHZhbCBzdGF0ZSA9IFN0YXR1cy5wYXJzZShTaGVsbC5hcGkoInN0YXR1cyIsIHRpbWVvdXRNcyA9IDVfMDAwKSkKICAgICAgICByZXR1cm4gaWYgKGVuZHBvaW50LmlzTGVnYWN5KSBzdGF0ZS5jb3B5KAogICAgICAgICAgICBtb2R1bGVWZXJzaW9uQ29kZSA9IGVuZHBvaW50LnZlcnNpb25Db2RlLnRha2VJZiB7IGl0ID4gMCB9LAogICAgICAgICkgZWxzZSBzdGF0ZQogICAgfQoKICAgIHN1c3BlbmQgZnVuIGxvZyhsaW5lczogSW50KTogU3RyaW5nID0gU2hlbGwuYXBpKCJsb2ciLCBsaW5lcy50b1N0cmluZygpKQoKICAgIHN1c3BlbmQgZnVuIGNvbmZHZXQoKTogTWFwPFN0cmluZywgU3RyaW5nPiB7CiAgICAgICAgdmFsIG8gPSBKU09OT2JqZWN0KFNoZWxsLmFwaSgiY29uZl9nZXQiKS50cmltKCkpCiAgICAgICAgdmFsIG1hcCA9IExpbmtlZEhhc2hNYXA8U3RyaW5nLCBTdHJpbmc+KCkKICAgICAgICB2YWwgaXQgPSBvLmtleXMoKQogICAgICAgIHdoaWxlIChpdC5oYXNOZXh0KCkpIHsKICAgICAgICAgICAgdmFsIGsgPSBpdC5uZXh0KCkKICAgICAgICAgICAgbWFwW2tdID0gby5vcHRTdHJpbmcoaywgIiIpCiAgICAgICAgfQogICAgICAgIHJldHVybiBtYXAKICAgIH0KCiAgICBzdXNwZW5kIGZ1biBjb25mU2V0KGtleTogU3RyaW5nLCB2YWx1ZTogU3RyaW5nKTogU3RyaW5nID0gU2hlbGwuYXBpKCJjb25mX3NldCIsIGtleSwgdmFsdWUpCgogICAgc3VzcGVuZCBmdW4gY29uZkJhaygpOiBCb29sZWFuID0gU2hlbGwuYXBpKCJjb25mX2JhayIpLnRyaW0oKSA9PSAieWVzIgoKICAgIHN1c3BlbmQgZnVuIGNvbmZSZXN0b3JlKCk6IFN0cmluZyA9IFNoZWxsLmFwaSgiY29uZl9yZXN0b3JlIikKCiAgICBzdXNwZW5kIGZ1biByZXN0YXJ0KCk6IFN0cmluZyA9IFNoZWxsLmFwaSgicmVzdGFydCIsIHRpbWVvdXRNcyA9IDMwXzAwMCkKCiAgICBzdXNwZW5kIGZ1biBtb2RlU2V0KG1vZGU6IExpbWl0TW9kZSk6IFN0cmluZyA9IFNoZWxsLmFwaSgibW9kZV9zZXQiLCBtb2RlLndpcmVWYWx1ZSwgdGltZW91dE1zID0gMzBfMDAwKQoKICAgIHN1c3BlbmQgZnVuIGNsdXN0ZXJzKCk6IENsdXN0ZXJzID0gQ2x1c3RlcnMucGFyc2UoU2hlbGwuYXBpKCJjbHVzdGVycyIpKQoKICAgIGludGVybmFsIHN1c3BlbmQgZnVuIGVuZXJneVBsYW4oY29kZTogSW50KTogRW5lcmd5UGxhbiA9IHdpdGhDb250ZXh0KERpc3BhdGNoZXJzLklPKSB7CiAgICAgICAgdmFsIGVuZHBvaW50ID0gU2hlbGwubW9kdWxlRW5kcG9pbnQoKQogICAgICAgIGNoZWNrKCFlbmRwb2ludC5pc0xlZ2FjeSAmJiBjb2RlID49IDE0MTIgJiYgZW5kcG9pbnQudmVyc2lvbkNvZGUgPT0gY29kZSkKICAgICAgICBFbmVyZ3lQbGFuLnBhcnNlKFNoZWxsLmFwaSgiZW5lcmd5X3BsYW4iLCB0aW1lb3V0TXMgPSAxMF8wMDApLCBjb2RlKQogICAgfQoKICAgIGludGVybmFsIHN1c3BlbmQgZnVuIHNldEVuZXJneShjb2RlOiBJbnQsIGtleTogU3RyaW5nLCB2YWx1ZTogU3RyaW5nKSB7CiAgICAgICAgdmFsIGVuZHBvaW50ID0gU2hlbGwubW9kdWxlRW5kcG9pbnQoKQogICAgICAgIGNoZWNrKCFlbmRwb2ludC5pc0xlZ2FjeSAmJiBlbmRwb2ludC52ZXJzaW9uQ29kZSA9PSBjb2RlKQogICAgICAgIHJlcXVpcmUod2hlbiAoa2V5KSB7CiAgICAgICAgICAgIEVNX0tFWSAtPiBjb2RlID49IDE0MTIgJiYgRW5lcmd5TW9kZS5wYXJzZSh2YWx1ZSkgIT0gbnVsbAogICAgICAgICAgICBQQVNTSVZFX0tFWSAtPiBjb2RlID49IDE0MTMgJiYgdmFsdWUgaW4gc2V0T2YoIjAiLCAiMSIpCiAgICAgICAgICAgIGVsc2UgLT4gZmFsc2UKICAgICAgICB9KQogICAgICAgIGNoZWNrKGNvbmZTZXQoa2V5LCB2YWx1ZSkudHJpbSgpID09ICJPSyIpCiAgICB9CgogICAgaW50ZXJuYWwgc3VzcGVuZCBmdW4gYXBwUG9saWNpZXNHZXQoKTogQXBwUG9saWN5U25hcHNob3QgPQogICAgICAgIHBhcnNlQXBwUG9saWN5U25hcHNob3QoU2hlbGwuYXBpKCJhcHBfcG9saWNpZXNfZ2V0IikpCgogICAgaW50ZXJuYWwgc3VzcGVuZCBmdW4gYXBwUG9saWN5U2V0KHBrZzogU3RyaW5nLCBwb2xpY3k6IEFwcFBvbGljeSkgewogICAgICAgIHJlcXVpcmUocGtnLmlzSW52ZW50b3J5UGFja2FnZSgpKSB7ICLljIXlkI3ml6DmlYgiIH0KICAgICAgICBpZiAoU2hlbGwuYXBpKCJhcHBfcG9saWN5X3NldCIsIHBrZywgcG9saWN5LmtleSkudHJpbSgpICE9ICJPSyIpIHsKICAgICAgICAgICAgdGhyb3cgU2hlbGwuQXBpRXhjZXB0aW9uKCLmqKHlnZfmnKrnoa7orqTlhpnlhaUiKQogICAgICAgIH0KICAgIH0KCiAgICBzdXNwZW5kIGZ1biBhcHBzQWxsKGZvcmNlOiBCb29sZWFuID0gZmFsc2UpOiBMaXN0PEFwcEVudHJ5PiB7CiAgICAgICAgdmFsIHJhdyA9IGlmIChmb3JjZSkgU2hlbGwuYXBpKCJhcHBzX2FsbCIsICJmb3JjZSIsIHRpbWVvdXRNcyA9IDI1XzAwMCkKICAgICAgICBlbHNlIFNoZWxsLmFwaSgiYXBwc19hbGwiLCB0aW1lb3V0TXMgPSAyNV8wMDApCiAgICAgICAgcmV0dXJuIHBhcnNlQXBwSW52ZW50b3J5KHJhdykKICAgIH0KCiAgICBzdXNwZW5kIGZ1biBhcHBJY29uKHBrZzogU3RyaW5nKTogU3RyaW5nID0gU2hlbGwuYXBpKCJhcHBfaWNvbiIsIHBrZykudHJpbSgpCgogICAgc3VzcGVuZCBmdW4gYWJvdXQoKTogQWJvdXRJbmZvID0gQWJvdXRJbmZvLnBhcnNlKFNoZWxsLmFwaSgiYWJvdXQiKSkKCiAgICBzdXNwZW5kIGZ1biBkaWFnKCk6IFN0cmluZyA9IHJ1bkNhdGNoaW5nIHsgU2hlbGwuYXBpKCJkaWFnIikgfS5nZXRPckRlZmF1bHQoIiIpCgogICAgc3VzcGVuZCBmdW4gY29uZmlnUGFnZSgpOiBQYWlyPE1hcDxTdHJpbmcsIFN0cmluZz4sIENsdXN0ZXJzPz4gPSBjb3JvdXRpbmVTY29wZSB7CiAgICAgICAgdmFsIGNvbmYgPSBhc3luYyhEaXNwYXRjaGVycy5JTykgeyBjb25mR2V0KCkgfQogICAgICAgIHZhbCBjbHVzdGVycyA9IGFzeW5jKERpc3BhdGNoZXJzLklPKSB7IHJ1bkNhdGNoaW5nIHsgY2x1c3RlcnMoKSB9LmdldE9yTnVsbCgpIH0KICAgICAgICBjb25mLmF3YWl0KCkgdG8gY2x1c3RlcnMuYXdhaXQoKQogICAgfQoKICAgIHN1c3BlbmQgZnVuIGljb25zRm9yKHBrZ3M6IExpc3Q8U3RyaW5nPik6IE1hcDxTdHJpbmcsIFN0cmluZz4gPSBjb3JvdXRpbmVTY29wZSB7CiAgICAgICAgcGtncy5tYXAgeyBwa2cgLT4gYXN5bmMoRGlzcGF0Y2hlcnMuSU8pIHsgcGtnIHRvIHJ1bkNhdGNoaW5nIHsgYXBwSWNvbihwa2cpIH0uZ2V0T3JEZWZhdWx0KCIiKSB9IH0KICAgICAgICAgICAgLmF3YWl0QWxsKCkKICAgICAgICAgICAgLnRvTWFwKCkKICAgIH0KCiAgICBzdXNwZW5kIGZ1biBwcm9iZUljb25zKHBrZ3M6IExpc3Q8U3RyaW5nPik6IE1hcDxTdHJpbmcsIFN0cmluZz4gPSB3aXRoQ29udGV4dChEaXNwYXRjaGVycy5JTykgewogICAgICAgIGljb25zRm9yKHBrZ3MpCiAgICB9Cn0K
+package com.ktwo.freqcap.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** App 与模块原生命令接口；页面不直接读取 sysfs。 */
+object Api {
+
+    suspend fun status(): Status {
+        val endpoint = Shell.moduleEndpoint()
+        val state = Status.parse(Shell.api("status", timeoutMs = 5_000))
+        return if (endpoint.isLegacy) state.copy(
+            moduleVersionCode = endpoint.versionCode.takeIf { it > 0 },
+        ) else state
+    }
+
+    suspend fun log(lines: Int): String = Shell.api("log", lines.toString())
+
+    suspend fun confGet(): Map<String, String> {
+        val o = JSONObject(Shell.api("conf_get").trim())
+        val map = LinkedHashMap<String, String>()
+        val it = o.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            map[k] = o.optString(k, "")
+        }
+        return map
+    }
+
+    suspend fun confSet(key: String, value: String): String = Shell.api("conf_set", key, value)
+
+    suspend fun confBak(): Boolean = Shell.api("conf_bak").trim() == "yes"
+
+    suspend fun confRestore(): String = Shell.api("conf_restore")
+
+    suspend fun restart(): String = Shell.api("restart", timeoutMs = 30_000)
+
+    suspend fun modeSet(mode: LimitMode): String = Shell.api("mode_set", mode.wireValue, timeoutMs = 30_000)
+
+    suspend fun clusters(): Clusters = Clusters.parse(Shell.api("clusters"))
+
+    internal suspend fun energyPlan(code: Int): EnergyPlan = withContext(Dispatchers.IO) {
+        val endpoint = Shell.moduleEndpoint()
+        check(!endpoint.isLegacy && code >= 1412 && endpoint.versionCode == code)
+        EnergyPlan.parse(Shell.api("energy_plan", timeoutMs = 10_000), code)
+    }
+
+    internal suspend fun setEnergy(code: Int, key: String, value: String) {
+        val endpoint = Shell.moduleEndpoint()
+        check(!endpoint.isLegacy && endpoint.versionCode == code)
+        require(when (key) {
+            EM_KEY -> code >= 1412 && EnergyMode.parse(value) != null
+            PASSIVE_KEY -> code >= 1413 && value in setOf("0", "1")
+            else -> false
+        })
+        check(confSet(key, value).trim() == "OK")
+    }
+
+    internal suspend fun appPoliciesGet(): AppPolicySnapshot =
+        parseAppPolicySnapshot(Shell.api("app_policies_get"))
+
+    internal suspend fun appPolicySet(pkg: String, policy: AppPolicy) {
+        require(pkg.isInventoryPackage()) { "包名无效" }
+        if (Shell.api("app_policy_set", pkg, policy.key).trim() != "OK") {
+            throw Shell.ApiException("模块未确认写入")
+        }
+    }
+
+    suspend fun appsAll(force: Boolean = false): List<AppEntry> {
+        val raw = if (force) Shell.api("apps_all", "force", timeoutMs = 25_000)
+        else Shell.api("apps_all", timeoutMs = 25_000)
+        return parseAppInventory(raw)
+    }
+
+    suspend fun appIcon(pkg: String): String = Shell.api("app_icon", pkg).trim()
+
+    suspend fun about(): AboutInfo = AboutInfo.parse(Shell.api("about"))
+
+    suspend fun diag(): String = runCatching { Shell.api("diag") }.getOrDefault("")
+
+    suspend fun configPage(): Pair<Map<String, String>, Clusters?> = coroutineScope {
+        val conf = async(Dispatchers.IO) { confGet() }
+        val clusters = async(Dispatchers.IO) { runCatching { clusters() }.getOrNull() }
+        conf.await() to clusters.await()
+    }
+
+    suspend fun iconsFor(pkgs: List<String>): Map<String, String> = coroutineScope {
+        pkgs.map { pkg -> async(Dispatchers.IO) { pkg to runCatching { appIcon(pkg) }.getOrDefault("") } }
+            .awaitAll()
+            .toMap()
+    }
+
+    suspend fun probeIcons(pkgs: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        iconsFor(pkgs)
+    }
+}

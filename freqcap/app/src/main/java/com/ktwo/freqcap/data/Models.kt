@@ -1,1 +1,428 @@
-cGFja2FnZSBjb20ua3R3by5mcmVxY2FwLmRhdGEKCmltcG9ydCBvcmcuanNvbi5KU09OQXJyYXkKaW1wb3J0IG9yZy5qc29uLkpTT05PYmplY3QKCi8qKiBVbmtub3du77ya5rKh5pyJ5Y+v6K6h5pe255qE5qC35pys77ybRnJlc2gvU3RhbGXvvJrmjInnlJ/kuqfogIXph4fmoLfml7bpl7TliKTlrprjgIIgKi8KZW51bSBjbGFzcyBGcmVzaG5lc3MgeyBVbmtub3duLCBGcmVzaCwgU3RhbGUgfQoKb2JqZWN0IFN0YXR1c0ZyZXNobmVzcyB7CiAgICBjb25zdCB2YWwgTUlOX1dJTkRPV19NUyA9IDEyXzAwMEwKICAgIHByaXZhdGUgY29uc3QgdmFsIEdSQUNFX1NFQyA9IDUKCiAgICBmdW4gd2luZG93TXMoaW50ZXJ2YWxTZWM6IEludD8pOiBMb25nID0gaW50ZXJ2YWxTZWM/LnRha2VJZiB7IGl0IGluIDEuLjYwIH0KICAgICAgICA/LmxldCB7IG1heE9mKE1JTl9XSU5ET1dfTVMsIChpdCArIEdSQUNFX1NFQykgKiAxMDAwTCkgfSA/OiBNSU5fV0lORE9XX01TCgogICAgZnVuIGFnZU1zKG5vd01zOiBMb25nLCBzYW1wbGVkQXRNczogTG9uZyk6IExvbmc/ID0KICAgICAgICBpZiAoc2FtcGxlZEF0TXMgaW4gMUwuLm5vd01zKSBub3dNcyAtIHNhbXBsZWRBdE1zIGVsc2UgbnVsbAoKICAgIGZ1biBvZihub3dNczogTG9uZywgc2FtcGxlZEF0TXM6IExvbmcsIG1heEFnZU1zOiBMb25nID0gTUlOX1dJTkRPV19NUyk6IEZyZXNobmVzcyA9CiAgICAgICAgYWdlTXMobm93TXMsIHNhbXBsZWRBdE1zKT8ubGV0IHsgaWYgKGl0IDw9IG1heEFnZU1zKSBGcmVzaG5lc3MuRnJlc2ggZWxzZSBGcmVzaG5lc3MuU3RhbGUgfQogICAgICAgICAgICA/OiBGcmVzaG5lc3MuVW5rbm93bgp9CgplbnVtIGNsYXNzIFJ1bnRpbWVTYW1wbGUodmFsIHdpcmVWYWx1ZTogU3RyaW5nKSB7CiAgICBDdXJyZW50KCJjdXJyZW50IiksIFdhaXRpbmcoIndhaXRpbmciKSwgU3RvcHBlZCgic3RvcHBlZCIpLCBVbmtub3duKCIiKTsKCiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBmdW4gZnJvbVdpcmUodmFsdWU6IFN0cmluZyk6IFJ1bnRpbWVTYW1wbGUgPSBlbnRyaWVzLmZpcnN0T3JOdWxsIHsgaXQud2lyZVZhbHVlID09IHZhbHVlIH0gPzogVW5rbm93bgogICAgfQp9CgplbnVtIGNsYXNzIENwdUNhcFN0YXRlKHZhbCB3aXJlVmFsdWU6IFN0cmluZykgewogICAgQWN0aXZlKCJhY3RpdmUiKSwgUGVuZGluZygicGVuZGluZyIpLCBZaWVsZGVkKCJ5aWVsZGVkIiksIEZsb29yKCJmbG9vciIpLCBTdWZmaWNpZW50KCJzdWZmaWNpZW50IiksCiAgICBVbmF2YWlsYWJsZSgidW5hdmFpbGFibGUiKSwgSWRsZSgiaWRsZSIpLCBVbmtub3duKCIiKTsKCiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBmdW4gZnJvbVdpcmUodmFsdWU6IFN0cmluZyk6IENwdUNhcFN0YXRlID0gZW50cmllcy5maXJzdE9yTnVsbCB7IGl0LndpcmVWYWx1ZSA9PSB2YWx1ZSB9ID86IFVua25vd24KICAgIH0KfQoKZGF0YSBjbGFzcyBDcHVTYW1wbGUoCiAgICB2YWwgcG9sOiBTdHJpbmcsCiAgICB2YWwgY3VycmVudEtoejogTG9uZywKICAgIHZhbCBtYXhLaHo6IExvbmcsCiAgICB2YWwgdGFyZ2V0S2h6OiBMb25nLAogICAgdmFsIGNhcFN0YXRlOiBDcHVDYXBTdGF0ZSwKICAgIC8qKiDmoLjlv4Plj6/pgInlm57miqXnmoTln7rnoYDphY3nva7kuIrpmZDvvJvml6fmqKHlnZfnvLrnnIHkuLogMO+8jOS4jeS7o+ihqOWunuaXtuiKgueCueS4iumZkOOAgiAqLwogICAgdmFsIGNvbmZpZ3VyZWRLaHo6IExvbmcgPSAwTCwKKQoKLyoqIOWOn+Wni+eKtuaAgeWSjOWQjOS4gOasoeivhOS8sOeahOaXtumXtOe7k+aenOOAguWunuaXtua2iOi0ueiAheWPquiDveS9v+eUqCBbbGl2ZVN0YXR1c13jgIIgKi8KZGF0YSBjbGFzcyBUZWxlbWV0cnlTbmFwc2hvdCgKICAgIHZhbCBzdGF0dXM6IFN0YXR1cz8gPSBudWxsLAogICAgdmFsIHJ1bnRpbWVTYW1wbGU6IFJ1bnRpbWVTYW1wbGUgPSBSdW50aW1lU2FtcGxlLlVua25vd24sCiAgICB2YWwgZnJlc2huZXNzOiBGcmVzaG5lc3MgPSBGcmVzaG5lc3MuVW5rbm93biwKICAgIHZhbCBhZ2VNczogTG9uZz8gPSBudWxsLAogICAgdmFsIGNvbmZpZ3VyZWRNb2RlOiBMaW1pdE1vZGU/ID0gbnVsbCwKKSB7CiAgICB2YWwgbGl2ZVN0YXR1czogU3RhdHVzPyBnZXQoKSA9IHN0YXR1cy50YWtlSWYgewogICAgICAgIHJ1bnRpbWVTYW1wbGUgPT0gUnVudGltZVNhbXBsZS5DdXJyZW50ICYmIGZyZXNobmVzcyA9PSBGcmVzaG5lc3MuRnJlc2gKICAgIH0KICAgIHZhbCBhZ2VTZWM6IExvbmc/IGdldCgpID0gYWdlTXM/LmRpdigxMDAwTCkKICAgIHZhbCBydW50aW1lTW9kZTogTGltaXRNb2RlPyBnZXQoKSA9IGxpdmVTdGF0dXM/LmxpbWl0TW9kZQogICAgICAgID86IExpbWl0TW9kZS5PZmYudGFrZUlmIHsgcnVudGltZVNhbXBsZSA9PSBSdW50aW1lU2FtcGxlLlN0b3BwZWQgJiYgY29uZmlndXJlZE1vZGUgPT0gTGltaXRNb2RlLk9mZiB9CiAgICB2YWwgc3RhdHVzT2s6IEJvb2xlYW4gZ2V0KCkgPSBsaXZlU3RhdHVzPy5sZXQgewogICAgICAgICFpdC5wYXVzZWQgJiYgKGl0LmxpbWl0TW9kZSA9PSBMaW1pdE1vZGUuQmFzaWMgfHwgaXQubGltaXRNb2RlID09IExpbWl0TW9kZS5BZHZhbmNlZCkKICAgIH0gPT0gdHJ1ZQp9CgovKiog5LuF5qC55o2u5qC45b+D5qC35pys5ZKM5a+55bqU55qE6K6+5aSH5pe26ZKf6K+E5Lyw77yM5LiN5L2/55SoIHNoZWxsIOivu+WPluaXtumXtOOAgeWimemSn+aIliBBbmRyb2lkIEFQSeOAgiAqLwpmdW4gZXZhbHVhdGVUZWxlbWV0cnkoCiAgICBzdGF0dXM6IFN0YXR1cz8sCiAgICBlbGFwc2VkUmVhbHRpbWVNczogTG9uZywKICAgIHVwdGltZU1zOiBMb25nLAogICAgY29uZmlndXJlZEludGVydmFsU2VjOiBJbnQ/ID0gbnVsbCwKICAgIGNvbmZpZ3VyZWRNb2RlOiBMaW1pdE1vZGU/ID0gbnVsbCwKKTogVGVsZW1ldHJ5U25hcHNob3QgewogICAgdmFsIHNhdmVkTW9kZSA9IHN0YXR1cz8uY29uZmlndXJlZE1vZGUgPzogY29uZmlndXJlZE1vZGUKICAgIGlmIChzdGF0dXMgPT0gbnVsbCkgcmV0dXJuIFRlbGVtZXRyeVNuYXBzaG90KGNvbmZpZ3VyZWRNb2RlID0gc2F2ZWRNb2RlKQoKICAgIHZhbCBydW50aW1lID0gd2hlbiAoc3RhdHVzLnN0YXR1c1NjaGVtYSkgewogICAgICAgIDIgLT4gd2hlbiB7CiAgICAgICAgICAgIHN0YXR1cy5oYXNBbGl2ZSAmJiBzdGF0dXMucnVudGltZVNhbXBsZSA9PSBSdW50aW1lU2FtcGxlLlN0b3BwZWQgJiYgIXN0YXR1cy5hbGl2ZSAtPiBSdW50aW1lU2FtcGxlLlN0b3BwZWQKICAgICAgICAgICAgc3RhdHVzLmhhc0FsaXZlICYmIHN0YXR1cy5hbGl2ZSAmJiBzdGF0dXMucnVudGltZVNhbXBsZSAhPSBSdW50aW1lU2FtcGxlLlN0b3BwZWQgLT4gc3RhdHVzLnJ1bnRpbWVTYW1wbGUKICAgICAgICAgICAgZWxzZSAtPiBSdW50aW1lU2FtcGxlLlVua25vd24KICAgICAgICB9CiAgICAgICAgbnVsbCAtPiB3aGVuIHsKICAgICAgICAgICAgLy8g5LiN5oqK5Lii5aSxIHNjaGVtYSDnmoTmlrDniYggSlNPTiDpmY3nuqfkuLrml6fml7bpkp/lkozml6fov5vnqIvouqvku73op4TliJnjgIIKICAgICAgICAgICAgc3RhdHVzLnJ1bnRpbWVTYW1wbGUgIT0gUnVudGltZVNhbXBsZS5Vbmtub3duIHx8IHN0YXR1cy5zYW1wbGVkQXRCb290dGltZU1zICE9IDBMIC0+IFJ1bnRpbWVTYW1wbGUuVW5rbm93bgogICAgICAgICAgICAhc3RhdHVzLmhhc0FsaXZlIC0+IFJ1bnRpbWVTYW1wbGUuVW5rbm93bgogICAgICAgICAgICAhc3RhdHVzLmFsaXZlIC0+IFJ1bnRpbWVTYW1wbGUuU3RvcHBlZAogICAgICAgICAgICBzdGF0dXMuc3RhdGUgaW4gc2V0T2YoInJ1bm5pbmciLCAiZ2FtZSIpIC0+IFJ1bnRpbWVTYW1wbGUuQ3VycmVudAogICAgICAgICAgICBlbHNlIC0+IFJ1bnRpbWVTYW1wbGUuVW5rbm93bgogICAgICAgIH0KICAgICAgICBlbHNlIC0+IFJ1bnRpbWVTYW1wbGUuVW5rbm93bgogICAgfQogICAgaWYgKHJ1bnRpbWUgIT0gUnVudGltZVNhbXBsZS5DdXJyZW50KSByZXR1cm4gVGVsZW1ldHJ5U25hcHNob3Qoc3RhdHVzLCBydW50aW1lLCBjb25maWd1cmVkTW9kZSA9IHNhdmVkTW9kZSkKCiAgICB2YWwgbm93TXMgPSBpZiAoc3RhdHVzLnN0YXR1c1NjaGVtYSA9PSAyKSBlbGFwc2VkUmVhbHRpbWVNcyBlbHNlIHVwdGltZU1zCiAgICB2YWwgc2FtcGxlZEF0TXMgPSBpZiAoc3RhdHVzLnN0YXR1c1NjaGVtYSA9PSAyKSBzdGF0dXMuc2FtcGxlZEF0Qm9vdHRpbWVNcyBlbHNlIHN0YXR1cy5tb25vdG9uaWNMYXN0U2Vlbk1zCiAgICB2YWwgYWdlID0gU3RhdHVzRnJlc2huZXNzLmFnZU1zKG5vd01zLCBzYW1wbGVkQXRNcykKICAgICAgICA/OiByZXR1cm4gVGVsZW1ldHJ5U25hcHNob3Qoc3RhdHVzLCBjb25maWd1cmVkTW9kZSA9IHNhdmVkTW9kZSkKICAgIHZhbCBpbnRlcnZhbCA9IHN0YXR1cy5zYW1wbGVJbnRlcnZhbFNlYyA/OiBjb25maWd1cmVkSW50ZXJ2YWxTZWMudGFrZUlmIHsgc3RhdHVzLnN0YXR1c1NjaGVtYSA9PSBudWxsIH0KICAgIHZhbCBmcmVzaG5lc3MgPSBpZiAoYWdlIDw9IFN0YXR1c0ZyZXNobmVzcy53aW5kb3dNcyhpbnRlcnZhbCkpIEZyZXNobmVzcy5GcmVzaCBlbHNlIEZyZXNobmVzcy5TdGFsZQogICAgcmV0dXJuIFRlbGVtZXRyeVNuYXBzaG90KHN0YXR1cywgcnVudGltZSwgZnJlc2huZXNzLCBhZ2UsIHNhdmVkTW9kZSkKfQoKZW51bSBjbGFzcyBMaW1pdE1vZGUodmFsIHdpcmVWYWx1ZTogU3RyaW5nKSB7CiAgICAvKiogU2NlbmUtYXdhcmUgQ1BVIGNlaWxpbmcsIGluY2x1ZGluZyBzYXZlZCBwZXItYXBwIG11bHRpcGxpZXJzLiAqLwogICAgQmFzaWMoImFkdmFuY2VkIiksCiAgICAvKiogS2luL0FCUyBhZGFwdGl2ZSBwb2xpY3ksIGJvdW5kZWQgYnkgdGhlIGNvbmZpZ3VyZWQgY2VpbGluZy4gKi8KICAgIEFkdmFuY2VkKCJzbWFydCIpLAogICAgT2ZmKCJvZmYiKTsKCiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBmdW4gZnJvbVdpcmUodmFsdWU6IFN0cmluZz8pOiBMaW1pdE1vZGU/ID0gd2hlbiAodmFsdWU/LnRyaW0oKSkgewogICAgICAgICAgICAiYmFzaWMiLCAic2NlbmUiLCAiYWR2YW5jZWQiIC0+IEJhc2ljCiAgICAgICAgICAgICJzbWFydCIgLT4gQWR2YW5jZWQKICAgICAgICAgICAgIm9mZiIgLT4gT2ZmCiAgICAgICAgICAgIGVsc2UgLT4gbnVsbAogICAgICAgIH0KICAgIH0KfQoKZW51bSBjbGFzcyBXYWx0U3RhdGUodmFsIHdpcmVWYWx1ZTogU3RyaW5nKSB7CiAgICBBY3RpdmUoImFjdGl2ZSIpLCBJZGxlKCJpZGxlIiksIFVuc3VwcG9ydGVkKCJ1bnN1cHBvcnRlZCIpLCBVbmF2YWlsYWJsZSgidW5hdmFpbGFibGUiKSwKICAgIERpc2FibGVkKCJkaXNhYmxlZCIpLCBZaWVsZGVkKCJ5aWVsZGVkIiksIFBlbmRpbmcoInBlbmRpbmciKSwgU3RvcHBlZCgic3RvcHBlZCIpLCBVbmtub3duKCIiKTsKCiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBmdW4gZnJvbVdpcmUodmFsdWU6IFN0cmluZyk6IFdhbHRTdGF0ZSA9IGVudHJpZXMuZmlyc3RPck51bGwgeyBpdC53aXJlVmFsdWUgPT0gdmFsdWUgfSA/OiBVbmtub3duCiAgICB9Cn0KCmVudW0gY2xhc3MgV2FsdFJlYXNvbih2YWwgd2lyZVZhbHVlOiBTdHJpbmcpIHsKICAgIFNjZW5lRXhlbXB0KCJzY2VuZV9leGVtcHQiKSwgQ3B1U2V0dGxpbmcoImNwdV9zZXR0bGluZyIpLCBDcHVFeHRlcm5hbCgiY3B1X2V4dGVybmFsIiksCiAgICBDcHVGbG9vcigiY3B1X2Zsb29yIiksIENwdVN1ZmZpY2llbnQoImNwdV9zdWZmaWNpZW50IiksIEdvdmVybm9yKCJnb3Zlcm5vciIpLAogICAgVG9wb2xvZ3koInRvcG9sb2d5IiksIE5vZGVJbygibm9kZV9pbyIpLCBOb0NwdUNhcCgibm9fY3B1X2NhcCIpLCBDcHVJbygiY3B1X2lvIiksCiAgICBOb2RlRXh0ZXJuYWwoIm5vZGVfZXh0ZXJuYWwiKSwgV2FsdFN1ZmZpY2llbnQoIndhbHRfc3VmZmljaWVudCIpLCBOb25lKCJub25lIiksIFVua25vd24oIiIpOwoKICAgIGNvbXBhbmlvbiBvYmplY3QgewogICAgICAgIGZ1biBmcm9tV2lyZSh2YWx1ZTogU3RyaW5nKTogV2FsdFJlYXNvbiA9IGVudHJpZXMuZmlyc3RPck51bGwgeyBpdC53aXJlVmFsdWUgPT0gdmFsdWUgfSA/OiBVbmtub3duCiAgICB9Cn0KCmVudW0gY2xhc3MgR3B1U3RhdGUodmFsIHdpcmVWYWx1ZTogU3RyaW5nKSB7CiAgICBBY3RpdmUoImFjdGl2ZSIpLCBEaXNhYmxlZCgiZGlzYWJsZWQiKSwgSWRsZSgiaWRsZSIpLCBZaWVsZGVkKCJ5aWVsZGVkIiksIEZsb29yKCJmbG9vciIpLAogICAgUGVuZGluZygicGVuZGluZyIpLCBVbmF2YWlsYWJsZSgidW5hdmFpbGFibGUiKSwgVW5zdXBwb3J0ZWQoInVuc3VwcG9ydGVkIiksIFN0b3BwZWQoInN0b3BwZWQiKSwgVW5rbm93bigiIik7CgogICAgY29tcGFuaW9uIG9iamVjdCB7CiAgICAgICAgZnVuIGZyb21XaXJlKHZhbHVlOiBTdHJpbmcpOiBHcHVTdGF0ZSA9IGVudHJpZXMuZmlyc3RPck51bGwgeyBpdC53aXJlVmFsdWUgPT0gdmFsdWUgfSA/OiBVbmtub3duCiAgICB9Cn0KCmVudW0gY2xhc3MgRm9yZWdyb3VuZFNvdXJjZSh2YWwgd2lyZVZhbHVlOiBTdHJpbmcpIHsKICAgIEFjY2Vzc2liaWxpdHkoImZyZXFjYXBfYWNjZXNzaWJpbGl0eSIpLCBUb3BBcHBDcHVzZXQoInRvcF9hcHBfY3B1c2V0IiksIE5vbmUoIiIpLCBVbmtub3duKCI/Iik7CgogICAgY29tcGFuaW9uIG9iamVjdCB7CiAgICAgICAgZnVuIGZyb21XaXJlKHZhbHVlOiBTdHJpbmcpOiBGb3JlZ3JvdW5kU291cmNlID0gZW50cmllcy5maXJzdE9yTnVsbCB7IGl0LndpcmVWYWx1ZSA9PSB2YWx1ZSB9ID86IFVua25vd24KICAgIH0KfQoKZGF0YSBjbGFzcyBTdGF0dXMoCiAgICB2YWwgc3RhdGU6IFN0cmluZywKICAgIHZhbCBhbGl2ZTogQm9vbGVhbiwKICAgIHZhbCBwYXVzZWQ6IEJvb2xlYW4sCiAgICB2YWwgcGlkOiBTdHJpbmcsCiAgICB2YWwgZ2FtZVBrZzogU3RyaW5nLAogICAgdmFsIGdwdVJlc3VsdDogU3RyaW5nLAogICAgdmFsIGxhc3RTZWVuOiBTdHJpbmcsCiAgICB2YWwgc2NyZWVuOiBTdHJpbmcsCiAgICB2YWwgc2NlbmU6IFN0cmluZywKICAgIHZhbCBzb2M6IFN0cmluZywKICAgIHZhbCBmZzogU3RyaW5nLAogICAgdmFsIGxpbWl0TW9kZTogTGltaXRNb2RlPywKICAgIC8qKiDlrojmiqTmiqXlkYrnmoTor7fmsYLlgLzvvIzkuI3nrYnlkIzkuo7lvZPliY3lrp7pmYXnlJ/mlYjvvJvmjqXlj6PnvLror6XlrZfmrrXml7bkuLogbnVsbOOAgiAqLwogICAgdmFsIHdhbHRSZXF1ZXN0ZWQ6IEJvb2xlYW4/LAogICAgdmFsIHdhbHRTdGF0ZTogV2FsdFN0YXRlLAogICAgdmFsIGZnU291cmNlOiBGb3JlZ3JvdW5kU291cmNlLAogICAgLyoqIOeUqOS6juWMuuWIhuaXp+W6leWMheacquaatOmcsuWtl+auteS4juaguOW/g+aKpeWRiuacquefpeeKtuaAgeOAgiAqLwogICAgdmFsIGhhc1dhbHRTdGF0dXM6IEJvb2xlYW4sCiAgICAvKiog5ZCO56uv54q25oCB5bqP5Y+377yI6Iul5o+Q5L6bIHNlcS9zdHNlce+8ie+8m+S7heeUqOS6juiviuaWre+8jOS4jeWPguS4juaWsOmynOW6puWIpOWumuOAgiAqLwogICAgdmFsIHNlcTogTG9uZyA9IDBMLAogICAgLyoqIOWQjuerr+WPr+mAieiviuaWreaXtumXtOaIs++8iOiLpeaPkOS+myB0cy91cGRhdGVkX2F077yJ77yM5LiN55So5LqO6K6h566X5qC35pys5bm06b6E44CCICovCiAgICB2YWwgdHM6IExvbmcgPSAwTCwKICAgIC8qKiDml6fmqKHlnZfmsqHmnInog73lipvlrZfmrrXml7bkv53lrojpmpDol48gV0FMVO+8jOWNs+S9v+Wug+S4iuaKpeS6huaXp+eKtuaAgeOAgiAqLwogICAgdmFsIHdhbHRTdXBwb3J0ZWQ6IEJvb2xlYW4gPSBmYWxzZSwKICAgIHZhbCB3YWx0UmVhc29uOiBXYWx0UmVhc29uID0gV2FsdFJlYXNvbi5Vbmtub3duLAogICAgdmFsIHdhbHRBY3RpdmVDbHVzdGVyczogSW50ID0gMCwKICAgIC8qKiBudWxsIOihqOekuuaooeWdl+acquaPkOS+myBHUFUg6IO95Yqb77yM5LiN562J5ZCM5LqO5piO56Gu5oql5ZGK5LiN5pSv5oyB44CCICovCiAgICB2YWwgZ3B1U3VwcG9ydGVkOiBCb29sZWFuPyA9IG51bGwsCiAgICB2YWwgZ3B1UmVxdWVzdGVkOiBCb29sZWFuPyA9IG51bGwsCiAgICB2YWwgZ3B1U3RhdGU6IEdwdVN0YXRlID0gR3B1U3RhdGUuVW5rbm93biwKICAgIHZhbCBncHVDdXJyZW50SHo6IExvbmcgPSAwTCwKICAgIC8qKiDoioLngrnlrp7pmYXor7vlm57nmoTkuIrpmZDvvIgwID0g5pyq55+l77yJ77yM5YyF5ous5pyq5pa95YqgIEtUVSDpmZDpopHml7bnmoTns7vnu5/lgLzjgIIgKi8KICAgIHZhbCBncHVDYXBIejogTG9uZyA9IDBMLAogICAgdmFsIHN0YXR1c1NjaGVtYTogSW50PyA9IG51bGwsCiAgICB2YWwgY29yZVZlcnNpb246IFN0cmluZz8gPSBudWxsLAogICAgdmFsIG1vZHVsZVZlcnNpb25Db2RlOiBJbnQ/ID0gbnVsbCwKICAgIC8qKiDnirbmgIHmjqXlj6Por7vlj5bliLDnmoTlrp7pmYXphY3nva7vvIzkuI7lrojmiqTov5vnqIvlvZPliY3ph4fnlKjnmoQgbGltaXRNb2RlIOWIhuW8gOOAgiAqLwogICAgdmFsIGNvbmZpZ3VyZWRNb2RlOiBMaW1pdE1vZGU/ID0gbnVsbCwKICAgIHZhbCBydW50aW1lU2FtcGxlOiBSdW50aW1lU2FtcGxlID0gUnVudGltZVNhbXBsZS5Vbmtub3duLAogICAgdmFsIHNhbXBsZWRBdEJvb3R0aW1lTXM6IExvbmcgPSAwTCwKICAgIHZhbCBzYW1wbGVJbnRlcnZhbFNlYzogSW50PyA9IG51bGwsCiAgICB2YWwgY3B1OiBMaXN0PENwdVNhbXBsZT4gPSBlbXB0eUxpc3QoKSwKICAgIC8qKiDml6fmjqXlj6PmnKrmiqUgYWxpdmUg5pe25LiN6IO95bCG6buY6K6k5YC8IGZhbHNlIOW9k+aIkOehruiupOWBnOatouOAgiAqLwogICAgdmFsIGhhc0FsaXZlOiBCb29sZWFuID0gdHJ1ZSwKICAgIC8qKiDlkIzkuIDova7ph4fmoLfnmoTmmbrog73or7vmlbDvvJvml6fmqKHlnZfnvLrnnIHkuLrnqbrjgIIgKi8KICAgIHZhbCBzbWFydDogU21hcnRUZWxlbWV0cnk/ID0gbnVsbCwKICAgIHZhbCBlbmVyZ3k6IEVuZXJneVRlbGVtZXRyeT8gPSBudWxsLAopIHsKICAgIHZhbCBjYW5Db25maWd1cmVXYWx0OiBCb29sZWFuIGdldCgpID0gd2FsdFN1cHBvcnRlZCAmJiBoYXNXYWx0U3RhdHVzCiAgICB2YWwgbW9ub3RvbmljTGFzdFNlZW5NczogTG9uZyBnZXQoKSA9IGxhc3RTZWVuLnRyaW0oKS50b0xvbmdPck51bGwoKSA/OiAwTAoKICAgIGNvbXBhbmlvbiBvYmplY3QgewogICAgICAgIGZ1biBwYXJzZShqc29uOiBTdHJpbmcpOiBTdGF0dXMgewogICAgICAgICAgICB2YWwgbyA9IEpTT05PYmplY3QoanNvbi50cmltKCkpCiAgICAgICAgICAgIHZhbCBsaXZlID0gby5vcHRTdHJpbmcoImFsaXZlIikudG9JbnRPck51bGwoKT8udGFrZUlmIHsgaXQgaW4gMC4uMSB9CiAgICAgICAgICAgIHZhbCBtb2RlID0gTGltaXRNb2RlLmZyb21XaXJlKG8ub3B0U3RyaW5nKCJsaW1pdF9tb2RlIikpCiAgICAgICAgICAgIHZhbCBzY2VuZSA9IG8ub3B0U3RyaW5nKCJzY2VuZSIsICIiKQogICAgICAgICAgICB2YWwgZm9yZWdyb3VuZCA9IG8ub3B0U3RyaW5nKCJmZyIsICIiKS50YWtlVW5sZXNzIHsgaXQgPT0gIi0iIH0ub3JFbXB0eSgpCiAgICAgICAgICAgIHJldHVybiBTdGF0dXMoCiAgICAgICAgICAgICAgICBzdGF0ZSA9IG8ub3B0U3RyaW5nKCJzdGF0ZSIsICJ1bmtub3duIiksCiAgICAgICAgICAgICAgICBhbGl2ZSA9IGxpdmUgPT0gMSwKICAgICAgICAgICAgICAgIHBhdXNlZCA9IG8ub3B0SW50KCJwYXVzZWQiLCAwKSA9PSAxLAogICAgICAgICAgICAgICAgcGlkID0gby5vcHRTdHJpbmcoInBpZCIsICIiKSwKICAgICAgICAgICAgICAgIGdhbWVQa2cgPSBvLm9wdFN0cmluZygiZ2FtZV9wa2ciLCAiIiksCiAgICAgICAgICAgICAgICBncHVSZXN1bHQgPSBvLm9wdFN0cmluZygiZ3B1X3Jlc3VsdCIsICIiKSwKICAgICAgICAgICAgICAgIGxhc3RTZWVuID0gby5vcHRTdHJpbmcoImxhc3Rfc2VlbiIsICIiKSwKICAgICAgICAgICAgICAgIHNjcmVlbiA9IG8ub3B0U3RyaW5nKCJzY3JlZW4iLCAiIiksCiAgICAgICAgICAgICAgICBzY2VuZSA9IHNjZW5lLAogICAgICAgICAgICAgICAgc29jID0gby5vcHRTdHJpbmcoInNvYyIsICIiKSwKICAgICAgICAgICAgICAgIGZnID0gZm9yZWdyb3VuZCwKICAgICAgICAgICAgICAgIGxpbWl0TW9kZSA9IG1vZGUsCiAgICAgICAgICAgICAgICB3YWx0UmVxdWVzdGVkID0gby5vcHQoIndhbHRfcmVxdWVzdGVkIikgYXM/IEJvb2xlYW4sCiAgICAgICAgICAgICAgICB3YWx0U3RhdGUgPSBXYWx0U3RhdGUuZnJvbVdpcmUoby5vcHRTdHJpbmcoIndhbHRfc3RhdGUiKSksCiAgICAgICAgICAgICAgICBmZ1NvdXJjZSA9IGlmIChvLmhhcygiZmdfc3JjIikpIEZvcmVncm91bmRTb3VyY2UuZnJvbVdpcmUoby5vcHRTdHJpbmcoImZnX3NyYyIpKQogICAgICAgICAgICAgICAgICAgIGVsc2UgRm9yZWdyb3VuZFNvdXJjZS5Vbmtub3duLAogICAgICAgICAgICAgICAgaGFzV2FsdFN0YXR1cyA9IG8ub3B0KCJ3YWx0X3JlcXVlc3RlZCIpIGlzIEJvb2xlYW4gJiYgby5vcHQoIndhbHRfc3RhdGUiKSBpcyBTdHJpbmcsCiAgICAgICAgICAgICAgICBzZXEgPSBmaXJzdFBvc2l0aXZlKG8sICJzZXEiLCAic3RzZXEiKSwKICAgICAgICAgICAgICAgIHRzID0gZmlyc3RQb3NpdGl2ZShvLCAidHMiLCAidXBkYXRlZF9hdCIsICJ1cGRhdGVkQXQiKSwKICAgICAgICAgICAgICAgIHdhbHRTdXBwb3J0ZWQgPSBvLm9wdCgid2FsdF9zdXBwb3J0ZWQiKSA9PSB0cnVlLAogICAgICAgICAgICAgICAgd2FsdFJlYXNvbiA9IFdhbHRSZWFzb24uZnJvbVdpcmUoby5vcHRTdHJpbmcoIndhbHRfcmVhc29uIikpLAogICAgICAgICAgICAgICAgd2FsdEFjdGl2ZUNsdXN0ZXJzID0gby5vcHRJbnQoIndhbHRfYWN0aXZlX2NsdXN0ZXJzIikudGFrZUlmIHsgaXQgaW4gMS4uOCB9ID86IDAsCiAgICAgICAgICAgICAgICBncHVTdXBwb3J0ZWQgPSBvLm9wdCgiZ3B1X3N1cHBvcnRlZCIpIGFzPyBCb29sZWFuLAogICAgICAgICAgICAgICAgZ3B1UmVxdWVzdGVkID0gby5vcHQoImdwdV9yZXF1ZXN0ZWQiKSBhcz8gQm9vbGVhbiwKICAgICAgICAgICAgICAgIGdwdVN0YXRlID0gR3B1U3RhdGUuZnJvbVdpcmUoby5vcHRTdHJpbmcoImdwdV9zdGF0ZSIpKSwKICAgICAgICAgICAgICAgIGdwdUN1cnJlbnRIeiA9IHBvc2l0aXZlRnJlcXVlbmN5KG8ub3B0KCJncHVfY3VycmVudF9oeiIpKSwKICAgICAgICAgICAgICAgIGdwdUNhcEh6ID0gcG9zaXRpdmVGcmVxdWVuY3koby5vcHQoImdwdV9jYXBfaHoiKSksCiAgICAgICAgICAgICAgICBzdGF0dXNTY2hlbWEgPSBpZiAoby5oYXMoInN0YXR1c19zY2hlbWEiKSkgby5vcHRJbnQoInN0YXR1c19zY2hlbWEiLCAtMSkgZWxzZSBudWxsLAogICAgICAgICAgICAgICAgY29yZVZlcnNpb24gPSAoby5vcHQoImNvcmVfdmVyc2lvbiIpIGFzPyBTdHJpbmcpPy50YWtlSWYgeyBpdC5pc05vdEJsYW5rKCkgfSwKICAgICAgICAgICAgICAgIG1vZHVsZVZlcnNpb25Db2RlID0gby5vcHRJbnQoIm1vZHVsZV92ZXJzaW9uX2NvZGUiKS50YWtlSWYgeyBpdCA+IDAgfSwKICAgICAgICAgICAgICAgIGNvbmZpZ3VyZWRNb2RlID0gTGltaXRNb2RlLmZyb21XaXJlKG8ub3B0U3RyaW5nKCJjb25maWd1cmVkX21vZGUiKSksCiAgICAgICAgICAgICAgICBydW50aW1lU2FtcGxlID0gUnVudGltZVNhbXBsZS5mcm9tV2lyZShvLm9wdFN0cmluZygicnVudGltZV9zYW1wbGUiKSksCiAgICAgICAgICAgICAgICBzYW1wbGVkQXRCb290dGltZU1zID0gcG9zaXRpdmVGcmVxdWVuY3koby5vcHQoInNhbXBsZWRfYXRfYm9vdHRpbWVfbXMiKSksCiAgICAgICAgICAgICAgICBzYW1wbGVJbnRlcnZhbFNlYyA9IG8ub3B0SW50KCJzYW1wbGVfaW50ZXJ2YWxfc2VjIikudGFrZUlmIHsgaXQgaW4gMS4uNjAgfSwKICAgICAgICAgICAgICAgIGNwdSA9IHBhcnNlQ3B1KG8ub3B0SlNPTkFycmF5KCJjcHUiKSksCiAgICAgICAgICAgICAgICBoYXNBbGl2ZSA9IGxpdmUgIT0gbnVsbCwKICAgICAgICAgICAgICAgIHNtYXJ0ID0gU21hcnRUZWxlbWV0cnkucmVhZChvLCBtb2RlLCBzY2VuZSwgZm9yZWdyb3VuZCksCiAgICAgICAgICAgICAgICBlbmVyZ3kgPSBFbmVyZ3lUZWxlbWV0cnkucmVhZChvLCBtb2RlKSwKICAgICAgICAgICAgKQogICAgICAgIH0KCiAgICAgICAgcHJpdmF0ZSB2YWwgcG9saWN5TmFtZSA9IFJlZ2V4KCJwb2xpY3lbMC05XSsiKQoKICAgICAgICBwcml2YXRlIGZ1biBwYXJzZUNwdShjcHU6IEpTT05BcnJheT8pOiBMaXN0PENwdVNhbXBsZT4gPSBidWlsZExpc3QgewogICAgICAgICAgICBpZiAoY3B1ICE9IG51bGwpIGZvciAoaSBpbiAwIHVudGlsIGNwdS5sZW5ndGgoKSkgewogICAgICAgICAgICAgICAgdmFsIHJvdyA9IGNwdS5vcHRKU09OT2JqZWN0KGkpID86IGNvbnRpbnVlCiAgICAgICAgICAgICAgICB2YWwgcG9sID0gcm93Lm9wdFN0cmluZygicG9sIikudGFrZUlmKHBvbGljeU5hbWU6Om1hdGNoZXMpID86IGNvbnRpbnVlCiAgICAgICAgICAgICAgICBhZGQoQ3B1U2FtcGxlKAogICAgICAgICAgICAgICAgICAgIHBvbCA9IHBvbCwKICAgICAgICAgICAgICAgICAgICBjdXJyZW50S2h6ID0gcG9zaXRpdmVGcmVxdWVuY3kocm93Lm9wdCgiY3VycmVudF9raHoiKSksCiAgICAgICAgICAgICAgICAgICAgbWF4S2h6ID0gcG9zaXRpdmVGcmVxdWVuY3kocm93Lm9wdCgibWF4X2toeiIpKSwKICAgICAgICAgICAgICAgICAgICB0YXJnZXRLaHogPSBwb3NpdGl2ZUZyZXF1ZW5jeShyb3cub3B0KCJ0YXJnZXRfa2h6IikpLAogICAgICAgICAgICAgICAgICAgIGNhcFN0YXRlID0gQ3B1Q2FwU3RhdGUuZnJvbVdpcmUocm93Lm9wdFN0cmluZygiY2FwX3N0YXRlIikpLAogICAgICAgICAgICAgICAgICAgIGNvbmZpZ3VyZWRLaHogPSBwb3NpdGl2ZUZyZXF1ZW5jeShyb3cub3B0KCJjb25maWd1cmVkX2toeiIpKSwKICAgICAgICAgICAgICAgICkpCiAgICAgICAgICAgIH0KICAgICAgICB9LmRpc3RpbmN0QnkgeyBpdC5wb2wgfQoKICAgICAgICAvKiog5L6d5qyh5bCd6K+V5aSa5Liq6ZSu77yM6L+U5Zue56ys5LiA5LiqID4wIOeahCBsb25n77yb5YW85a655ZCO56uv5pyq5p2l5Yqg5a2X5q6144CCICovCiAgICAgICAgcHJpdmF0ZSBmdW4gZmlyc3RQb3NpdGl2ZShvOiBKU09OT2JqZWN0LCB2YXJhcmcga2V5czogU3RyaW5nKTogTG9uZyB7CiAgICAgICAgICAgIGZvciAoayBpbiBrZXlzKSB7CiAgICAgICAgICAgICAgICB2YWwgdiA9IG8ub3B0TG9uZyhrLCAwTCkKICAgICAgICAgICAgICAgIGlmICh2ID4gMEwpIHJldHVybiB2CiAgICAgICAgICAgIH0KICAgICAgICAgICAgcmV0dXJuIDBMCiAgICAgICAgfQogICAgfQp9CgpkYXRhIGNsYXNzIENwdUNsdXN0ZXIoCiAgICB2YWwgcG9sOiBTdHJpbmcsCiAgICB2YWwgaWR4OiBJbnQsCiAgICB2YWwga2V5OiBTdHJpbmcsCiAgICB2YWwgY3B1czogU3RyaW5nLAogICAgdmFsIHBjdDogSW50LAogICAgdmFsIG1heEtoejogTG9uZywKICAgIHZhbCBmcmVxczogTGlzdDxMb25nPiwKKQoKcHJpdmF0ZSBmdW4gcG9zaXRpdmVGcmVxdWVuY3kodmFsdWU6IEFueT8pOiBMb25nID0KICAgICh2YWx1ZSBhcz8gTnVtYmVyKT8udG9TdHJpbmcoKT8udG9Mb25nT3JOdWxsKCk/LmNvZXJjZUF0TGVhc3QoMEwpID86IDBMCgppbnRlcm5hbCBkYXRhIGNsYXNzIEdwdUNvbmZpZyh2YWwgZW5hYmxlZDogQm9vbGVhbiwgdmFsIHBjdDogSW50KSB7CiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBjb25zdCB2YWwgRU5BQkxFRF9LRVkgPSAiR1BVX0NBUF9FTkFCTEVEIgogICAgICAgIGNvbnN0IHZhbCBQQ1RfS0VZID0gIkdQVV9QQ1QiCiAgICAgICAgY29uc3QgdmFsIERFRkFVTFRfUENUID0gNzAKICAgICAgICB2YWwgUENUX1JBTkdFID0gMS4uMTAwCgogICAgICAgIGZ1biBkZWZhdWx0Rm9yKGtleTogU3RyaW5nKTogU3RyaW5nPyA9IHdoZW4gKGtleSkgewogICAgICAgICAgICBFTkFCTEVEX0tFWSAtPiAiMCIKICAgICAgICAgICAgUENUX0tFWSAtPiBERUZBVUxUX1BDVC50b1N0cmluZygpCiAgICAgICAgICAgIGVsc2UgLT4gbnVsbAogICAgICAgIH0KCiAgICAgICAgZnVuIGZyb21Db25mKGNvbmY6IE1hcDxTdHJpbmcsIFN0cmluZz4pOiBHcHVDb25maWcgPSBHcHVDb25maWcoCiAgICAgICAgICAgIGVuYWJsZWQgPSBjb25mW0VOQUJMRURfS0VZXT8udHJpbSgpID09ICIxIiwKICAgICAgICAgICAgcGN0ID0gY29uZltQQ1RfS0VZXT8udHJpbSgpPy50b0ludE9yTnVsbCgpPy50YWtlSWYgeyBpdCBpbiBQQ1RfUkFOR0UgfSA/OiBERUZBVUxUX1BDVCwKICAgICAgICApCiAgICB9Cn0KCmRhdGEgY2xhc3MgR3B1Q2x1c3RlcigKICAgIHZhbCBzdXBwb3J0ZWQ6IEJvb2xlYW4gPSBmYWxzZSwKICAgIHZhbCBiYWNrZW5kOiBTdHJpbmcgPSAiIiwKICAgIHZhbCBtYXhIejogTG9uZyA9IDBMLAogICAgdmFsIGZyZXF1ZW5jaWVzSHo6IExpc3Q8TG9uZz4gPSBlbXB0eUxpc3QoKSwKKSB7CiAgICAvKiog5LuF55So5LqO55WM6Z2i5Lyw566X77yb5rKh5pyJ5ZCI6YCC55qE6aKR54K55pe25LiN5oqK5pyA5L2O6aKR5YaS5YWF5Li66aKE5pyf5LiK6ZmQ44CCICovCiAgICBpbnRlcm5hbCBmdW4gcHJldmlld0NhcEh6KHBjdDogSW50KTogTG9uZz8gewogICAgICAgIGlmICghc3VwcG9ydGVkIHx8IG1heEh6IDw9IDBMKSByZXR1cm4gbnVsbAogICAgICAgIHZhbCBwZXJjZW50ID0gcGN0LmNvZXJjZUluKEdwdUNvbmZpZy5QQ1RfUkFOR0UpCiAgICAgICAgdmFsIHRhcmdldCA9IG1heEh6IC8gMTAwICogcGVyY2VudCArIG1heEh6ICUgMTAwICogcGVyY2VudCAvIDEwMAogICAgICAgIHJldHVybiBmcmVxdWVuY2llc0h6LmZpbHRlciB7IGl0IDw9IHRhcmdldCB9Lm1heE9yTnVsbCgpCiAgICB9Cn0KCmRhdGEgY2xhc3MgQ2x1c3RlcnMoCiAgICB2YWwgY3B1OiBMaXN0PENwdUNsdXN0ZXI+LAogICAgdmFsIGdwdTogR3B1Q2x1c3RlciA9IEdwdUNsdXN0ZXIoKSwKKSB7CiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBmdW4gcGFyc2UoanNvbjogU3RyaW5nKTogQ2x1c3RlcnMgewogICAgICAgICAgICB2YWwgbyA9IEpTT05PYmplY3QoanNvbi50cmltKCkpCiAgICAgICAgICAgIHZhbCBhcnI6IEpTT05BcnJheSA9IG8ub3B0SlNPTkFycmF5KCJjcHUiKSA/OiBKU09OQXJyYXkoKQogICAgICAgICAgICB2YWwgY3B1cyA9IEFycmF5TGlzdDxDcHVDbHVzdGVyPihhcnIubGVuZ3RoKCkpCiAgICAgICAgICAgIGZvciAoaSBpbiAwIHVudGlsIGFyci5sZW5ndGgoKSkgewogICAgICAgICAgICAgICAgdmFsIGMgPSBhcnIuZ2V0SlNPTk9iamVjdChpKQogICAgICAgICAgICAgICAgdmFsIGYgPSBjLm9wdEpTT05BcnJheSgiZnJlcXMiKSA/OiBKU09OQXJyYXkoKQogICAgICAgICAgICAgICAgdmFsIGZyZXFzID0gQXJyYXlMaXN0PExvbmc+KGYubGVuZ3RoKCkpCiAgICAgICAgICAgICAgICBmb3IgKGogaW4gMCB1bnRpbCBmLmxlbmd0aCgpKSBmcmVxcy5hZGQoZi5vcHRMb25nKGopKQogICAgICAgICAgICAgICAgY3B1cy5hZGQoCiAgICAgICAgICAgICAgICAgICAgQ3B1Q2x1c3RlcigKICAgICAgICAgICAgICAgICAgICAgICAgcG9sID0gYy5vcHRTdHJpbmcoInBvbCIsICIiKSwKICAgICAgICAgICAgICAgICAgICAgICAgaWR4ID0gYy5vcHRJbnQoImlkeCIsIDApLAogICAgICAgICAgICAgICAgICAgICAgICBrZXkgPSBjLm9wdFN0cmluZygia2V5IiwgIm1pZCIpLAogICAgICAgICAgICAgICAgICAgICAgICBjcHVzID0gYy5vcHRTdHJpbmcoImNwdXMiLCAiIiksCiAgICAgICAgICAgICAgICAgICAgICAgIHBjdCA9IGMub3B0SW50KCJwY3QiLCAwKSwKICAgICAgICAgICAgICAgICAgICAgICAgbWF4S2h6ID0gYy5vcHRMb25nKCJtYXgiLCAwKSwKICAgICAgICAgICAgICAgICAgICAgICAgZnJlcXMgPSBmcmVxcywKICAgICAgICAgICAgICAgICAgICApCiAgICAgICAgICAgICAgICApCiAgICAgICAgICAgIH0KICAgICAgICAgICAgdmFsIGdwdSA9IG8ub3B0SlNPTk9iamVjdCgiZ3B1Iik/LmxldCB7IGcgLT4KICAgICAgICAgICAgICAgIHZhbCBmID0gZy5vcHRKU09OQXJyYXkoImZyZXF1ZW5jaWVzX2h6IikgPzogSlNPTkFycmF5KCkKICAgICAgICAgICAgICAgIEdwdUNsdXN0ZXIoCiAgICAgICAgICAgICAgICAgICAgc3VwcG9ydGVkID0gZy5vcHQoInN1cHBvcnRlZCIpID09IHRydWUsCiAgICAgICAgICAgICAgICAgICAgYmFja2VuZCA9IGcub3B0U3RyaW5nKCJiYWNrZW5kIikudGFrZUlmIHsgaXQgPT0gImtnc2wiIHx8IGl0ID09ICJkZXZmcmVxIiB9Lm9yRW1wdHkoKSwKICAgICAgICAgICAgICAgICAgICBtYXhIeiA9IHBvc2l0aXZlRnJlcXVlbmN5KGcub3B0KCJtYXhfaHoiKSksCiAgICAgICAgICAgICAgICAgICAgZnJlcXVlbmNpZXNIeiA9ICgwIHVudGlsIGYubGVuZ3RoKCkpLm1hcCB7IHBvc2l0aXZlRnJlcXVlbmN5KGYub3B0KGl0KSkgfQogICAgICAgICAgICAgICAgICAgICAgICAuZmlsdGVyIHsgaXQgPiAwTCB9LmRpc3RpbmN0KCkuc29ydGVkKCksCiAgICAgICAgICAgICAgICApCiAgICAgICAgICAgIH0gPzogR3B1Q2x1c3RlcigpCiAgICAgICAgICAgIHJldHVybiBDbHVzdGVycyhjcHVzLCBncHUpCiAgICAgICAgfQogICAgfQp9CgpkYXRhIGNsYXNzIEFwcEVudHJ5KHZhbCBwa2c6IFN0cmluZywgdmFsIGxhYmVsOiBTdHJpbmcpCgpkYXRhIGNsYXNzIE1vZHVsZVByb3AoCiAgICB2YWwgaWQ6IFN0cmluZyA9ICIiLAogICAgdmFsIG5hbWU6IFN0cmluZyA9ICIiLAogICAgdmFsIHZlcnNpb246IFN0cmluZyA9ICIiLAogICAgdmFsIHZlcnNpb25Db2RlOiBTdHJpbmcgPSAiIiwKICAgIHZhbCBhdXRob3I6IFN0cmluZyA9ICIiLAogICAgdmFsIGRlc2NyaXB0aW9uOiBTdHJpbmcgPSAiIiwKKSB7CiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBmdW4gcGFyc2UodGV4dDogU3RyaW5nKTogTW9kdWxlUHJvcCB7CiAgICAgICAgICAgIHZhciBpZCA9ICIiCiAgICAgICAgICAgIHZhciBuYW1lID0gIiIKICAgICAgICAgICAgdmFyIHZlcnNpb24gPSAiIgogICAgICAgICAgICB2YXIgdmVyc2lvbkNvZGUgPSAiIgogICAgICAgICAgICB2YXIgYXV0aG9yID0gIiIKICAgICAgICAgICAgdmFyIGRlc2NyaXB0aW9uID0gIiIKICAgICAgICAgICAgdGV4dC5saW5lU2VxdWVuY2UoKS5mb3JFYWNoIHsgbGluZSAtPgogICAgICAgICAgICAgICAgdmFsIGkgPSBsaW5lLmluZGV4T2YoJz0nKQogICAgICAgICAgICAgICAgaWYgKGkgPD0gMCkgcmV0dXJuQGZvckVhY2gKICAgICAgICAgICAgICAgIHZhbCBrID0gbGluZS5zdWJzdHJpbmcoMCwgaSkudHJpbSgpCiAgICAgICAgICAgICAgICB2YWwgdiA9IGxpbmUuc3Vic3RyaW5nKGkgKyAxKS50cmltKCkKICAgICAgICAgICAgICAgIHdoZW4gKGspIHsKICAgICAgICAgICAgICAgICAgICAiaWQiIC0+IGlkID0gdgogICAgICAgICAgICAgICAgICAgICJuYW1lIiAtPiBuYW1lID0gdgogICAgICAgICAgICAgICAgICAgICJ2ZXJzaW9uIiAtPiB2ZXJzaW9uID0gdgogICAgICAgICAgICAgICAgICAgICJ2ZXJzaW9uQ29kZSIgLT4gdmVyc2lvbkNvZGUgPSB2CiAgICAgICAgICAgICAgICAgICAgImF1dGhvciIgLT4gYXV0aG9yID0gdgogICAgICAgICAgICAgICAgICAgICJkZXNjcmlwdGlvbiIgLT4gZGVzY3JpcHRpb24gPSB2CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0KICAgICAgICAgICAgcmV0dXJuIE1vZHVsZVByb3AoaWQsIG5hbWUsIHZlcnNpb24sIHZlcnNpb25Db2RlLCBhdXRob3IsIGRlc2NyaXB0aW9uKQogICAgICAgIH0KICAgIH0KfQoKZGF0YSBjbGFzcyBBYm91dEluZm8odmFsIHByb3A6IE1vZHVsZVByb3AsIHZhbCBjaGFuZ2Vsb2c6IFN0cmluZykgewogICAgY29tcGFuaW9uIG9iamVjdCB7CiAgICAgICAgZnVuIHBhcnNlKHJhdzogU3RyaW5nKTogQWJvdXRJbmZvIHsKICAgICAgICAgICAgdmFsIG1hcmtlciA9ICItLS1DSEFOR0VMT0ctLS0iCiAgICAgICAgICAgIHZhbCBzcGxpdCA9IHJhdy5pbmRleE9mKG1hcmtlcikKICAgICAgICAgICAgdmFsIHByb3BQYXJ0ID0gaWYgKHNwbGl0ID49IDApIHJhdy5zdWJzdHJpbmcoMCwgc3BsaXQpIGVsc2UgcmF3CiAgICAgICAgICAgIHZhbCBsb2cgPSBpZiAoc3BsaXQgPj0gMCkgcmF3LnN1YnN0cmluZyhzcGxpdCArIG1hcmtlci5sZW5ndGgpLnRyaW0oKSBlbHNlICIiCiAgICAgICAgICAgIHZhbCBwcm9wID0gTW9kdWxlUHJvcC5wYXJzZShwcm9wUGFydC5yZW1vdmVQcmVmaXgoIi0tLVBST1AtLS0iKSkKICAgICAgICAgICAgcmV0dXJuIEFib3V0SW5mbyhwcm9wLCBsb2cpCiAgICAgICAgfQogICAgfQp9Cg==
+package com.ktwo.freqcap.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Unknown：没有可计时的样本；Fresh/Stale：按生产者采样时间判定。 */
+enum class Freshness { Unknown, Fresh, Stale }
+
+object StatusFreshness {
+    const val MIN_WINDOW_MS = 12_000L
+    private const val GRACE_SEC = 5
+
+    fun windowMs(intervalSec: Int?): Long = intervalSec?.takeIf { it in 1..60 }
+        ?.let { maxOf(MIN_WINDOW_MS, (it + GRACE_SEC) * 1000L) } ?: MIN_WINDOW_MS
+
+    fun ageMs(nowMs: Long, sampledAtMs: Long): Long? =
+        if (sampledAtMs in 1L..nowMs) nowMs - sampledAtMs else null
+
+    fun of(nowMs: Long, sampledAtMs: Long, maxAgeMs: Long = MIN_WINDOW_MS): Freshness =
+        ageMs(nowMs, sampledAtMs)?.let { if (it <= maxAgeMs) Freshness.Fresh else Freshness.Stale }
+            ?: Freshness.Unknown
+}
+
+enum class RuntimeSample(val wireValue: String) {
+    Current("current"), Waiting("waiting"), Stopped("stopped"), Unknown("");
+
+    companion object {
+        fun fromWire(value: String): RuntimeSample = entries.firstOrNull { it.wireValue == value } ?: Unknown
+    }
+}
+
+enum class CpuCapState(val wireValue: String) {
+    Active("active"), Pending("pending"), Yielded("yielded"), Floor("floor"), Sufficient("sufficient"),
+    Unavailable("unavailable"), Idle("idle"), Unknown("");
+
+    companion object {
+        fun fromWire(value: String): CpuCapState = entries.firstOrNull { it.wireValue == value } ?: Unknown
+    }
+}
+
+data class CpuSample(
+    val pol: String,
+    val currentKhz: Long,
+    val maxKhz: Long,
+    val targetKhz: Long,
+    val capState: CpuCapState,
+    /** 核心可选回报的基础配置上限；旧模块缺省为 0，不代表实时节点上限。 */
+    val configuredKhz: Long = 0L,
+)
+
+/** 原始状态和同一次评估的时间结果。实时消费者只能使用 [liveStatus]。 */
+data class TelemetrySnapshot(
+    val status: Status? = null,
+    val runtimeSample: RuntimeSample = RuntimeSample.Unknown,
+    val freshness: Freshness = Freshness.Unknown,
+    val ageMs: Long? = null,
+    val configuredMode: LimitMode? = null,
+) {
+    val liveStatus: Status? get() = status.takeIf {
+        runtimeSample == RuntimeSample.Current && freshness == Freshness.Fresh
+    }
+    val ageSec: Long? get() = ageMs?.div(1000L)
+    val runtimeMode: LimitMode? get() = liveStatus?.limitMode
+        ?: LimitMode.Off.takeIf { runtimeSample == RuntimeSample.Stopped && configuredMode == LimitMode.Off }
+    val statusOk: Boolean get() = liveStatus?.let {
+        !it.paused && (it.limitMode == LimitMode.Basic || it.limitMode == LimitMode.Advanced)
+    } == true
+}
+
+/** 仅根据核心样本和对应的设备时钟评估，不使用 shell 读取时间、墙钟或 Android API。 */
+fun evaluateTelemetry(
+    status: Status?,
+    elapsedRealtimeMs: Long,
+    uptimeMs: Long,
+    configuredIntervalSec: Int? = null,
+    configuredMode: LimitMode? = null,
+): TelemetrySnapshot {
+    val savedMode = status?.configuredMode ?: configuredMode
+    if (status == null) return TelemetrySnapshot(configuredMode = savedMode)
+
+    val runtime = when (status.statusSchema) {
+        2 -> when {
+            status.hasAlive && status.runtimeSample == RuntimeSample.Stopped && !status.alive -> RuntimeSample.Stopped
+            status.hasAlive && status.alive && status.runtimeSample != RuntimeSample.Stopped -> status.runtimeSample
+            else -> RuntimeSample.Unknown
+        }
+        null -> when {
+            // 不把丢失 schema 的新版 JSON 降级为旧时钟和旧进程身份规则。
+            status.runtimeSample != RuntimeSample.Unknown || status.sampledAtBoottimeMs != 0L -> RuntimeSample.Unknown
+            !status.hasAlive -> RuntimeSample.Unknown
+            !status.alive -> RuntimeSample.Stopped
+            status.state in setOf("running", "game") -> RuntimeSample.Current
+            else -> RuntimeSample.Unknown
+        }
+        else -> RuntimeSample.Unknown
+    }
+    if (runtime != RuntimeSample.Current) return TelemetrySnapshot(status, runtime, configuredMode = savedMode)
+
+    val nowMs = if (status.statusSchema == 2) elapsedRealtimeMs else uptimeMs
+    val sampledAtMs = if (status.statusSchema == 2) status.sampledAtBoottimeMs else status.monotonicLastSeenMs
+    val age = StatusFreshness.ageMs(nowMs, sampledAtMs)
+        ?: return TelemetrySnapshot(status, configuredMode = savedMode)
+    val interval = status.sampleIntervalSec ?: configuredIntervalSec.takeIf { status.statusSchema == null }
+    val freshness = if (age <= StatusFreshness.windowMs(interval)) Freshness.Fresh else Freshness.Stale
+    return TelemetrySnapshot(status, runtime, freshness, age, savedMode)
+}
+
+enum class LimitMode(val wireValue: String) {
+    /** Scene-aware CPU ceiling, including saved per-app multipliers. */
+    Basic("advanced"),
+    /** Kin/ABS adaptive policy, bounded by the configured ceiling. */
+    Advanced("smart"),
+    Off("off");
+
+    companion object {
+        fun fromWire(value: String?): LimitMode? = when (value?.trim()) {
+            "basic", "scene", "advanced" -> Basic
+            "smart" -> Advanced
+            "off" -> Off
+            else -> null
+        }
+    }
+}
+
+enum class WaltState(val wireValue: String) {
+    Active("active"), Idle("idle"), Unsupported("unsupported"), Unavailable("unavailable"),
+    Disabled("disabled"), Yielded("yielded"), Pending("pending"), Stopped("stopped"), Unknown("");
+
+    companion object {
+        fun fromWire(value: String): WaltState = entries.firstOrNull { it.wireValue == value } ?: Unknown
+    }
+}
+
+enum class WaltReason(val wireValue: String) {
+    SceneExempt("scene_exempt"), CpuSettling("cpu_settling"), CpuExternal("cpu_external"),
+    CpuFloor("cpu_floor"), CpuSufficient("cpu_sufficient"), Governor("governor"),
+    Topology("topology"), NodeIo("node_io"), NoCpuCap("no_cpu_cap"), CpuIo("cpu_io"),
+    NodeExternal("node_external"), WaltSufficient("walt_sufficient"), None("none"), Unknown("");
+
+    companion object {
+        fun fromWire(value: String): WaltReason = entries.firstOrNull { it.wireValue == value } ?: Unknown
+    }
+}
+
+enum class GpuState(val wireValue: String) {
+    Active("active"), Disabled("disabled"), Idle("idle"), Yielded("yielded"), Floor("floor"),
+    Pending("pending"), Unavailable("unavailable"), Unsupported("unsupported"), Stopped("stopped"), Unknown("");
+
+    companion object {
+        fun fromWire(value: String): GpuState = entries.firstOrNull { it.wireValue == value } ?: Unknown
+    }
+}
+
+enum class ForegroundSource(val wireValue: String) {
+    Accessibility("freqcap_accessibility"), TopAppCpuset("top_app_cpuset"), None(""), Unknown("?");
+
+    companion object {
+        fun fromWire(value: String): ForegroundSource = entries.firstOrNull { it.wireValue == value } ?: Unknown
+    }
+}
+
+data class Status(
+    val state: String,
+    val alive: Boolean,
+    val paused: Boolean,
+    val pid: String,
+    val gamePkg: String,
+    val gpuResult: String,
+    val lastSeen: String,
+    val screen: String,
+    val scene: String,
+    val soc: String,
+    val fg: String,
+    val limitMode: LimitMode?,
+    /** 守护报告的请求值，不等同于当前实际生效；接口缺该字段时为 null。 */
+    val waltRequested: Boolean?,
+    val waltState: WaltState,
+    val fgSource: ForegroundSource,
+    /** 用于区分旧底包未暴露字段与核心报告未知状态。 */
+    val hasWaltStatus: Boolean,
+    /** 后端状态序号（若提供 seq/stseq）；仅用于诊断，不参与新鲜度判定。 */
+    val seq: Long = 0L,
+    /** 后端可选诊断时间戳（若提供 ts/updated_at），不用于计算样本年龄。 */
+    val ts: Long = 0L,
+    /** 旧模块没有能力字段时保守隐藏 WALT，即使它上报了旧状态。 */
+    val waltSupported: Boolean = false,
+    val waltReason: WaltReason = WaltReason.Unknown,
+    val waltActiveClusters: Int = 0,
+    /** null 表示模块未提供 GPU 能力，不等同于明确报告不支持。 */
+    val gpuSupported: Boolean? = null,
+    val gpuRequested: Boolean? = null,
+    val gpuState: GpuState = GpuState.Unknown,
+    val gpuCurrentHz: Long = 0L,
+    /** 节点实际读回的上限（0 = 未知），包括未施加 KTU 限频时的系统值。 */
+    val gpuCapHz: Long = 0L,
+    val statusSchema: Int? = null,
+    val coreVersion: String? = null,
+    val moduleVersionCode: Int? = null,
+    /** 状态接口读取到的实际配置，与守护进程当前采用的 limitMode 分开。 */
+    val configuredMode: LimitMode? = null,
+    val runtimeSample: RuntimeSample = RuntimeSample.Unknown,
+    val sampledAtBoottimeMs: Long = 0L,
+    val sampleIntervalSec: Int? = null,
+    val cpu: List<CpuSample> = emptyList(),
+    /** 旧接口未报 alive 时不能将默认值 false 当成确认停止。 */
+    val hasAlive: Boolean = true,
+    /** 同一轮采样的智能读数；旧模块缺省为空。 */
+    val smart: SmartTelemetry? = null,
+    val energy: EnergyTelemetry? = null,
+) {
+    val canConfigureWalt: Boolean get() = waltSupported && hasWaltStatus
+    val monotonicLastSeenMs: Long get() = lastSeen.trim().toLongOrNull() ?: 0L
+
+    companion object {
+        fun parse(json: String): Status {
+            val o = JSONObject(json.trim())
+            val live = o.optString("alive").toIntOrNull()?.takeIf { it in 0..1 }
+            val mode = LimitMode.fromWire(o.optString("limit_mode"))
+            val scene = o.optString("scene", "")
+            val foreground = o.optString("fg", "").takeUnless { it == "-" }.orEmpty()
+            return Status(
+                state = o.optString("state", "unknown"),
+                alive = live == 1,
+                paused = o.optInt("paused", 0) == 1,
+                pid = o.optString("pid", ""),
+                gamePkg = o.optString("game_pkg", ""),
+                gpuResult = o.optString("gpu_result", ""),
+                lastSeen = o.optString("last_seen", ""),
+                screen = o.optString("screen", ""),
+                scene = scene,
+                soc = o.optString("soc", ""),
+                fg = foreground,
+                limitMode = mode,
+                waltRequested = o.opt("walt_requested") as? Boolean,
+                waltState = WaltState.fromWire(o.optString("walt_state")),
+                fgSource = if (o.has("fg_src")) ForegroundSource.fromWire(o.optString("fg_src"))
+                    else ForegroundSource.Unknown,
+                hasWaltStatus = o.opt("walt_requested") is Boolean && o.opt("walt_state") is String,
+                seq = firstPositive(o, "seq", "stseq"),
+                ts = firstPositive(o, "ts", "updated_at", "updatedAt"),
+                waltSupported = o.opt("walt_supported") == true,
+                waltReason = WaltReason.fromWire(o.optString("walt_reason")),
+                waltActiveClusters = o.optInt("walt_active_clusters").takeIf { it in 1..8 } ?: 0,
+                gpuSupported = o.opt("gpu_supported") as? Boolean,
+                gpuRequested = o.opt("gpu_requested") as? Boolean,
+                gpuState = GpuState.fromWire(o.optString("gpu_state")),
+                gpuCurrentHz = positiveFrequency(o.opt("gpu_current_hz")),
+                gpuCapHz = positiveFrequency(o.opt("gpu_cap_hz")),
+                statusSchema = if (o.has("status_schema")) o.optInt("status_schema", -1) else null,
+                coreVersion = (o.opt("core_version") as? String)?.takeIf { it.isNotBlank() },
+                moduleVersionCode = o.optInt("module_version_code").takeIf { it > 0 },
+                configuredMode = LimitMode.fromWire(o.optString("configured_mode")),
+                runtimeSample = RuntimeSample.fromWire(o.optString("runtime_sample")),
+                sampledAtBoottimeMs = positiveFrequency(o.opt("sampled_at_boottime_ms")),
+                sampleIntervalSec = o.optInt("sample_interval_sec").takeIf { it in 1..60 },
+                cpu = parseCpu(o.optJSONArray("cpu")),
+                hasAlive = live != null,
+                smart = SmartTelemetry.read(o, mode, scene, foreground),
+                energy = EnergyTelemetry.read(o, mode),
+            )
+        }
+
+        private val policyName = Regex("policy[0-9]+")
+
+        private fun parseCpu(cpu: JSONArray?): List<CpuSample> = buildList {
+            if (cpu != null) for (i in 0 until cpu.length()) {
+                val row = cpu.optJSONObject(i) ?: continue
+                val pol = row.optString("pol").takeIf(policyName::matches) ?: continue
+                add(CpuSample(
+                    pol = pol,
+                    currentKhz = positiveFrequency(row.opt("current_khz")),
+                    maxKhz = positiveFrequency(row.opt("max_khz")),
+                    targetKhz = positiveFrequency(row.opt("target_khz")),
+                    capState = CpuCapState.fromWire(row.optString("cap_state")),
+                    configuredKhz = positiveFrequency(row.opt("configured_khz")),
+                ))
+            }
+        }.distinctBy { it.pol }
+
+        /** 依次尝试多个键，返回第一个 >0 的 long；兼容后端未来加字段。 */
+        private fun firstPositive(o: JSONObject, vararg keys: String): Long {
+            for (k in keys) {
+                val v = o.optLong(k, 0L)
+                if (v > 0L) return v
+            }
+            return 0L
+        }
+    }
+}
+
+data class CpuCluster(
+    val pol: String,
+    val idx: Int,
+    val key: String,
+    val cpus: String,
+    val pct: Int,
+    val maxKhz: Long,
+    val freqs: List<Long>,
+)
+
+private fun positiveFrequency(value: Any?): Long =
+    (value as? Number)?.toString()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+
+internal data class GpuConfig(val enabled: Boolean, val pct: Int) {
+    companion object {
+        const val ENABLED_KEY = "GPU_CAP_ENABLED"
+        const val PCT_KEY = "GPU_PCT"
+        const val DEFAULT_PCT = 70
+        val PCT_RANGE = 1..100
+
+        fun defaultFor(key: String): String? = when (key) {
+            ENABLED_KEY -> "0"
+            PCT_KEY -> DEFAULT_PCT.toString()
+            else -> null
+        }
+
+        fun fromConf(conf: Map<String, String>): GpuConfig = GpuConfig(
+            enabled = conf[ENABLED_KEY]?.trim() == "1",
+            pct = conf[PCT_KEY]?.trim()?.toIntOrNull()?.takeIf { it in PCT_RANGE } ?: DEFAULT_PCT,
+        )
+    }
+}
+
+data class GpuCluster(
+    val supported: Boolean = false,
+    val backend: String = "",
+    val maxHz: Long = 0L,
+    val frequenciesHz: List<Long> = emptyList(),
+) {
+    /** 仅用于界面估算；没有合适的频点时不把最低频冒充为预期上限。 */
+    internal fun previewCapHz(pct: Int): Long? {
+        if (!supported || maxHz <= 0L) return null
+        val percent = pct.coerceIn(GpuConfig.PCT_RANGE)
+        val target = maxHz / 100 * percent + maxHz % 100 * percent / 100
+        return frequenciesHz.filter { it <= target }.maxOrNull()
+    }
+}
+
+data class Clusters(
+    val cpu: List<CpuCluster>,
+    val gpu: GpuCluster = GpuCluster(),
+) {
+    companion object {
+        fun parse(json: String): Clusters {
+            val o = JSONObject(json.trim())
+            val arr: JSONArray = o.optJSONArray("cpu") ?: JSONArray()
+            val cpus = ArrayList<CpuCluster>(arr.length())
+            for (i in 0 until arr.length()) {
+                val c = arr.getJSONObject(i)
+                val f = c.optJSONArray("freqs") ?: JSONArray()
+                val freqs = ArrayList<Long>(f.length())
+                for (j in 0 until f.length()) freqs.add(f.optLong(j))
+                cpus.add(
+                    CpuCluster(
+                        pol = c.optString("pol", ""),
+                        idx = c.optInt("idx", 0),
+                        key = c.optString("key", "mid"),
+                        cpus = c.optString("cpus", ""),
+                        pct = c.optInt("pct", 0),
+                        maxKhz = c.optLong("max", 0),
+                        freqs = freqs,
+                    )
+                )
+            }
+            val gpu = o.optJSONObject("gpu")?.let { g ->
+                val f = g.optJSONArray("frequencies_hz") ?: JSONArray()
+                GpuCluster(
+                    supported = g.opt("supported") == true,
+                    backend = g.optString("backend").takeIf { it == "kgsl" || it == "devfreq" }.orEmpty(),
+                    maxHz = positiveFrequency(g.opt("max_hz")),
+                    frequenciesHz = (0 until f.length()).map { positiveFrequency(f.opt(it)) }
+                        .filter { it > 0L }.distinct().sorted(),
+                )
+            } ?: GpuCluster()
+            return Clusters(cpus, gpu)
+        }
+    }
+}
+
+data class AppEntry(val pkg: String, val label: String)
+
+data class ModuleProp(
+    val id: String = "",
+    val name: String = "",
+    val version: String = "",
+    val versionCode: String = "",
+    val author: String = "",
+    val description: String = "",
+) {
+    companion object {
+        fun parse(text: String): ModuleProp {
+            var id = ""
+            var name = ""
+            var version = ""
+            var versionCode = ""
+            var author = ""
+            var description = ""
+            text.lineSequence().forEach { line ->
+                val i = line.indexOf('=')
+                if (i <= 0) return@forEach
+                val k = line.substring(0, i).trim()
+                val v = line.substring(i + 1).trim()
+                when (k) {
+                    "id" -> id = v
+                    "name" -> name = v
+                    "version" -> version = v
+                    "versionCode" -> versionCode = v
+                    "author" -> author = v
+                    "description" -> description = v
+                }
+            }
+            return ModuleProp(id, name, version, versionCode, author, description)
+        }
+    }
+}
+
+data class AboutInfo(val prop: ModuleProp, val changelog: String) {
+    companion object {
+        fun parse(raw: String): AboutInfo {
+            val marker = "---CHANGELOG---"
+            val split = raw.indexOf(marker)
+            val propPart = if (split >= 0) raw.substring(0, split) else raw
+            val log = if (split >= 0) raw.substring(split + marker.length).trim() else ""
+            val prop = ModuleProp.parse(propPart.removePrefix("---PROP---"))
+            return AboutInfo(prop, log)
+        }
+    }
+}

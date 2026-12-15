@@ -1,1 +1,144 @@
-IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwojIFNQRFgtTGljZW5zZS1JZGVudGlmaWVyOiBHUEwtMy4wLW9yLWxhdGVyCiIiIlN5bnRoZXRpYyBMaW51eCA2LjEgYW5kIDUueCBFTSBwbHVzIGEgY2FwdHVyZWQgbW9kZXJuIEVNOyBubyBsaXZlIG5vZGVzLiIiIgppbXBvcnQganNvbiwgc2h1dGlsLCBzdWJwcm9jZXNzLCB0ZW1wZmlsZQpmcm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKZnJvbSB0ZXN0X2VuZXJneSBpbXBvcnQgYnVpbGQsIHBvcHVsYXRlLCBwdXQKCkYgPSBbNDAwMDAwLDUwMDAwMCw2MDAwMDAsNzAwMDAwLDc1MDAwMCw4MDAwMDAsOTAwMDAwLDk2MDAwMCwxMDAwMDAwXQpNVyA9IFs0MSw2MCw2MSw3Nyw5MCw5NiwxMTcsMTMwLDE1MF0KQ09TVCA9IFsxMDI1MDAsMTIwMDAwLDEwMTY2NiwxMTAwMDAsMTIwMDAwLDEyMDAwMCwxMzAwMDAsMTM1NDE2LDE1MDAwMF0KU0tJUCA9IFsxLDEsMCwwLDEsMCwwLDAsMF0KQ0FQID0gWzQwOSw1MTIsNjE0LDcxNiw3NjgsODE5LDkyMSw5ODMsMTAyNF0KCgpkZWYgZG9tYWluKHJvb3QsIGtpbmQsIGlkZW50LCBtZW1iZXJzLCByZWd1bGFyPU5vbmUpOgogICAgcGQ9cm9vdC9mJ2VtL2NwdXtpZGVudH0nCiAgICBwb2xpY3k9cm9vdC9mJ2MvY3B1ZnJlcS9wb2xpY3l7aWRlbnR9JwogICAgaWYgcGQuZXhpc3RzKCk6IHNodXRpbC5ybXRyZWUocGQpCiAgICBwdXQocGQvJ2NwdXMnLGYne21lbWJlcnNbMF19LXttZW1iZXJzWy0xXX0nIGlmIGxlbihtZW1iZXJzKT4xIGVsc2UgbWVtYmVyc1swXSkKICAgIHB1dChwb2xpY3kvJ3JlbGF0ZWRfY3B1cycsJyAnLmpvaW4obWFwKHN0cixtZW1iZXJzKSkpCiAgICBmb3IgaSBpbiBtZW1iZXJzOiBwdXQocm9vdC9mJ2MvY3B1e2l9L2NwdV9jYXBhY2l0eScsMTAyNCkKICAgIHB1dChwb2xpY3kvJ3NjYWxpbmdfYXZhaWxhYmxlX2ZyZXF1ZW5jaWVzJywnICcuam9pbihtYXAoc3RyLHJlZ3VsYXIgb3IgRikpKQogICAgaWYga2luZD09J213JzogcHV0KHBkLyd1bml0cycsJ21pbGxpV2F0dHMnKQogICAgZWxzZTogcHV0KHBkLydmbGFncycsJzB4MycpCiAgICBmb3IgaSxmIGluIGVudW1lcmF0ZShGKToKICAgICAgICBkPXBkL2YncHM6e2Z9JwogICAgICAgIHB1dChkLydmcmVxdWVuY3knLGYpOyBwdXQoZC8nY29zdCcsQ09TVFtpXSk7IHB1dChkLydwb3dlcicsTVdbaV0gaWYga2luZD09J213JyBlbHNlIE1XW2ldKjEwMDApCiAgICAgICAgaWYga2luZD09J3V3JzogcHV0KGQvJ2luZWZmaWNpZW50JyxTS0lQW2ldKQogICAgcmV0dXJuIHBkCgoKZGVmIGNvbXBhdChyb290KToKICAgIHBvcHVsYXRlKHJvb3QpCiAgICBwcm9nPWJ1aWxkKHJvb3QpCiAgICBkZWYgcGxhbigpOgogICAgICAgIGo9anNvbi5sb2FkcyhzdWJwcm9jZXNzLmNoZWNrX291dHB1dChbcHJvZywnLS1lbmVyZ3ktcGxhbiddLHRpbWVvdXQ9NCkpCiAgICAgICAgYXNzZXJ0IGpbJ3dyaXRlcyddIGlzIEZhbHNlIGFuZCBqWydtZWFzdXJlZCddIGlzIEZhbHNlCiAgICAgICAgcmV0dXJuIHtwWydwb2wnXTpwIGZvciBwIGluIGpbJ2NwdSddfQogICAgb3JpZz1wbGFuKCkKICAgIGZvciBraW5kLGFiaSBpbiBbKCd1dycsJ2ZyZXFfdXcnKSwoJ213JywnZnJlcV9tdycpXToKICAgICAgICBwZD1kb21haW4ocm9vdCxraW5kLDAsbGlzdChyYW5nZSg2KSkpCiAgICAgICAgcm93cz1wbGFuKCk7IHg9cm93c1sncG9saWN5MCddCiAgICAgICAgYXNzZXJ0IHhbJ3N0YXR1cyddPT0ncmVhZHknLCAoa2luZCx4KQogICAgICAgIGFzc2VydCB4WydhYmknXT09YWJpIGFuZCB4WydjYXBhY2l0eV9zb3VyY2UnXT09J2NwdV9jYXBhY2l0eV9zY2FsZWQnCiAgICAgICAgYXNzZXJ0IHhbJ2luZWZmaWNpZW50X3NvdXJjZSddPT0oJ2NvbXB1dGVkJyBpZiBraW5kPT0nbXcnIGVsc2UgJ2tlcm5lbCcpCiAgICAgICAgYXNzZXJ0IHhbJ2VtX21heF9raHonXT09MTAwMDAwMCBhbmQgeFsndXNhYmxlJ109PTYgYW5kIHJvd3NbJ3BvbGljeTYnXT09b3JpZ1sncG9saWN5NiddCiAgICAgICAgYXNzZXJ0IHhbJ3BvaW50cyddPT1bW2YsQ0FQW2ldLE1XW2ldKjEwMDAsQ09TVFtpXSxTS0lQW2ldXSBmb3IgaSxmIGluIGVudW1lcmF0ZShGKV0KICAgICAgICBhc3NlcnQgbGlzdCh4WydyZWZlcmVuY2Vfa2h6J10udmFsdWVzKCkpPT1bNjAwMDAwLDYwMDAwMCw5NjAwMDAsOTYwMDAwXQogICAgICAgIHVwcGVyPWRvbWFpbihyb290LGtpbmQsMCxsaXN0KHJhbmdlKDYpKSxGWzotMV0pCiAgICAgICAgcm93PXBsYW4oKVsncG9saWN5MCddCiAgICAgICAgYXNzZXJ0IHJvd1snc3RhdHVzJ109PSdyZWFkeScgYW5kIHJvd1sncmVndWxhciddPT04IGFuZCByb3dbJ2VtX21heF9raHonXT09MTAwMDAwMCBhbmQgcm93Wydwb2ludHMnXT09eFsncG9pbnRzJ11bOi0xXQogICAgICAgIGFzc2VydCBtYXgocm93WydyZWZlcmVuY2Vfa2h6J10udmFsdWVzKCkpPD05NjAwMDAKICAgICAgICBwcmludCgnUEFTUycsa2luZCwndW5pdHMvY29zdC9kZXJpdmVkIGNhcGFjaXR5LCBub24tYWRqYWNlbnQgZG9taW5hbmNlLCB0aWVzLCBmdWxsIG1heCB2cyByZWd1bGFyIG1heCwgc2libGluZyBpc29sYXRpb24nKQogICAgICAgIGQ9cGQvJ3BzOjYwMDAwMCc7IGNhcD1yb290LydjL2NwdTEvY3B1X2NhcGFjaXR5JwogICAgICAgIGNhc2VzPVsoZC8nZnJlcXVlbmN5Jyw2MDAwMDEpLChkLydjb3N0JywxMDE2NjUpLChkLydjb3N0JywnMTg0NDY3NDQwNzM3MDk1NTE2MTYnKSwKICAgICAgICAgICAgICAgKGQvJ3Bvd2VyJywwKSwoZC8ncG93ZXInLDY1NTM2IGlmIGtpbmQ9PSdtdycgZWxzZSA2NDAwMDAwMSksCiAgICAgICAgICAgICAgIChkLydwZXJmb3JtYW5jZScsNjE0KSwoZC8ncGVyZm9ybWFuY2UnLCcnKSwoY2FwLDUxMiksKGNhcCwwKSwoY2FwLDEwMjUpLChjYXAsTm9uZSksCiAgICAgICAgICAgICAgIChwZC8ncHM6MTAwMDAwMC9jb3N0JywxNDk5OTkpXQogICAgICAgIGlmIGtpbmQ9PSdtdyc6CiAgICAgICAgICAgIGNhc2VzLmV4dGVuZChbKHBkLydmbGFncycsJzB4MScpLChwZC8ndW5pdHMnLCdib2dvV2F0dHMnKSwocGQvJ3VuaXRzJywnbVcnKSwKICAgICAgICAgICAgICAgICAgICAgICAgICAocGQvJ3VuaXRzJyxOb25lKSwoZC8naW5lZmZpY2llbnQnLDApLChkLydjb3N0JywxMDEpXSkKICAgICAgICBlbHNlOgogICAgICAgICAgICBjYXNlcy5leHRlbmQoWyhwZC8ndW5pdHMnLCdtaWxsaVdhdHRzJyksKHBkLydmbGFncycsJzB4NScpLChwZC8nZmxhZ3MnLE5vbmUpLAogICAgICAgICAgICAgICAgICAgICAgICAgIChkLydpbmVmZmljaWVudCcsTm9uZSksKGQvJ2luZWZmaWNpZW50JywxKSwoZC8naW5lZmZpY2llbnQnLCcwXG4xJyldKQogICAgICAgIGRlZiByZWplY3RlZCgpOgogICAgICAgICAgICBnb3Q9cGxhbigpOyBwcm9iZT1nb3RbJ3BvbGljeTAnXQogICAgICAgICAgICBhc3NlcnQgcHJvYmVbJ3N0YXR1cyddIT0ncmVhZHknIGFuZCBwcm9iZVsncmVmZXJlbmNlX2toeiddIGlzIE5vbmUgYW5kIHByb2JlWydhYmknXT09J25vbmUnIGFuZCBub3QgcHJvYmVbJ3BvaW50cyddLCBwcm9iZQogICAgICAgICAgICBhc3NlcnQgZ290Wydwb2xpY3k2J109PW9yaWdbJ3BvbGljeTYnXQogICAgICAgIGZvciBwYXRoLHZhbHVlIGluIGNhc2VzOgogICAgICAgICAgICBzYXZlZD1wYXRoLnJlYWRfYnl0ZXMoKSBpZiBwYXRoLmV4aXN0cygpIGVsc2UgTm9uZQogICAgICAgICAgICBpZiB2YWx1ZSBpcyBOb25lOiBwYXRoLnVubGluaygpCiAgICAgICAgICAgIGVsc2U6IHB1dChwYXRoLHZhbHVlKQogICAgICAgICAgICByZWplY3RlZCgpCiAgICAgICAgICAgIGlmIHNhdmVkIGlzIE5vbmU6IHBhdGgudW5saW5rKCkKICAgICAgICAgICAgZWxzZTogcGF0aC53cml0ZV9ieXRlcyhzYXZlZCkKICAgICAgICBmb3IgdGFyZ2V0IGluIChkLydwZXJmb3JtYW5jZScscGQvJ3BzOjAwMDEnKToKICAgICAgICAgICAgdGFyZ2V0LnN5bWxpbmtfdG8oZC8nZnJlcXVlbmN5Jyk7IHJlamVjdGVkKCk7IHRhcmdldC51bmxpbmsoKQogICAgICAgIGFzc2VydCBwbGFuKClbJ3BvbGljeTAnXT09cm93CiAgICAgICAgcHJpbnQoJ1BBU1MnLGtpbmQsbGVuKGNhc2VzKSsyLCdyZWplY3Rpb25zOiBzY2FsZSwgdG9wb2xvZ3ksIGNvc3QsIHBhcnRpYWwvaW52YWxpZCBBQkksIGJvb3N0IGludGVncml0eSwgbGlua3MnKQogICAgcHJvYmU9cm9vdC8nZW0vY3B1Ni9wczo0Mzk2ODAwL3BlcmZvcm1hbmNlJwogICAgcHJvYmUudW5saW5rKCk7IGFzc2VydCBwbGFuKClbJ3BvbGljeTYnXVsnc3RhdHVzJ109PSdjdXJ2ZScKICAgIHB1dChwcm9iZSw5NzcpCiAgICBmb3IgbixzZXRzIGluIGVudW1lcmF0ZSgoW1swLDEsMiwzXV0sW1swLDEsMiwzXSxbNCw1LDYsN11dLFtbMCwxLDIsM10sWzQsNSw2XSxbN11dLFtbMCwxXSxbMiwzLDRdLFs1LDZdLFs3XV0pLDEpOgogICAgICAgIHNodXRpbC5ybXRyZWUocm9vdC8nYy9jcHVmcmVxJyk7c2h1dGlsLnJtdHJlZShyb290LydlbScpCiAgICAgICAgZm9yIGssY3B1cyBpbiBlbnVtZXJhdGUoc2V0cyk6IGRvbWFpbihyb290LCdtdycgaWYgayUyIGVsc2UgJ3V3JyxjcHVzWzBdLGNwdXMpCiAgICAgICAgcD1wbGFuKCk7YXNzZXJ0IGxlbihwKT09biBhbmQgYWxsKHhbJ3N0YXR1cyddPT0ncmVhZHknIGZvciB4IGluIHAudmFsdWVzKCkpCiAgICBhc3NlcnQgbm90IChyb290LydtL3J1bicpLmV4aXN0cygpIGFuZCBub3QgKHJvb3QvJ20vcG93ZXJkLmxvY2snKS5leGlzdHMoKQogICAgcHJpbnQoJ1BBU1MgbWl4ZWQgQUJJIGluIDEtNCBwb2xpY2llczsgbWlzc2luZyBvbmUgbmF0aXZlIHBlcmZvcm1hbmNlIGZpZWxkIGlzIG5vdCBhbiBvbGRlciB0YWJsZScpCgpkZWYgcnVudGltZShyb290KToKICAgIGltcG9ydCBvcywgdGltZQogICAgcG9wdWxhdGUocm9vdCkKICAgIHByb2c9YnVpbGQocm9vdCkKICAgICMgRGVsaWJlcmF0ZWx5IG1peCBib3RoIEFCSXMgYW5kIGVxdWFsIHBlYWtzLiBObyBkZXBlbmRlbmN5IG9uIGluZGV4IG9yZGVyLgogICAgZm9yIGtpbmQsaWRlbnQsbWVtYmVycyBpbiBbKCdtdycsMCxsaXN0KHJhbmdlKDYpKSksKCd1dycsNixbNiw3XSldOgogICAgICAgIGRvbWFpbihyb290LGtpbmQsaWRlbnQsbWVtYmVycykKICAgICAgICBxPXJvb3QvZidjL2NwdWZyZXEvcG9saWN5e2lkZW50fScKICAgICAgICBwdXQocS8nc2NhbGluZ19taW5fZnJlcScsNDAwMDAwKTtwdXQocS8nc2NhbGluZ19tYXhfZnJlcScsMTAwMDAwMCkKICAgIGNvbmY9cm9vdC8nbS9wb3dlcmQuY29uZic7IHN0YXR1cz1yb290LydtL3J1bi9zdGF0dXMnCiAgICBkZWYgc3dpdGNoKG1vZGUpOgogICAgICAgIHB1dChjb25mLCdJTlRFUlZBTD0xXG5MSU1JVF9NT0RFPXNtYXJ0XG5DUFVfUENUX0JJRz0xMDBcbkNQVV9QQ1RfTElUVExFPTEwMFxuJwogICAgICAgICAgICAnV0FMVF9DQVBfRU5BQkxFRD0wXG5TQ0VORV9FTkFCTEVEPTFcblNNQVJUX0xFQVJOPTBcblNNQVJUX1BBU1NJVkU9MVxuU01BUlRfRU09Jyttb2RlKQogICAgZGVmIHRpY2soKToKICAgICAgICB0aWNrLm4rPTEKICAgICAgICB2PWYne3RpY2subn0gMCAwIHt0aWNrLm4qOX0gMCAwIDAgMCcKICAgICAgICBwdXQocm9vdC8nc3RhdHMnLCdjcHUgJyt2KydcbmNwdTAgJyt2KQogICAgZGVmIHBhaXIoKToKICAgICAgICByZXR1cm4gdHVwbGUoaW50KChyb290L2YnYy9jcHVmcmVxL3BvbGljeXtpfS9zY2FsaW5nX21heF9mcmVxJykucmVhZF90ZXh0KCkpIGZvciBpIGluICgwLDYpKQogICAgZGVmIHdhaXQobW9kZSxyZWFkeSxzZWxlY3RlZCx0YXJnZXQscGFzc2l2ZSk6CiAgICAgICAgdW50aWw9dGltZS5tb25vdG9uaWMoKSsxMjsgcz17fQogICAgICAgIHdoaWxlIHRpbWUubW9ub3RvbmljKCk8dW50aWw6CiAgICAgICAgICAgIHRpY2soKTsgdGltZS5zbGVlcCguMTQpCiAgICAgICAgICAgIGFzc2VydCBwcm9jLnBvbGwoKSBpcyBOb25lCiAgICAgICAgICAgIGlmIG5vdCBzdGF0dXMuZXhpc3RzKCk6Y29udGludWUKICAgICAgICAgICAgcz1kaWN0KGxpbmUuc3BsaXQoJz0nLDEpIGZvciBsaW5lIGluIHN0YXR1cy5yZWFkX3RleHQoKS5zcGxpdGxpbmVzKCkpCiAgICAgICAgICAgIGlmIChzWydlbV9tb2RlJ109PW1vZGUgYW5kIGludChzWydlbV9yZWFkeSddKT09cmVhZHkgYW5kIHNbJ3Bhc3NpdmVfc3RhdGUnXT09cGFzc2l2ZSBhbmQKICAgICAgICAgICAgICAgIGludChzWydlbV9jYW5kaWRhdGVzJ10pPT1yZWFkeSBhbmQgaW50KHNbJ2VtX3NlbGVjdGVkJ10pPT1zZWxlY3RlZCBhbmQgcGFpcigpPT10YXJnZXQpOnJldHVybiBzCiAgICAgICAgcmFpc2UgQXNzZXJ0aW9uRXJyb3IoKG1vZGUscmVhZHksc2VsZWN0ZWQsdGFyZ2V0LHBhc3NpdmUscGFpcigpLHMpKQogICAgdGljay5uPTA7dGljaygpO3N3aXRjaCgnb2JzZXJ2ZScpCiAgICBwcm9jPXN1YnByb2Nlc3MuUG9wZW4oW3Byb2csJy0tZGFlbW9uJywnLS1jb25maWcnLGNvbmZdLGVudj1kaWN0KG9zLmVudmlyb24sS1RVX05PX0dFVFBST1A9JzEnKSkKICAgIHRyeToKICAgICAgICBiZWZvcmU9KDEwMDAwMDAsMTAwMDAwMCkKICAgICAgICBzPXdhaXQoJ29ic2VydmUnLDIsMCxiZWZvcmUsJ21vZGVsJykKICAgICAgICBhc3NlcnQgc1snZW1fYWJpX3BvbGljeTAnXT09J2ZyZXFfbXcnIGFuZCBzWydlbV9hYmlfcG9saWN5NiddPT0nZnJlcV91dycKICAgICAgICBzd2l0Y2goJ2FwcGx5Jyk7d2FpdCgnYXBwbHknLDIsMiwoOTYwMDAwLDk2MDAwMCksJ21vZGVsJykKICAgICAgICBzd2l0Y2goJ29mZicpO3dhaXQoJ29mZicsMCwwLGJlZm9yZSwnb2ZmJykKICAgICAgICAocm9vdC8nZW0vY3B1MC91bml0cycpLnVubGluaygpCiAgICAgICAgc3dpdGNoKCdhcHBseScpO3dhaXQoJ2FwcGx5JywxLDEsKDEwMDAwMDAsOTYwMDAwKSwnbWV0ZXInKQogICAgICAgIHN3aXRjaCgnb2ZmJyk7d2FpdCgnb2ZmJywwLDAsYmVmb3JlLCdvZmYnKQogICAgICAgIHNodXRpbC5ybXRyZWUocm9vdC8nZW0nKQogICAgICAgIGJhdD1yb290LydzL2NsYXNzL3Bvd2VyX3N1cHBseS9iYXR0ZXJ5JwogICAgICAgIGZvciBrZXksdmFsdWUgaW4gWygnY2hhcmdlX2Z1bGwnLDUwMDAwMDApLCgnY2hhcmdlX2NvdW50ZXInLDM1MDAwMDApLCgndm9sdGFnZV9ub3cnLDQwMDAwMDApXTpwdXQoYmF0L2tleSx2YWx1ZSkKICAgICAgICBmb3IgaSBpbiAoMCw2KTpwdXQocm9vdC9mJ2MvY3B1ZnJlcS9wb2xpY3l7aX0vc3RhdHMvdGltZV9pbl9zdGF0ZScsJ1xuJy5qb2luKGYne2Z9IDQyJyBmb3IgZiBpbiBGKSkKICAgICAgICBzd2l0Y2goJ2FwcGx5Jyk7IHdhaXQoJ2FwcGx5JywwLDAsYmVmb3JlLCd3YXJtaW5nJykKICAgICAgICBzd2l0Y2goJ29mZicpO3dhaXQoJ29mZicsMCwwLGJlZm9yZSwnb2ZmJykKICAgIGZpbmFsbHk6CiAgICAgICAgaWYgcHJvYy5wb2xsKCkgaXMgTm9uZTpwcm9jLnRlcm1pbmF0ZSgpCiAgICAgICAgcHJvYy53YWl0KHRpbWVvdXQ9NikKICAgIGFzc2VydCBwcm9jLnJldHVybmNvZGU9PTAgYW5kIHBhaXIoKT09YmVmb3JlCiAgICBwcmludCgnUEFTUyByZWFsIGRhZW1vbiBvbiB2aXJ0dWFsIG5vZGVzOiA1LnggKyA2LjEgb2JzZXJ2ZS9hcHBseS9vZmYsIDEwMDAwMDAgLT4gOTYwMDAwIC0+IDEwMDAwMDAsIHBhcnRpYWwgYW5kIG1pc3NpbmcgRU0gZmFsbGJhY2ssIG9ic2VydmVyLW9ubHkgd2FybXVwJykKCmlmIF9fbmFtZV9fPT0nX19tYWluX18nOgogICAgd2l0aCB0ZW1wZmlsZS5UZW1wb3JhcnlEaXJlY3RvcnkocHJlZml4PSdlbTMtJykgYXMgZDogY29tcGF0KFBhdGgoZCkucmVzb2x2ZSgpKQogICAgd2l0aCB0ZW1wZmlsZS5UZW1wb3JhcnlEaXJlY3RvcnkocHJlZml4PSdlbXItJykgYXMgZDogcnVudGltZShQYXRoKGQpLnJlc29sdmUoKSkK
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Synthetic Linux 6.1 and 5.x EM plus a captured modern EM; no live nodes."""
+import json, shutil, subprocess, tempfile
+from pathlib import Path
+from test_energy import build, populate, put
+
+F = [400000,500000,600000,700000,750000,800000,900000,960000,1000000]
+MW = [41,60,61,77,90,96,117,130,150]
+COST = [102500,120000,101666,110000,120000,120000,130000,135416,150000]
+SKIP = [1,1,0,0,1,0,0,0,0]
+CAP = [409,512,614,716,768,819,921,983,1024]
+
+
+def domain(root, kind, ident, members, regular=None):
+    pd=root/f'em/cpu{ident}'
+    policy=root/f'c/cpufreq/policy{ident}'
+    if pd.exists(): shutil.rmtree(pd)
+    put(pd/'cpus',f'{members[0]}-{members[-1]}' if len(members)>1 else members[0])
+    put(policy/'related_cpus',' '.join(map(str,members)))
+    for i in members: put(root/f'c/cpu{i}/cpu_capacity',1024)
+    put(policy/'scaling_available_frequencies',' '.join(map(str,regular or F)))
+    if kind=='mw': put(pd/'units','milliWatts')
+    else: put(pd/'flags','0x3')
+    for i,f in enumerate(F):
+        d=pd/f'ps:{f}'
+        put(d/'frequency',f); put(d/'cost',COST[i]); put(d/'power',MW[i] if kind=='mw' else MW[i]*1000)
+        if kind=='uw': put(d/'inefficient',SKIP[i])
+    return pd
+
+
+def compat(root):
+    populate(root)
+    prog=build(root)
+    def plan():
+        j=json.loads(subprocess.check_output([prog,'--energy-plan'],timeout=4))
+        assert j['writes'] is False and j['measured'] is False
+        return {p['pol']:p for p in j['cpu']}
+    orig=plan()
+    for kind,abi in [('uw','freq_uw'),('mw','freq_mw')]:
+        pd=domain(root,kind,0,list(range(6)))
+        rows=plan(); x=rows['policy0']
+        assert x['status']=='ready', (kind,x)
+        assert x['abi']==abi and x['capacity_source']=='cpu_capacity_scaled'
+        assert x['inefficient_source']==('computed' if kind=='mw' else 'kernel')
+        assert x['em_max_khz']==1000000 and x['usable']==6 and rows['policy6']==orig['policy6']
+        assert x['points']==[[f,CAP[i],MW[i]*1000,COST[i],SKIP[i]] for i,f in enumerate(F)]
+        assert list(x['reference_khz'].values())==[600000,600000,960000,960000]
+        upper=domain(root,kind,0,list(range(6)),F[:-1])
+        row=plan()['policy0']
+        assert row['status']=='ready' and row['regular']==8 and row['em_max_khz']==1000000 and row['points']==x['points'][:-1]
+        assert max(row['reference_khz'].values())<=960000
+        print('PASS',kind,'units/cost/derived capacity, non-adjacent dominance, ties, full max vs regular max, sibling isolation')
+        d=pd/'ps:600000'; cap=root/'c/cpu1/cpu_capacity'
+        cases=[(d/'frequency',600001),(d/'cost',101665),(d/'cost','18446744073709551616'),
+               (d/'power',0),(d/'power',65536 if kind=='mw' else 64000001),
+               (d/'performance',614),(d/'performance',''),(cap,512),(cap,0),(cap,1025),(cap,None),
+               (pd/'ps:1000000/cost',149999)]
+        if kind=='mw':
+            cases.extend([(pd/'flags','0x1'),(pd/'units','bogoWatts'),(pd/'units','mW'),
+                          (pd/'units',None),(d/'inefficient',0),(d/'cost',101)])
+        else:
+            cases.extend([(pd/'units','milliWatts'),(pd/'flags','0x5'),(pd/'flags',None),
+                          (d/'inefficient',None),(d/'inefficient',1),(d/'inefficient','0\n1')])
+        def rejected():
+            got=plan(); probe=got['policy0']
+            assert probe['status']!='ready' and probe['reference_khz'] is None and probe['abi']=='none' and not probe['points'], probe
+            assert got['policy6']==orig['policy6']
+        for path,value in cases:
+            saved=path.read_bytes() if path.exists() else None
+            if value is None: path.unlink()
+            else: put(path,value)
+            rejected()
+            if saved is None: path.unlink()
+            else: path.write_bytes(saved)
+        for target in (d/'performance',pd/'ps:0001'):
+            target.symlink_to(d/'frequency'); rejected(); target.unlink()
+        assert plan()['policy0']==row
+        print('PASS',kind,len(cases)+2,'rejections: scale, topology, cost, partial/invalid ABI, boost integrity, links')
+    probe=root/'em/cpu6/ps:4396800/performance'
+    probe.unlink(); assert plan()['policy6']['status']=='curve'
+    put(probe,977)
+    for n,sets in enumerate(([[0,1,2,3]],[[0,1,2,3],[4,5,6,7]],[[0,1,2,3],[4,5,6],[7]],[[0,1],[2,3,4],[5,6],[7]]),1):
+        shutil.rmtree(root/'c/cpufreq');shutil.rmtree(root/'em')
+        for k,cpus in enumerate(sets): domain(root,'mw' if k%2 else 'uw',cpus[0],cpus)
+        p=plan();assert len(p)==n and all(x['status']=='ready' for x in p.values())
+    assert not (root/'m/run').exists() and not (root/'m/powerd.lock').exists()
+    print('PASS mixed ABI in 1-4 policies; missing one native performance field is not an older table')
+
+def runtime(root):
+    import os, time
+    populate(root)
+    prog=build(root)
+    # Deliberately mix both ABIs and equal peaks. No dependency on index order.
+    for kind,ident,members in [('mw',0,list(range(6))),('uw',6,[6,7])]:
+        domain(root,kind,ident,members)
+        q=root/f'c/cpufreq/policy{ident}'
+        put(q/'scaling_min_freq',400000);put(q/'scaling_max_freq',1000000)
+    conf=root/'m/powerd.conf'; status=root/'m/run/status'
+    def switch(mode):
+        put(conf,'INTERVAL=1\nLIMIT_MODE=smart\nCPU_PCT_BIG=100\nCPU_PCT_LITTLE=100\n'
+            'WALT_CAP_ENABLED=0\nSCENE_ENABLED=1\nSMART_LEARN=0\nSMART_PASSIVE=1\nSMART_EM='+mode)
+    def tick():
+        tick.n+=1
+        v=f'{tick.n} 0 0 {tick.n*9} 0 0 0 0'
+        put(root/'stats','cpu '+v+'\ncpu0 '+v)
+    def pair():
+        return tuple(int((root/f'c/cpufreq/policy{i}/scaling_max_freq').read_text()) for i in (0,6))
+    def wait(mode,ready,selected,target,passive):
+        until=time.monotonic()+12; s={}
+        while time.monotonic()<until:
+            tick(); time.sleep(.14)
+            assert proc.poll() is None
+            if not status.exists():continue
+            s=dict(line.split('=',1) for line in status.read_text().splitlines())
+            if (s['em_mode']==mode and int(s['em_ready'])==ready and s['passive_state']==passive and
+                int(s['em_candidates'])==ready and int(s['em_selected'])==selected and pair()==target):return s
+        raise AssertionError((mode,ready,selected,target,passive,pair(),s))
+    tick.n=0;tick();switch('observe')
+    proc=subprocess.Popen([prog,'--daemon','--config',conf],env=dict(os.environ,KTU_NO_GETPROP='1'))
+    try:
+        before=(1000000,1000000)
+        s=wait('observe',2,0,before,'model')
+        assert s['em_abi_policy0']=='freq_mw' and s['em_abi_policy6']=='freq_uw'
+        switch('apply');wait('apply',2,2,(960000,960000),'model')
+        switch('off');wait('off',0,0,before,'off')
+        (root/'em/cpu0/units').unlink()
+        switch('apply');wait('apply',1,1,(1000000,960000),'meter')
+        switch('off');wait('off',0,0,before,'off')
+        shutil.rmtree(root/'em')
+        bat=root/'s/class/power_supply/battery'
+        for key,value in [('charge_full',5000000),('charge_counter',3500000),('voltage_now',4000000)]:put(bat/key,value)
+        for i in (0,6):put(root/f'c/cpufreq/policy{i}/stats/time_in_state','\n'.join(f'{f} 42' for f in F))
+        switch('apply'); wait('apply',0,0,before,'warming')
+        switch('off');wait('off',0,0,before,'off')
+    finally:
+        if proc.poll() is None:proc.terminate()
+        proc.wait(timeout=6)
+    assert proc.returncode==0 and pair()==before
+    print('PASS real daemon on virtual nodes: 5.x + 6.1 observe/apply/off, 1000000 -> 960000 -> 1000000, partial and missing EM fallback, observer-only warmup')
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory(prefix='em3-') as d: compat(Path(d).resolve())
+    with tempfile.TemporaryDirectory(prefix='emr-') as d: runtime(Path(d).resolve())

@@ -1,1 +1,63 @@
-cGFja2FnZSBjb20ua3R3by5mcmVxY2FwLnVpLnNjcmVlbnMKCmltcG9ydCBhbmRyb2lkeC5jb21wb3NlLnJ1bnRpbWUuQ29tcG9zYWJsZQppbXBvcnQgY29tLmt0d28uZnJlcWNhcC5kYXRhLkZyZXNobmVzcwppbXBvcnQgY29tLmt0d28uZnJlcWNhcC5kYXRhLkxpbWl0TW9kZQppbXBvcnQgY29tLmt0d28uZnJlcWNhcC5kYXRhLlJ1bnRpbWVTYW1wbGUKaW1wb3J0IGNvbS5rdHdvLmZyZXFjYXAuZGF0YS5TbWFydFN0YWdlCmltcG9ydCBjb20ua3R3by5mcmVxY2FwLmRhdGEuVGVsZW1ldHJ5U25hcHNob3QKaW1wb3J0IGNvbS5rdHdvLmZyZXFjYXAudWkuQ2FyZERlc2MKaW1wb3J0IGNvbS5rdHdvLmZyZXFjYXAudWkuSWNvbnMKaW1wb3J0IGNvbS5rdHdvLmZyZXFjYXAudWkuS2V5VmFsdWVSb3cKaW1wb3J0IGNvbS5rdHdvLmZyZXFjYXAudWkuU2V0dGluZ0NhcmQKaW1wb3J0IGphdmEudXRpbC5Mb2NhbGUKCkBDb21wb3NhYmxlCmludGVybmFsIGZ1biBTbWFydFN0YXR1c0NhcmQoc2FtcGxlOiBUZWxlbWV0cnlTbmFwc2hvdCwgY29uZmlndXJlZE1vZGU6IExpbWl0TW9kZT8pIHsKICAgIGlmIChjb25maWd1cmVkTW9kZSAhPSBMaW1pdE1vZGUuQWR2YW5jZWQgJiYgc2FtcGxlLnJ1bnRpbWVNb2RlICE9IExpbWl0TW9kZS5BZHZhbmNlZCkgcmV0dXJuCiAgICBTZXR0aW5nQ2FyZCh0aXRsZSA9ICLmmbrog73lhrPnrZYiLCBpY29uID0gSWNvbnMuQ2hpcCkgewogICAgICAgIHZhbCBsaXZlID0gc2FtcGxlLmxpdmVTdGF0dXMKICAgICAgICB2YWwgc21hcnQgPSBsaXZlPy5zbWFydAogICAgICAgIGlmIChzbWFydCA9PSBudWxsKSB7CiAgICAgICAgICAgIENhcmREZXNjKHdoZW4gewogICAgICAgICAgICAgICAgc2FtcGxlLnJ1bnRpbWVTYW1wbGUgPT0gUnVudGltZVNhbXBsZS5TdG9wcGVkIC0+ICLlrojmiqTmnKrov5DooYzjgIIiCiAgICAgICAgICAgICAgICBzYW1wbGUuZnJlc2huZXNzID09IEZyZXNobmVzcy5TdGFsZSAtPiAi54q25oCB5bey6L+H5pyf77yM5LiN5pi+56S65pen5Yik5a6a44CCIgogICAgICAgICAgICAgICAgbGl2ZSA9PSBudWxsIHx8IGxpdmUubGltaXRNb2RlICE9IExpbWl0TW9kZS5BZHZhbmNlZCAtPiAi562J5b6F5pm66IO95qih5byP55qE5a6e5pe25qC35pys44CCIgogICAgICAgICAgICAgICAgZWxzZSAtPiAi5b2T5YmN5qih5Z2X5pyq5o+Q5L6b5pm66IO96K+K5pat44CCIgogICAgICAgICAgICB9KQogICAgICAgIH0gZWxzZSB7CiAgICAgICAgICAgIEtleVZhbHVlUm93KCLlvZPliY3moaPkvY0iLCBzbWFydC5zdGFnZS5sYWJlbCkKICAgICAgICAgICAgc2FtcGxlLmxpdmVTdGF0dXM/LmVuZXJneT8ubGV0IHsgZW0gLT4KICAgICAgICAgICAgICAgIEtleVZhbHVlUm93KCLog73mlYjnrZbnlaUiLCBlbS5tb2RlLmxhYmVsKQogICAgICAgICAgICAgICAgaWYgKGVtLm1vZGUgIT0gY29tLmt0d28uZnJlcWNhcC5kYXRhLkVuZXJneU1vZGUuT2ZmKSB7CiAgICAgICAgICAgICAgICAgICAgQ2FyZERlc2MoIuaooeWei+Wwsee7qiAke2VtLnJlYWR5fSDnsIcgwrcg5YCZ6YCJICR7ZW0uY2FuZGlkYXRlc30g57CHIMK3IOmAieS4rSAke2VtLnNlbGVjdGVkfSDnsIciKQogICAgICAgICAgICAgICAgICAgIGNvbS5rdHdvLmZyZXFjYXAudWkuSGludFRleHQoIumFjee9riDihpIg6IO95pWI5Lit5b+D5Y+v5p+l55yL5puy57q/44CC6YCJ5Lit5piv55uu5qCH77yM5LiN562J5LqO5YaZ5YWl5oiQ5Yqf44CCIikKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgfQogICAgICAgICAgICB3aGVuIChzbWFydC5zdGFnZSkgewogICAgICAgICAgICAgICAgU21hcnRTdGFnZS5HYW1pbmcsIFNtYXJ0U3RhZ2UuRXhlbXB0IC0+IENhcmREZXNjKCLlt7LkuqTov5ggRnJlcUNhcCDoh6rlt7Hmlr3liqDnmoTkuIrpmZDjgIIiKQogICAgICAgICAgICAgICAgU21hcnRTdGFnZS5XYWl0aW5nIC0+IENhcmREZXNjKCLotJ/ovb3moLfmnKzkuI3otrPvvIzmmoLmjInphY3nva7kuI7lnLrmma/kuIrpmZDov5DooYzjgIIiKQogICAgICAgICAgICAgICAgZWxzZSAtPiB7CiAgICAgICAgICAgICAgICAgICAgZnVuIHBjdCh2OiBJbnQ/KSA9IHY/LmxldCB7ICIkaXQlIiB9ID86ICLigJQiCiAgICAgICAgICAgICAgICAgICAgZnVuIHRlbXAodjogSW50PykgPSB2Py5sZXQgeyBTdHJpbmcuZm9ybWF0KExvY2FsZS5ST09ULCAiJS4xZiDCsEMiLCBpdCAvIDEwMDAuMCkgfSA/OiAi4oCUIgogICAgICAgICAgICAgICAgICAgIEtleVZhbHVlUm93KCJDUFUg5bmz5Z2HIC8g5pyA5b+Z5qC45b+DIiwgIiR7cGN0KHNtYXJ0LmNwdUF2ZXJhZ2VQY3QpfSAvICR7cGN0KHNtYXJ0LmNwdVBlYWtQY3QpfSIpCiAgICAgICAgICAgICAgICAgICAgS2V5VmFsdWVSb3coIkdQVSDotJ/ovb0iLCBwY3Qoc21hcnQuZ3B1UGN0KSkKICAgICAgICAgICAgICAgICAgICBpZiAoc21hcnQuc29jTWlsbGlDICE9IG51bGwgfHwgc21hcnQuc2tpbk1pbGxpQyAhPSBudWxsKSB7CiAgICAgICAgICAgICAgICAgICAgICAgIEtleVZhbHVlUm93KCLoiq/niYcgLyDlpJblo7PmuKnluqYiLCAiJHt0ZW1wKHNtYXJ0LnNvY01pbGxpQyl9IC8gJHt0ZW1wKHNtYXJ0LnNraW5NaWxsaUMpfSIpCiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIHdoZW4gKHNtYXJ0LmxlYXJuaW5nRW5hYmxlZCkgewogICAgICAgICAgICAgICAgICAgICAgICBmYWxzZSAtPiBDYXJkRGVzYygi5pe25q615a2m5Lmg5bey5YWz6Zet44CC5a6e5pe26LSf6L2944CB5rip5bqm5L+d5oqk5LuN55Sf5pWI44CCIikKICAgICAgICAgICAgICAgICAgICAgICAgdHJ1ZSAtPiBDYXJkRGVzYyhpZiAoc21hcnQubGVhcm5lZEJ1Y2tldCA9PSBudWxsKSAi5rKh5pyJ5Y+v5L+h55qE5Y6G5Y+y5pe25q615qC35pys77yM5YWI5oyJ5a6e5pe25L+h5Y+35Yaz562W44CCIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgZWxzZSAi5pe25q615qC35pys572u5L+h5bqmICR7cGN0KHNtYXJ0LmNvbmZpZGVuY2U/LmRpdigxMCkpfe+8m+ecgeeUteWAvuWQkSAke3BjdChzbWFydC5hbHBoYT8uZGl2KDEwKSl944CCIikKICAgICAgICAgICAgICAgICAgICAgICAgbnVsbCAtPiBVbml0CiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIHNtYXJ0LnJlZHVjZWRQb2xpY2llcz8ubGV0IHsKICAgICAgICAgICAgICAgICAgICAgICAgQ2FyZERlc2MoaWYgKGl0ID09IDApICLmnKzova7msqHmnInmr5TphY3nva7miJblnLrmma/kuIrpmZDmm7TkvY7nmoTlj6/nlKjpopHngrnjgIIiCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBlbHNlICLmnKzova7ov5vkuIDmraXkuIvosIMgJGl0IOewh+ebruagh+OAguaYr+WQpueUn+aViOS7peS4i+aWueiKgueCueWbnuivu+S4uuWHhuOAgiIpCiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIGlmIChsaXZlLmZnLmlzQmxhbmsoKSAmJiBsaXZlLnNjcmVlbiA9PSAib24iKSBDYXJkRGVzYygi5YmN5Y+w5pyq6K+G5Yir77ya5LuN5oyJ5a6e5pe25L+h5Y+35Yaz562W77yM5pys6L2u5LiN5a2m5Lmg44CCIikKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgfQogICAgICAgIH0KICAgIH0KfQo=
+package com.ktwo.freqcap.ui.screens
+
+import androidx.compose.runtime.Composable
+import com.ktwo.freqcap.data.Freshness
+import com.ktwo.freqcap.data.LimitMode
+import com.ktwo.freqcap.data.RuntimeSample
+import com.ktwo.freqcap.data.SmartStage
+import com.ktwo.freqcap.data.TelemetrySnapshot
+import com.ktwo.freqcap.ui.CardDesc
+import com.ktwo.freqcap.ui.Icons
+import com.ktwo.freqcap.ui.KeyValueRow
+import com.ktwo.freqcap.ui.SettingCard
+import java.util.Locale
+
+@Composable
+internal fun SmartStatusCard(sample: TelemetrySnapshot, configuredMode: LimitMode?) {
+    if (configuredMode != LimitMode.Advanced && sample.runtimeMode != LimitMode.Advanced) return
+    SettingCard(title = "智能决策", icon = Icons.Chip) {
+        val live = sample.liveStatus
+        val smart = live?.smart
+        if (smart == null) {
+            CardDesc(when {
+                sample.runtimeSample == RuntimeSample.Stopped -> "守护未运行。"
+                sample.freshness == Freshness.Stale -> "状态已过期，不显示旧判定。"
+                live == null || live.limitMode != LimitMode.Advanced -> "等待智能模式的实时样本。"
+                else -> "当前模块未提供智能诊断。"
+            })
+        } else {
+            KeyValueRow("当前档位", smart.stage.label)
+            sample.liveStatus?.energy?.let { em ->
+                KeyValueRow("能效策略", em.mode.label)
+                if (em.mode != com.ktwo.freqcap.data.EnergyMode.Off) {
+                    CardDesc("模型就绪 ${em.ready} 簇 · 候选 ${em.candidates} 簇 · 选中 ${em.selected} 簇")
+                    com.ktwo.freqcap.ui.HintText("配置 → 能效中心可查看曲线。选中是目标，不等于写入成功。")
+                }
+            }
+            when (smart.stage) {
+                SmartStage.Gaming, SmartStage.Exempt -> CardDesc("已交还 FreqCap 自己施加的上限。")
+                SmartStage.Waiting -> CardDesc("负载样本不足，暂按配置与场景上限运行。")
+                else -> {
+                    fun pct(v: Int?) = v?.let { "$it%" } ?: "—"
+                    fun temp(v: Int?) = v?.let { String.format(Locale.ROOT, "%.1f °C", it / 1000.0) } ?: "—"
+                    KeyValueRow("CPU 平均 / 最忙核心", "${pct(smart.cpuAveragePct)} / ${pct(smart.cpuPeakPct)}")
+                    KeyValueRow("GPU 负载", pct(smart.gpuPct))
+                    if (smart.socMilliC != null || smart.skinMilliC != null) {
+                        KeyValueRow("芯片 / 外壳温度", "${temp(smart.socMilliC)} / ${temp(smart.skinMilliC)}")
+                    }
+                    when (smart.learningEnabled) {
+                        false -> CardDesc("时段学习已关闭。实时负载、温度保护仍生效。")
+                        true -> CardDesc(if (smart.learnedBucket == null) "没有可信的历史时段样本，先按实时信号决策。"
+                            else "时段样本置信度 ${pct(smart.confidence?.div(10))}；省电倾向 ${pct(smart.alpha?.div(10))}。")
+                        null -> Unit
+                    }
+                    smart.reducedPolicies?.let {
+                        CardDesc(if (it == 0) "本轮没有比配置或场景上限更低的可用频点。"
+                            else "本轮进一步下调 $it 簇目标。是否生效以下方节点回读为准。")
+                    }
+                    if (live.fg.isBlank() && live.screen == "on") CardDesc("前台未识别：仍按实时信号决策，本轮不学习。")
+                }
+            }
+        }
+    }
+}

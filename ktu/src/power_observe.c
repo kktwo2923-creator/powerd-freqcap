@@ -1,1 +1,289 @@
-LyogU1BEWC1MaWNlbnNlLUlkZW50aWZpZXI6IEdQTC0zLjAtb3ItbGF0ZXIgKi8KLyogT3B0aW9uYWwgd2hvbGUtZGV2aWNlIEEvQiBvYnNlcnZhdGlvbi4gTm8gYWN0dWF0b3JzLCBubyBwZXJzaXN0ZWQgdHJhaW5pbmcuICovCiNkZWZpbmUgX0dOVV9TT1VSQ0UKI2luY2x1ZGUgInBvd2VyX29ic2VydmUuaCIKI2luY2x1ZGUgPGRpcmVudC5oPgojaW5jbHVkZSA8ZXJybm8uaD4KI2luY2x1ZGUgPGZjbnRsLmg+CiNpbmNsdWRlIDxzdGRpby5oPgojaW5jbHVkZSA8c3RkbGliLmg+CiNpbmNsdWRlIDxzdHJpbmcuaD4KI2luY2x1ZGUgPHN5cy9zdGF0Lmg+CiNpbmNsdWRlIDx1bmlzdGQuaD4KI2lmbmRlZiBLVFVfQ1BVX1JPT1QKI2RlZmluZSBLVFVfQ1BVX1JPT1QgIi9zeXMvZGV2aWNlcy9zeXN0ZW0vY3B1IgojZW5kaWYKI2lmbmRlZiBLVFVfU01BUlRfU1lTRlNfUk9PVAojZGVmaW5lIEtUVV9TTUFSVF9TWVNGU19ST09UICIvc3lzIgojZW5kaWYKI2lmbmRlZiBLVFVfQkFDS0xJR0hUX1JPT1QKI2RlZmluZSBLVFVfQkFDS0xJR0hUX1JPT1QgIi9zeXMvY2xhc3MvYmFja2xpZ2h0IgojZW5kaWYKI2RlZmluZSBCQVQgS1RVX1NNQVJUX1NZU0ZTX1JPT1QgIi9jbGFzcy9wb3dlcl9zdXBwbHkvYmF0dGVyeS8iCgp2b2lkIHBvX2NsZWFyKHN0cnVjdCBwb19jdHggKmMsIGNvbnN0IGNoYXIgKnJlYXNvbikKewogICAgbWVtc2V0KGMsIDAsIHNpemVvZiAqYyk7CiAgICBjLT5yZXBvcnQuc3RhdGUgPSByZWFzb247CiAgICBjLT5yZXBvcnQucG9saWN5ID0gLTE7Cn0KCnN0YXRpYyBib29sIHJlYWRfbm9kZShjb25zdCBjaGFyICpwYXRoLCBjaGFyICpidWYsIHNpemVfdCBjYXApCnsKICAgIGludCBmZCA9IG9wZW4ocGF0aCwgT19SRE9OTFkgfCBPX0NMT0VYRUMgfCBPX05PTkJMT0NLIHwgT19OT0ZPTExPVyk7CiAgICBpZiAoZmQgPCAwKSByZXR1cm4gZmFsc2U7CiAgICBzdHJ1Y3Qgc3RhdCBzdDsKICAgIGJvb2wgb2sgPSAhZnN0YXQoZmQsICZzdCkgJiYgU19JU1JFRyhzdC5zdF9tb2RlKTsKICAgIHNpemVfdCBuID0gMDsKICAgIHdoaWxlIChvayAmJiBuIDwgY2FwKSB7CiAgICAgICAgc3NpemVfdCBnb3QgPSByZWFkKGZkLCBidWYrbiwgY2FwLW4pOwogICAgICAgIGlmIChnb3QgPCAwICYmIGVycm5vID09IEVJTlRSKSBjb250aW51ZTsKICAgICAgICBpZiAoZ290IDw9IDApIHsgb2sgPSBnb3QgPT0gMDsgYnJlYWs7IH0KICAgICAgICBuICs9IChzaXplX3QpZ290OwogICAgfQogICAgY2xvc2UoZmQpOwogICAgaWYgKCFvayB8fCBuIDwgMiB8fCBuID09IGNhcCB8fCBidWZbbi0xXSAhPSAnXG4nIHx8IG1lbWNocihidWYsIDAsIG4pKSByZXR1cm4gZmFsc2U7CiAgICBidWZbbi0xXSA9IDA7CiAgICByZXR1cm4gdHJ1ZTsKfQoKc3RhdGljIGludCBzY2FsYXIoY29uc3QgY2hhciAqcGF0aCwgaW50IGxvLCBpbnQgaGkpCnsKICAgIGNoYXIgYnVmWzMyXSwgKmVuZDsKICAgIGlmICghcmVhZF9ub2RlKHBhdGgsIGJ1Ziwgc2l6ZW9mIGJ1ZikgfHwgKmJ1ZiA8ICcwJyB8fCAqYnVmID4gJzknKSByZXR1cm4gLTE7CiAgICBlcnJubyA9IDA7CiAgICBsb25nIHggPSBzdHJ0b2woYnVmLCAmZW5kLCAxMCk7CiAgICByZXR1cm4gZXJybm8gfHwgKmVuZCB8fCB4IDwgbG8gfHwgeCA+IGhpID8gLTEgOiAoaW50KXg7Cn0KCnN0YXRpYyBpbnQgcGFuZWwodm9pZCkKewogICAgRElSICpkID0gb3BlbmRpcihLVFVfQkFDS0xJR0hUX1JPT1QpOwogICAgaWYgKCFkKSByZXR1cm4gLTE7CiAgICBpbnQgdmFsdWUgPSAtMTsKICAgIGZvciAoOzspIHsKICAgICAgICBlcnJubyA9IDA7CiAgICAgICAgc3RydWN0IGRpcmVudCAqZSA9IHJlYWRkaXIoZCk7CiAgICAgICAgaWYgKCFlKSB7IGlmIChlcnJubykgdmFsdWUgPSAtMTsgYnJlYWs7IH0KICAgICAgICBpZiAoZS0+ZF9uYW1lWzBdID09ICcuJykgY29udGludWU7CiAgICAgICAgY2hhciBwYXRoWzUxMl07CiAgICAgICAgaW50IG4gPSBzbnByaW50ZihwYXRoLCBzaXplb2YgcGF0aCwgS1RVX0JBQ0tMSUdIVF9ST09UICIvJXMvYnJpZ2h0bmVzcyIsIGUtPmRfbmFtZSk7CiAgICAgICAgaWYgKHZhbHVlID49IDAgfHwgbiA8PSAwIHx8IChzaXplX3QpbiA+PSBzaXplb2YgcGF0aCkgeyB2YWx1ZSA9IC0xOyBicmVhazsgfQogICAgICAgIHZhbHVlID0gc2NhbGFyKHBhdGgsIDEsIDEwMDAwMDApOwogICAgICAgIGlmICh2YWx1ZSA8IDApIGJyZWFrOwogICAgfQogICAgY2xvc2VkaXIoZCk7CiAgICByZXR1cm4gdmFsdWU7Cn0KCnN0YXRpYyBib29sIHNuYXBzaG90KGludCBpZCwgc3RydWN0IHBvX3N0YXQgKmEpCnsKICAgIGNoYXIgYnVmWzQwOTddLCBwYXRoWzUxMl07CiAgICBpbnQgbGVuID0gc25wcmludGYocGF0aCwgc2l6ZW9mIHBhdGgsIEtUVV9DUFVfUk9PVCAiL2NwdWZyZXEvcG9saWN5JWQvc3RhdHMvdGltZV9pbl9zdGF0ZSIsIGlkKTsKICAgIGlmIChpZCA8IDAgfHwgaWQgPiAzMSB8fCBsZW4gPD0gMCB8fCAoc2l6ZV90KWxlbiA+PSBzaXplb2YgcGF0aCB8fCAhcmVhZF9ub2RlKHBhdGgsIGJ1Ziwgc2l6ZW9mIGJ1ZikpIHJldHVybiBmYWxzZTsKICAgIGNoYXIgKnMgPSBidWY7CiAgICBhLT5uID0gMDsKICAgIGZvciAoOzspIHsKICAgICAgICBjaGFyICplbmQ7CiAgICAgICAgaWYgKGEtPm4gPj0gUE9fU1RBVEVTIHx8ICpzIDwgJzAnIHx8ICpzID4gJzknKSByZXR1cm4gZmFsc2U7CiAgICAgICAgZXJybm8gPSAwOwogICAgICAgIHVuc2lnbmVkIGxvbmcgZiA9IHN0cnRvdWwocywgJmVuZCwgMTApOwogICAgICAgIGlmIChlcnJubyB8fCBmIDwgMTAwMDAgfHwgZiA+IDEwMDAwMDAwIHx8ICgqZW5kICE9ICcgJyAmJiAqZW5kICE9ICdcdCcpKSByZXR1cm4gZmFsc2U7CiAgICAgICAgcyA9IGVuZCArIHN0cnNwbihlbmQsICIgXHQiKTsKICAgICAgICBpZiAoKnMgPCAnMCcgfHwgKnMgPiAnOScpIHJldHVybiBmYWxzZTsKICAgICAgICB1bnNpZ25lZCBsb25nIGxvbmcgdCA9IHN0cnRvdWxsKHMsICZlbmQsIDEwKTsKICAgICAgICBpZiAoZXJybm8gfHwgKCplbmQgJiYgKmVuZCAhPSAnXG4nKSkgcmV0dXJuIGZhbHNlOwogICAgICAgIGZvciAoaW50IGkgPSAwOyBpIDwgYS0+bjsgKytpKSBpZiAoYS0+ZnJlcVtpXSA9PSBmKSByZXR1cm4gZmFsc2U7CiAgICAgICAgYS0+ZnJlcVthLT5uXSA9ICh1aW50MzJfdClmOwogICAgICAgIGEtPnRpbWVbYS0+bisrXSA9IHQ7CiAgICAgICAgaWYgKCEqZW5kKSBicmVhazsKICAgICAgICBzID0gZW5kKzE7CiAgICB9CiAgICByZXR1cm4gYS0+biA+PSAyOwp9CgpzdGF0aWMgaW50IHJhbmtfb2YoY29uc3Qgc3RydWN0IHBvX2RvbWFpbiAqcCwgdWludDMyX3QgZikKewogICAgZm9yIChpbnQgaSA9IDA7IGkgPCBwLT5jb3VudDsgKytpKSBpZiAocC0+dGFibGVbaV0gPT0gZikgcmV0dXJuIGk7CiAgICByZXR1cm4gLTE7Cn0KCnN0YXRpYyBpbnQgZG9taW5hbnQoY29uc3Qgc3RydWN0IHBvX3N0YXQgKmEsIGNvbnN0IHN0cnVjdCBwb19zdGF0ICpiLAogICAgICAgICAgICAgICAgICAgIGNvbnN0IHN0cnVjdCBwb19kb21haW4gKnAsIHVpbnQ2NF90IGV4cGVjdGVkKQp7CiAgICBpZiAoYS0+biAhPSBiLT5uIHx8ICFleHBlY3RlZCkgcmV0dXJuIDA7CiAgICBpbnQgbWF0Y2hlZCA9IDAsIHJlc3VsdCA9IDA7CiAgICB1aW50NjRfdCBzdW0gPSAwLCBsb25nZXN0ID0gMDsKICAgIGZvciAoaW50IGkgPSAwOyBpIDwgYi0+bjsgKytpKSB7CiAgICAgICAgaWYgKGEtPmZyZXFbaV0gIT0gYi0+ZnJlcVtpXSB8fCBiLT50aW1lW2ldIDwgYS0+dGltZVtpXSkgcmV0dXJuIDA7CiAgICAgICAgdWludDY0X3QgZHQgPSBiLT50aW1lW2ldIC0gYS0+dGltZVtpXTsKICAgICAgICBpZiAoZHQgPiAyICogZXhwZWN0ZWQpIHJldHVybiAwOwogICAgICAgIGlmIChyYW5rX29mKHAsIGItPmZyZXFbaV0pIDwgMCkgewogICAgICAgICAgICBpZiAoZHQpIHJldHVybiAwOyAvKiBOZXZlciBjb3VudCB0aW1lIGF0IGEgYm9vc3Qgb3IgdW5rbm93biBPUFAuICovCiAgICAgICAgICAgIGNvbnRpbnVlOwogICAgICAgIH0KICAgICAgICArK21hdGNoZWQ7CiAgICAgICAgc3VtICs9IGR0OwogICAgICAgIGlmIChkdCA+IGxvbmdlc3QpIHsgbG9uZ2VzdCA9IGR0OyByZXN1bHQgPSAoaW50KWItPmZyZXFbaV07IH0KICAgIH0KICAgIGlmIChtYXRjaGVkICE9IHAtPmNvdW50IHx8IHN1bSoxMDAgPCBleHBlY3RlZCo5NSB8fCBzdW0qMTAwID4gZXhwZWN0ZWQqMTA1IHx8IGxvbmdlc3QqMTAgPCBzdW0qOSkgcmV0dXJuIDA7CiAgICByZXR1cm4gcmVzdWx0Owp9CgovKiBBL0IvQi9BOiB0aGUgb25seSBkaWZmZXJpbmcgZG9taW5hbnQgZnJlcXVlbmN5IG11c3QgYmUgb25lIGFkamFjZW50CiAqIHN0ZXAgb24gYSBkb21haW4gd2l0aCBubyB2YWxpZGF0ZWQgRU0uIFByZXNlcnZlIHRoZSBkaXJlY3Rpb24gb2YgdGhlCiAqIHJlYWRpbmdzLCBpbmNsdWRpbmcgdGllcyBhbmQgYXBwYXJlbnQgcmVncmVzc2lvbnMuIE5ldmVyIGVtaXQgc2F2aW5ncy4gKi8Kc3RhdGljIHZvaWQgY29tcGFyZShzdHJ1Y3QgcG9fY3R4ICpjLCBjb25zdCBzdHJ1Y3QgcG9fZG9tYWluICpwKQp7CiAgICBzdHJ1Y3QgcG9fcmVwb3J0ICpyID0gJmMtPnJlcG9ydDsKICAgIGNvbnN0IHN0cnVjdCBwb19yb3cgKmEgPSBjLT5yb3dzOwogICAgci0+c3RhdGUgPSAidW5tYXRjaGVkIjsKICAgIGludCBkID0gLTE7CiAgICBmb3IgKGludCBpID0gMDsgaSA8IGMtPmNvdW50OyArK2kpIHsKICAgICAgICBpZiAoYVswXS5raHpbaV0gIT0gYVszXS5raHpbaV0gfHwgYVsxXS5raHpbaV0gIT0gYVsyXS5raHpbaV0pIHJldHVybjsKICAgICAgICBpZiAoYVswXS5raHpbaV0gPT0gYVsxXS5raHpbaV0pIGNvbnRpbnVlOwogICAgICAgIGlmIChkICE9IC0xIHx8ICFwW2ldLm1pc3NpbmcpIHJldHVybjsKICAgICAgICBkID0gaTsKICAgIH0KICAgIGlmIChkIDwgMCkgcmV0dXJuOwogICAgaW50IHggPSByYW5rX29mKHArZCwgYVswXS5raHpbZF0pLCB5ID0gcmFua19vZihwK2QsIGFbMV0ua2h6W2RdKTsKICAgIGlmICh4IDwgMCB8fCB5IDwgMCB8fCBhYnMoeC15KSAhPSAxKSByZXR1cm47CiAgICBmb3IgKGludCBtID0gMDsgbSA8IDQ7ICsrbSkgZm9yIChpbnQgaiA9IG0rMTsgaiA8IDQ7ICsraikgewogICAgICAgIGlmIChhYnMoYVttXS5jcHUtYVtqXS5jcHUpID4gMiB8fCBhYnMoYVttXS5wZWFrLWFbal0ucGVhaykgPiA1IHx8CiAgICAgICAgICAgIGFicyhhW21dLmdwdS1hW2pdLmdwdSkgPiAzIHx8IGFicyhhW21dLnRlbXAtYVtqXS50ZW1wKSA+IDE1MDAgfHwKICAgICAgICAgICAgYWJzKGFbbV0udXYtYVtqXS51dikgPiA1MDAwMCkgcmV0dXJuOwogICAgfQogICAgaWYgKGFicyhhWzBdLnV3LWFbM10udXcpID4gYVswXS51dy8xMCB8fCBhYnMoYVsxXS51dy1hWzJdLnV3KSA+IGFbMV0udXcvMTApIHJldHVybjsKICAgIHItPnN0YXRlID0gInBhaXJlZCI7CiAgICByLT5wb2xpY3kgPSBwW2RdLmlkOwogICAgci0+bG93X2toeiA9IGFbeCA8IHkgPyAwIDogMV0ua2h6W2RdOwogICAgci0+aGlnaF9raHogPSBhW3ggPCB5ID8gMSA6IDBdLmtoeltkXTsKICAgIGludCB1ID0gKGFbMF0udXcgKyBhWzNdLnV3KS8yLCB2ID0gKGFbMV0udXcgKyBhWzJdLnV3KS8yOwogICAgci0+bG93X3V3ID0geCA8IHkgPyB1IDogdjsKICAgIHItPmhpZ2hfdXcgPSB4IDwgeSA/IHYgOiB1Owp9CgpzdGF0aWMgdm9pZCBjb21wbGV0ZShzdHJ1Y3QgcG9fY3R4ICpjLCBjb25zdCBzdHJ1Y3QgcG9fZG9tYWluICpwLCBpbnQ2NF90IGR0KQp7CiAgICBpbnQgZHJvcCA9IGMtPnN0YXJ0X2NoYXJnZSAtIGMtPnByZXZfY2hhcmdlOwogICAgaWYgKGR0ID4gNzEwMDAgfHwgYy0+c2FtcGxlcyA8IDEyIHx8IGMtPmNoYW5nZXMgPCA2IHx8IGRyb3AgPCA1MDAgfHwKICAgICAgICBkcm9wID4gMTgwMDAwIHx8IGMtPmxhcmdlc3QgPiBkcm9wLzQpIHsKICAgICAgICBwb19jbGVhcihjLCAibWV0ZXIiKTsgcmV0dXJuOwogICAgfQogICAgbG9uZyBoeiA9IHN5c2NvbmYoX1NDX0NMS19UQ0spOwogICAgaWYgKGh6IDwgMTAgfHwgaHogPiAxMDAwMCkgeyBwb19jbGVhcihjLCAicmVzaWRlbmN5Iik7IHJldHVybjsgfQogICAgc3RydWN0IHBvX3N0YXQgZW5kID0gezB9OwogICAgc3RydWN0IHBvX3JvdyByb3cgPSB7MH07CiAgICBmb3IgKGludCBpID0gMDsgaSA8IGMtPmNvdW50OyArK2kpIHsKICAgICAgICBpZiAoIXNuYXBzaG90KHBbaV0uaWQsICZlbmQpIHx8CiAgICAgICAgICAgICEocm93LmtoeltpXSA9IGRvbWluYW50KGMtPnN0YXJ0K2ksICZlbmQsIHAraSwgKHVpbnQ2NF90KWR0ICogaHogLyAxMDAwKSkpIHsKICAgICAgICAgICAgcG9fY2xlYXIoYywgInJlc2lkZW5jeSIpOyByZXR1cm47CiAgICAgICAgfQogICAgICAgIGMtPnN0YXJ0W2ldID0gZW5kOwogICAgfQogICAgcm93LmNwdSA9IGMtPmNwdV9zdW0gLyBjLT5zYW1wbGVzOwogICAgcm93LnBlYWsgPSBjLT5wZWFrX3N1bSAvIGMtPnNhbXBsZXM7CiAgICByb3cuZ3B1ID0gYy0+Z3B1X3N1bSAvIGMtPnNhbXBsZXM7CiAgICByb3cudGVtcCA9IGMtPnRlbXBfc3VtIC8gYy0+c2FtcGxlczsKICAgIHJvdy51diA9IGMtPnV2X3N1bSAvIGMtPnNhbXBsZXM7CiAgICAvKiB1QWggKiB1ViAqIDMuNiAvIG1zIC0+IHVXLCBiYXR0ZXJ5LXNpZGUgYXZlcmFnZSBvbmx5LiAqLwogICAgaW50NjRfdCB1dyA9IChpbnQ2NF90KWRyb3AgKiByb3cudXYgKiAzNiAvICgxMCAqIGR0KTsKICAgIGlmICh1dyA8IDEwMDAwMCB8fCB1dyA+IDIwMDAwMDAwKSB7IHBvX2NsZWFyKGMsICJtZXRlciIpOyByZXR1cm47IH0KICAgIHJvdy51dyA9IChpbnQpdXc7CiAgICBjLT5yb3dzW2MtPnJlcG9ydC53aW5kb3dzKytdID0gcm93OwogICAgYy0+cmVwb3J0LmxhdGVzdF91dyA9IHJvdy51dzsKICAgIGMtPnJlcG9ydC5zdGF0ZSA9ICJjb2xsZWN0aW5nIjsKICAgIGlmIChjLT5yZXBvcnQud2luZG93cyA9PSA0KSBjb21wYXJlKGMsIHApOwogICAgYy0+c3RhcnRfY2hhcmdlID0gYy0+cHJldl9jaGFyZ2U7CiAgICBjLT53aW5kb3dfbXMgPSBjLT5wcmV2aW91c19tczsKICAgIGMtPnNhbXBsZXMgPSBjLT5jaGFuZ2VzID0gYy0+bGFyZ2VzdCA9IDA7CiAgICBjLT5jcHVfc3VtID0gYy0+cGVha19zdW0gPSBjLT5ncHVfc3VtID0gYy0+dGVtcF9zdW0gPSBjLT51dl9zdW0gPSAwOwp9CgpzdGF0aWMgdW5zaWduZWQgbWlzc2luZ19tYXNrKGNvbnN0IHN0cnVjdCBwb19kb21haW4gKnAsIGludCBuKQp7CiAgICBpZiAoIXAgfHwgbiA8PSAwIHx8IG4gPiBQT19NQVgpIHJldHVybiAwOwogICAgdW5zaWduZWQgbWFzayA9IDA7CiAgICBmb3IgKGludCBpID0gMDsgaSA8IG47ICsraSkgewogICAgICAgIGlmIChwW2ldLmNvdW50IDwgMiB8fCBwW2ldLmNvdW50ID4gNjQgfHwgIXBbaV0udGFibGUpIHJldHVybiAwOwogICAgICAgIGZvciAoaW50IGogPSAwOyBqIDwgcFtpXS5jb3VudDsgKytqKSB7CiAgICAgICAgICAgIHVuc2lnbmVkIGxvbmcgZiA9IHBbaV0udGFibGVbal07CiAgICAgICAgICAgIGlmIChmIDwgMTAwMDAgfHwgZiA+IDEwMDAwMDAwIHx8IChqICYmIHBbaV0udGFibGVbai0xXSA+PSBmKSkgcmV0dXJuIDA7CiAgICAgICAgfQogICAgICAgIGlmIChwW2ldLm1pc3NpbmcpIG1hc2sgfD0gMXUgPDwgaTsKICAgIH0KICAgIHJldHVybiBtYXNrOwp9Cgp2b2lkIHBvX3RpY2soc3RydWN0IHBvX2N0eCAqYywgY29uc3Qgc3RydWN0IHNtYXJ0X3NhbXBsZSAqcywgY29uc3QgY2hhciAqZmcsCiAgICAgICAgICAgICB1bnNpZ25lZCBnZW5lcmF0aW9uLCBjb25zdCBzdHJ1Y3QgcG9fZG9tYWluICpwLCBpbnQgbikKewogICAgdW5zaWduZWQgbWFzayA9IG1pc3NpbmdfbWFzayhwLCBuKTsKICAgIGlmICghbWFzayB8fCAhcyB8fCAhZmcgfHwgISpmZyB8fCBzdHJsZW4oZmcpID49IHNpemVvZiBjLT5mZyB8fCAhcy0+c2NyZWVuX29uIHx8CiAgICAgICAgIXMtPmRpc2NoYXJnaW5nIHx8IHMtPmdhbWUgfHwgcy0+ZXhlbXB0IHx8IHMtPnNraXBfbGVhcm5pbmcgfHwgcy0+bXMgPD0gMCB8fAogICAgICAgIHMtPmludGVydmFsX3NlYyA8IDEgfHwgcy0+aW50ZXJ2YWxfc2VjID4gNSB8fCBzLT5jcHVfcGN0IDwgMCB8fCBzLT5jcHVfcGN0ID4gMzUgfHwKICAgICAgICBzLT5jcHVfcGVha19wY3QgPCAwIHx8IHMtPmNwdV9wZWFrX3BjdCA+IDYwIHx8IHMtPmdwdV9wY3QgPCAwIHx8IHMtPmdwdV9wY3QgPiA0MCB8fAogICAgICAgIHMtPmJhdHRlcnlfcGN0IDwgMTAgfHwgcy0+YmF0dGVyeV9wY3QgPiAxMDAgfHwgcy0+c29jX21jID49IDc1MDAwIHx8IHMtPnNraW5fbWMgPj0gNDAwMDApIHsKICAgICAgICBwb19jbGVhcihjLCAiZ3VhcmQiKTsgcmV0dXJuOwogICAgfQogICAgaW50IHNraW4gPSBzLT5za2luX21jID49IDUwMDAsIHQgPSBza2luID8gcy0+c2tpbl9tYyA6IHMtPnNvY19tYzsKICAgIGlmICh0IDwgNTAwMCkgeyBwb19jbGVhcihjLCAiZ3VhcmQiKTsgcmV0dXJuOyB9CiAgICBpZiAoYy0+Zmlyc3RfbXMpIHsKICAgICAgICBib29sIHNhbWUgPSAhc3RyY21wKGMtPmZnLGZnKSAmJiBjLT5nZW5lcmF0aW9uID09IGdlbmVyYXRpb24gJiYgYy0+Y291bnQgPT0gbiAmJgogICAgICAgICAgICAgICAgICAgIGMtPm1pc3NpbmcgPT0gbWFzayAmJiBzLT5tcyA+IGMtPnByZXZpb3VzX21zICYmCiAgICAgICAgICAgICAgICAgICAgcy0+bXMtYy0+cHJldmlvdXNfbXMgPj0gNTAwICYmIHMtPm1zLWMtPnByZXZpb3VzX21zIDw9IHMtPmludGVydmFsX3NlYyoyMDAwKzUwMCAmJgogICAgICAgICAgICAgICAgICAgIHMtPm1zLWMtPmZpcnN0X21zIDw9IDMwMDAwMDsKICAgICAgICBmb3IgKGludCBpID0gMDsgc2FtZSAmJiBpIDwgbjsgKytpKSBzYW1lID0gYy0+aWRzW2ldID09IHBbaV0uaWQ7CiAgICAgICAgaWYgKCFzYW1lKSB7IHBvX2NsZWFyKGMsICJib3VuZGFyeSIpOyByZXR1cm47IH0KICAgIH0KICAgIGludCBsaWdodCA9IHBhbmVsKCk7CiAgICBpZiAobGlnaHQgPCAxKSB7IHBvX2NsZWFyKGMsICJwYW5lbCIpOyByZXR1cm47IH0KICAgIGludCBjaGFyZ2UgPSBzY2FsYXIoQkFUICJjaGFyZ2VfY291bnRlciIsIDEsIDMwMDAwMDAwKTsKICAgIGludCB2b2x0YWdlID0gc2NhbGFyKEJBVCAidm9sdGFnZV9ub3ciLCAyODAwMDAwLCA1MjAwMDAwKTsKICAgIGludCBmdWxsID0gc2NhbGFyKEJBVCAiY2hhcmdlX2Z1bGwiLCA1MDAwMDAsIDMwMDAwMDAwKTsKICAgIGlmIChmdWxsIDwgMCB8fCBjaGFyZ2UgPCAwIHx8IGNoYXJnZSA+IGZ1bGwgfHwgdm9sdGFnZSA8IDAgfHwKICAgICAgICBhYnMoKGludCkoKGludDY0X3QpY2hhcmdlICogMTAwIC8gZnVsbCkgLSBzLT5iYXR0ZXJ5X3BjdCkgPiAxMikgewogICAgICAgIHBvX2NsZWFyKGMsICJtZXRlciIpOyByZXR1cm47CiAgICB9CiAgICBpZiAoIWMtPmZpcnN0X21zKSB7CiAgICAgICAgcG9fY2xlYXIoYywgIndhcm1pbmciKTsKICAgICAgICBjLT5maXJzdF9tcyA9IGMtPndpbmRvd19tcyA9IGMtPnByZXZpb3VzX21zID0gcy0+bXM7CiAgICAgICAgYy0+Y291bnQgPSBuOwogICAgICAgIGMtPmdlbmVyYXRpb24gPSBnZW5lcmF0aW9uOwogICAgICAgIGMtPm1pc3NpbmcgPSBtYXNrOwogICAgICAgIGMtPnNraW4gPSBza2luOwogICAgICAgIGMtPnRlbXAgPSB0OwogICAgICAgIGMtPmxpZ2h0ID0gbGlnaHQ7CiAgICAgICAgYy0+dXYgPSB2b2x0YWdlOwogICAgICAgIGMtPmZ1bGwgPSBmdWxsOwogICAgICAgIGMtPnN0YXJ0X2NoYXJnZSA9IGMtPnByZXZfY2hhcmdlID0gY2hhcmdlOwogICAgICAgIHN0cmNweShjLT5mZywgZmcpOwogICAgICAgIGZvciAoaW50IGkgPSAwOyBpIDwgbjsgKytpKSB7CiAgICAgICAgICAgIGMtPmlkc1tpXSA9IHBbaV0uaWQ7CiAgICAgICAgICAgIGlmICghc25hcHNob3QocFtpXS5pZCwgYy0+c3RhcnQraSkpIHsgcG9fY2xlYXIoYywgInJlc2lkZW5jeSIpOyByZXR1cm47IH0KICAgICAgICB9CiAgICAgICAgcmV0dXJuOwogICAgfQogICAgaWYgKGMtPmxpZ2h0ICE9IGxpZ2h0IHx8IGMtPnNraW4gIT0gc2tpbiB8fCBhYnMoYy0+dGVtcCAtIHQpID4gMjAwMCB8fAogICAgICAgIGFicyhjLT51diAtIHZvbHRhZ2UpID4gMTAwMDAwIHx8IGMtPmZ1bGwgIT0gZnVsbCB8fCBjaGFyZ2UgPiBjLT5wcmV2X2NoYXJnZSkgewogICAgICAgIHBvX2NsZWFyKGMsICJkcmlmdCIpOyByZXR1cm47CiAgICB9CiAgICAvKiBLZWVwIHRoZSBsYXN0IHBhaXIgdmlzaWJsZSBmb3Igb25lIG1pbnV0ZSwgdGhlbiBzdGFydCBhIGZyZXNoIGNvaG9ydC4gKi8KICAgIGlmIChjLT5yZXBvcnQud2luZG93cyA9PSA0KSB7CiAgICAgICAgaWYgKHMtPm1zIC0gYy0+d2luZG93X21zID49IDYwMDAwKSBwb19jbGVhcihjLCAiZXhwaXJlZCIpOwogICAgICAgIGVsc2UgeyBjLT5wcmV2aW91c19tcyA9IHMtPm1zOyBjLT5wcmV2X2NoYXJnZSA9IGNoYXJnZTsgfQogICAgICAgIHJldHVybjsKICAgIH0KICAgIGMtPnByZXZpb3VzX21zID0gcy0+bXM7CiAgICBpbnQgZGVsdGEgPSBjLT5wcmV2X2NoYXJnZSAtIGNoYXJnZTsKICAgIGlmIChkZWx0YSA+IDApICsrYy0+Y2hhbmdlczsKICAgIGlmIChkZWx0YSA+IGMtPmxhcmdlc3QpIGMtPmxhcmdlc3QgPSBkZWx0YTsKICAgIGMtPnByZXZfY2hhcmdlID0gY2hhcmdlOwogICAgKytjLT5zYW1wbGVzOwogICAgYy0+Y3B1X3N1bSArPSBzLT5jcHVfcGN0OwogICAgYy0+cGVha19zdW0gKz0gcy0+Y3B1X3BlYWtfcGN0OwogICAgYy0+Z3B1X3N1bSArPSBzLT5ncHVfcGN0OwogICAgYy0+dGVtcF9zdW0gKz0gdDsKICAgIGMtPnV2X3N1bSArPSB2b2x0YWdlOwogICAgaWYgKHMtPm1zIC0gYy0+d2luZG93X21zID49IDYwMDAwKSBjb21wbGV0ZShjLCBwLCBzLT5tcyAtIGMtPndpbmRvd19tcyk7Cn0K
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Optional whole-device A/B observation. No actuators, no persisted training. */
+#define _GNU_SOURCE
+#include "power_observe.h"
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifndef KTU_CPU_ROOT
+#define KTU_CPU_ROOT "/sys/devices/system/cpu"
+#endif
+#ifndef KTU_SMART_SYSFS_ROOT
+#define KTU_SMART_SYSFS_ROOT "/sys"
+#endif
+#ifndef KTU_BACKLIGHT_ROOT
+#define KTU_BACKLIGHT_ROOT "/sys/class/backlight"
+#endif
+#define BAT KTU_SMART_SYSFS_ROOT "/class/power_supply/battery/"
+
+void po_clear(struct po_ctx *c, const char *reason)
+{
+    memset(c, 0, sizeof *c);
+    c->report.state = reason;
+    c->report.policy = -1;
+}
+
+static bool read_node(const char *path, char *buf, size_t cap)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) return false;
+    struct stat st;
+    bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode);
+    size_t n = 0;
+    while (ok && n < cap) {
+        ssize_t got = read(fd, buf+n, cap-n);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) { ok = got == 0; break; }
+        n += (size_t)got;
+    }
+    close(fd);
+    if (!ok || n < 2 || n == cap || buf[n-1] != '\n' || memchr(buf, 0, n)) return false;
+    buf[n-1] = 0;
+    return true;
+}
+
+static int scalar(const char *path, int lo, int hi)
+{
+    char buf[32], *end;
+    if (!read_node(path, buf, sizeof buf) || *buf < '0' || *buf > '9') return -1;
+    errno = 0;
+    long x = strtol(buf, &end, 10);
+    return errno || *end || x < lo || x > hi ? -1 : (int)x;
+}
+
+static int panel(void)
+{
+    DIR *d = opendir(KTU_BACKLIGHT_ROOT);
+    if (!d) return -1;
+    int value = -1;
+    for (;;) {
+        errno = 0;
+        struct dirent *e = readdir(d);
+        if (!e) { if (errno) value = -1; break; }
+        if (e->d_name[0] == '.') continue;
+        char path[512];
+        int n = snprintf(path, sizeof path, KTU_BACKLIGHT_ROOT "/%s/brightness", e->d_name);
+        if (value >= 0 || n <= 0 || (size_t)n >= sizeof path) { value = -1; break; }
+        value = scalar(path, 1, 1000000);
+        if (value < 0) break;
+    }
+    closedir(d);
+    return value;
+}
+
+static bool snapshot(int id, struct po_stat *a)
+{
+    char buf[4097], path[512];
+    int len = snprintf(path, sizeof path, KTU_CPU_ROOT "/cpufreq/policy%d/stats/time_in_state", id);
+    if (id < 0 || id > 31 || len <= 0 || (size_t)len >= sizeof path || !read_node(path, buf, sizeof buf)) return false;
+    char *s = buf;
+    a->n = 0;
+    for (;;) {
+        char *end;
+        if (a->n >= PO_STATES || *s < '0' || *s > '9') return false;
+        errno = 0;
+        unsigned long f = strtoul(s, &end, 10);
+        if (errno || f < 10000 || f > 10000000 || (*end != ' ' && *end != '\t')) return false;
+        s = end + strspn(end, " \t");
+        if (*s < '0' || *s > '9') return false;
+        unsigned long long t = strtoull(s, &end, 10);
+        if (errno || (*end && *end != '\n')) return false;
+        for (int i = 0; i < a->n; ++i) if (a->freq[i] == f) return false;
+        a->freq[a->n] = (uint32_t)f;
+        a->time[a->n++] = t;
+        if (!*end) break;
+        s = end+1;
+    }
+    return a->n >= 2;
+}
+
+static int rank_of(const struct po_domain *p, uint32_t f)
+{
+    for (int i = 0; i < p->count; ++i) if (p->table[i] == f) return i;
+    return -1;
+}
+
+static int dominant(const struct po_stat *a, const struct po_stat *b,
+                    const struct po_domain *p, uint64_t expected)
+{
+    if (a->n != b->n || !expected) return 0;
+    int matched = 0, result = 0;
+    uint64_t sum = 0, longest = 0;
+    for (int i = 0; i < b->n; ++i) {
+        if (a->freq[i] != b->freq[i] || b->time[i] < a->time[i]) return 0;
+        uint64_t dt = b->time[i] - a->time[i];
+        if (dt > 2 * expected) return 0;
+        if (rank_of(p, b->freq[i]) < 0) {
+            if (dt) return 0; /* Never count time at a boost or unknown OPP. */
+            continue;
+        }
+        ++matched;
+        sum += dt;
+        if (dt > longest) { longest = dt; result = (int)b->freq[i]; }
+    }
+    if (matched != p->count || sum*100 < expected*95 || sum*100 > expected*105 || longest*10 < sum*9) return 0;
+    return result;
+}
+
+/* A/B/B/A: the only differing dominant frequency must be one adjacent
+ * step on a domain with no validated EM. Preserve the direction of the
+ * readings, including ties and apparent regressions. Never emit savings. */
+static void compare(struct po_ctx *c, const struct po_domain *p)
+{
+    struct po_report *r = &c->report;
+    const struct po_row *a = c->rows;
+    r->state = "unmatched";
+    int d = -1;
+    for (int i = 0; i < c->count; ++i) {
+        if (a[0].khz[i] != a[3].khz[i] || a[1].khz[i] != a[2].khz[i]) return;
+        if (a[0].khz[i] == a[1].khz[i]) continue;
+        if (d != -1 || !p[i].missing) return;
+        d = i;
+    }
+    if (d < 0) return;
+    int x = rank_of(p+d, a[0].khz[d]), y = rank_of(p+d, a[1].khz[d]);
+    if (x < 0 || y < 0 || abs(x-y) != 1) return;
+    for (int m = 0; m < 4; ++m) for (int j = m+1; j < 4; ++j) {
+        if (abs(a[m].cpu-a[j].cpu) > 2 || abs(a[m].peak-a[j].peak) > 5 ||
+            abs(a[m].gpu-a[j].gpu) > 3 || abs(a[m].temp-a[j].temp) > 1500 ||
+            abs(a[m].uv-a[j].uv) > 50000) return;
+    }
+    if (abs(a[0].uw-a[3].uw) > a[0].uw/10 || abs(a[1].uw-a[2].uw) > a[1].uw/10) return;
+    r->state = "paired";
+    r->policy = p[d].id;
+    r->low_khz = a[x < y ? 0 : 1].khz[d];
+    r->high_khz = a[x < y ? 1 : 0].khz[d];
+    int u = (a[0].uw + a[3].uw)/2, v = (a[1].uw + a[2].uw)/2;
+    r->low_uw = x < y ? u : v;
+    r->high_uw = x < y ? v : u;
+}
+
+static void complete(struct po_ctx *c, const struct po_domain *p, int64_t dt)
+{
+    int drop = c->start_charge - c->prev_charge;
+    if (dt > 71000 || c->samples < 12 || c->changes < 6 || drop < 500 ||
+        drop > 180000 || c->largest > drop/4) {
+        po_clear(c, "meter"); return;
+    }
+    long hz = sysconf(_SC_CLK_TCK);
+    if (hz < 10 || hz > 10000) { po_clear(c, "residency"); return; }
+    struct po_stat end = {0};
+    struct po_row row = {0};
+    for (int i = 0; i < c->count; ++i) {
+        if (!snapshot(p[i].id, &end) ||
+            !(row.khz[i] = dominant(c->start+i, &end, p+i, (uint64_t)dt * hz / 1000))) {
+            po_clear(c, "residency"); return;
+        }
+        c->start[i] = end;
+    }
+    row.cpu = c->cpu_sum / c->samples;
+    row.peak = c->peak_sum / c->samples;
+    row.gpu = c->gpu_sum / c->samples;
+    row.temp = c->temp_sum / c->samples;
+    row.uv = c->uv_sum / c->samples;
+    /* uAh * uV * 3.6 / ms -> uW, battery-side average only. */
+    int64_t uw = (int64_t)drop * row.uv * 36 / (10 * dt);
+    if (uw < 100000 || uw > 20000000) { po_clear(c, "meter"); return; }
+    row.uw = (int)uw;
+    c->rows[c->report.windows++] = row;
+    c->report.latest_uw = row.uw;
+    c->report.state = "collecting";
+    if (c->report.windows == 4) compare(c, p);
+    c->start_charge = c->prev_charge;
+    c->window_ms = c->previous_ms;
+    c->samples = c->changes = c->largest = 0;
+    c->cpu_sum = c->peak_sum = c->gpu_sum = c->temp_sum = c->uv_sum = 0;
+}
+
+static unsigned missing_mask(const struct po_domain *p, int n)
+{
+    if (!p || n <= 0 || n > PO_MAX) return 0;
+    unsigned mask = 0;
+    for (int i = 0; i < n; ++i) {
+        if (p[i].count < 2 || p[i].count > 64 || !p[i].table) return 0;
+        for (int j = 0; j < p[i].count; ++j) {
+            unsigned long f = p[i].table[j];
+            if (f < 10000 || f > 10000000 || (j && p[i].table[j-1] >= f)) return 0;
+        }
+        if (p[i].missing) mask |= 1u << i;
+    }
+    return mask;
+}
+
+void po_tick(struct po_ctx *c, const struct smart_sample *s, const char *fg,
+             unsigned generation, const struct po_domain *p, int n)
+{
+    unsigned mask = missing_mask(p, n);
+    if (!mask || !s || !fg || !*fg || strlen(fg) >= sizeof c->fg || !s->screen_on ||
+        !s->discharging || s->game || s->exempt || s->skip_learning || s->ms <= 0 ||
+        s->interval_sec < 1 || s->interval_sec > 5 || s->cpu_pct < 0 || s->cpu_pct > 35 ||
+        s->cpu_peak_pct < 0 || s->cpu_peak_pct > 60 || s->gpu_pct < 0 || s->gpu_pct > 40 ||
+        s->battery_pct < 10 || s->battery_pct > 100 || s->soc_mc >= 75000 || s->skin_mc >= 40000) {
+        po_clear(c, "guard"); return;
+    }
+    int skin = s->skin_mc >= 5000, t = skin ? s->skin_mc : s->soc_mc;
+    if (t < 5000) { po_clear(c, "guard"); return; }
+    if (c->first_ms) {
+        bool same = !strcmp(c->fg,fg) && c->generation == generation && c->count == n &&
+                    c->missing == mask && s->ms > c->previous_ms &&
+                    s->ms-c->previous_ms >= 500 && s->ms-c->previous_ms <= s->interval_sec*2000+500 &&
+                    s->ms-c->first_ms <= 300000;
+        for (int i = 0; same && i < n; ++i) same = c->ids[i] == p[i].id;
+        if (!same) { po_clear(c, "boundary"); return; }
+    }
+    int light = panel();
+    if (light < 1) { po_clear(c, "panel"); return; }
+    int charge = scalar(BAT "charge_counter", 1, 30000000);
+    int voltage = scalar(BAT "voltage_now", 2800000, 5200000);
+    int full = scalar(BAT "charge_full", 500000, 30000000);
+    if (full < 0 || charge < 0 || charge > full || voltage < 0 ||
+        abs((int)((int64_t)charge * 100 / full) - s->battery_pct) > 12) {
+        po_clear(c, "meter"); return;
+    }
+    if (!c->first_ms) {
+        po_clear(c, "warming");
+        c->first_ms = c->window_ms = c->previous_ms = s->ms;
+        c->count = n;
+        c->generation = generation;
+        c->missing = mask;
+        c->skin = skin;
+        c->temp = t;
+        c->light = light;
+        c->uv = voltage;
+        c->full = full;
+        c->start_charge = c->prev_charge = charge;
+        strcpy(c->fg, fg);
+        for (int i = 0; i < n; ++i) {
+            c->ids[i] = p[i].id;
+            if (!snapshot(p[i].id, c->start+i)) { po_clear(c, "residency"); return; }
+        }
+        return;
+    }
+    if (c->light != light || c->skin != skin || abs(c->temp - t) > 2000 ||
+        abs(c->uv - voltage) > 100000 || c->full != full || charge > c->prev_charge) {
+        po_clear(c, "drift"); return;
+    }
+    /* Keep the last pair visible for one minute, then start a fresh cohort. */
+    if (c->report.windows == 4) {
+        if (s->ms - c->window_ms >= 60000) po_clear(c, "expired");
+        else { c->previous_ms = s->ms; c->prev_charge = charge; }
+        return;
+    }
+    c->previous_ms = s->ms;
+    int delta = c->prev_charge - charge;
+    if (delta > 0) ++c->changes;
+    if (delta > c->largest) c->largest = delta;
+    c->prev_charge = charge;
+    ++c->samples;
+    c->cpu_sum += s->cpu_pct;
+    c->peak_sum += s->cpu_peak_pct;
+    c->gpu_sum += s->gpu_pct;
+    c->temp_sum += t;
+    c->uv_sum += voltage;
+    if (s->ms - c->window_ms >= 60000) complete(c, p, s->ms - c->window_ms);
+}

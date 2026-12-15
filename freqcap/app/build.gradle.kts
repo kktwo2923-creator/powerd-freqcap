@@ -1,1 +1,79 @@
-cGx1Z2lucyB7CiAgICBhbGlhcyhsaWJzLnBsdWdpbnMuYW5kcm9pZC5hcHBsaWNhdGlvbikKICAgIGFsaWFzKGxpYnMucGx1Z2lucy5rb3RsaW4uYW5kcm9pZCkKICAgIGFsaWFzKGxpYnMucGx1Z2lucy5rb3RsaW4uY29tcG9zZSkKfQoKYW5kcm9pZCB7CiAgICBuYW1lc3BhY2UgPSAiY29tLmt0d28uZnJlcWNhcCIKICAgIGNvbXBpbGVTZGsgPSAzNgoKICAgIGRlZmF1bHRDb25maWcgewogICAgICAgIGFwcGxpY2F0aW9uSWQgPSAiY29tLmt0d28uZnJlcWNhcCIKICAgICAgICBtaW5TZGsgPSAzMAogICAgICAgIHRhcmdldFNkayA9IDM2CiAgICAgICAgdmVyc2lvbkNvZGUgPSAxMzEKICAgICAgICB2ZXJzaW9uTmFtZSA9ICIxLjEuNiIKICAgIH0KCiAgICBidWlsZEZlYXR1cmVzIHsKICAgICAgICBjb21wb3NlID0gdHJ1ZQogICAgICAgIGJ1aWxkQ29uZmlnID0gdHJ1ZQogICAgfQoKICAgIGNvbXBpbGVPcHRpb25zIHsKICAgICAgICBzb3VyY2VDb21wYXRpYmlsaXR5ID0gSmF2YVZlcnNpb24uVkVSU0lPTl8xNwogICAgICAgIHRhcmdldENvbXBhdGliaWxpdHkgPSBKYXZhVmVyc2lvbi5WRVJTSU9OXzE3CiAgICB9CgogICAgZnVuIHNpZ25pbmdWYWx1ZShuYW1lOiBTdHJpbmcpOiBTdHJpbmc/ID0KICAgICAgICBwcm92aWRlcnMuZ3JhZGxlUHJvcGVydHkobmFtZSkub3JOdWxsID86IHByb3ZpZGVycy5lbnZpcm9ubWVudFZhcmlhYmxlKG5hbWUpLm9yTnVsbAogICAgdmFsIHJlbGVhc2VTdG9yZVBhc3N3b3JkID0gc2lnbmluZ1ZhbHVlKCJGUkVRQ0FQX1NUT1JFX1BBU1NXT1JEIikKICAgIHZhbCByZWxlYXNlS2V5UGFzc3dvcmQgPSBzaWduaW5nVmFsdWUoIkZSRVFDQVBfS0VZX1BBU1NXT1JEIikKICAgIGlmICghcmVsZWFzZVN0b3JlUGFzc3dvcmQuaXNOdWxsT3JFbXB0eSgpICYmICFyZWxlYXNlS2V5UGFzc3dvcmQuaXNOdWxsT3JFbXB0eSgpKSB7CiAgICAgICAgc2lnbmluZ0NvbmZpZ3MuY3JlYXRlKCJyZWxlYXNlIikgewogICAgICAgICAgICBzdG9yZUZpbGUgPSBmaWxlKHNpZ25pbmdWYWx1ZSgiRlJFUUNBUF9LRVlTVE9SRSIpID86ICIuLi9rdHdvLmprcyIpCiAgICAgICAgICAgIHN0b3JlUGFzc3dvcmQgPSByZWxlYXNlU3RvcmVQYXNzd29yZAogICAgICAgICAgICBrZXlBbGlhcyA9IHNpZ25pbmdWYWx1ZSgiRlJFUUNBUF9LRVlfQUxJQVMiKSA/OiAia3R3byIKICAgICAgICAgICAga2V5UGFzc3dvcmQgPSByZWxlYXNlS2V5UGFzc3dvcmQKICAgICAgICB9CiAgICB9CgogICAgYnVpbGRUeXBlcyB7CiAgICAgICAgcmVsZWFzZSB7CiAgICAgICAgICAgIC8vIOacrOWcsOaymeeuseWGheWtmOWQg+e0p+aXtuWPr+eUqCAtUG5vTWluaWZ5IOi3s+i/hyBSOO+8iOacjeWKoeWZqC9DSSDmraPluLjmnoTlu7rkuI3luKbor6Xlj4LmlbDvvIkKICAgICAgICAgICAgaXNNaW5pZnlFbmFibGVkID0gIXByb3ZpZGVycy5ncmFkbGVQcm9wZXJ0eSgibm9NaW5pZnkiKS5pc1ByZXNlbnQKICAgICAgICAgICAgaXNTaHJpbmtSZXNvdXJjZXMgPSAhcHJvdmlkZXJzLmdyYWRsZVByb3BlcnR5KCJub01pbmlmeSIpLmlzUHJlc2VudAogICAgICAgICAgICBwcm9ndWFyZEZpbGVzKAogICAgICAgICAgICAgICAgZ2V0RGVmYXVsdFByb2d1YXJkRmlsZSgicHJvZ3VhcmQtYW5kcm9pZC1vcHRpbWl6ZS50eHQiKSwKICAgICAgICAgICAgICAgICJwcm9ndWFyZC1ydWxlcy5wcm8iLAogICAgICAgICAgICApCiAgICAgICAgICAgIHNpZ25pbmdDb25maWcgPSBzaWduaW5nQ29uZmlncy5maW5kQnlOYW1lKCJyZWxlYXNlIikKICAgICAgICB9CiAgICB9CgogICAgcGFja2FnaW5nIHsKICAgICAgICByZXNvdXJjZXMuZXhjbHVkZXMgKz0gc2V0T2YoIi9NRVRBLUlORi97QUwyLjAsTEdQTDIuMX0iKQogICAgfQp9Cgprb3RsaW4gewogICAganZtVG9vbGNoYWluKDE3KQp9CgpkZXBlbmRlbmNpZXMgewogICAgLy8gc2hhcGVzIOaYr+e6r+e7mOWItuW6k++8jOaOkumZpOWug+W4puWFpeeahCBDb21wb3NlIDEuMTLvvIjmnKzlt6XnqIvnlKggMS4xMC5477yMQVBJIOWFvOWuue+8iQogICAgaW1wbGVtZW50YXRpb24obGlicy5reWFudC5zaGFwZXMpIHsgaXNUcmFuc2l0aXZlID0gZmFsc2UgfQogICAgaW1wbGVtZW50YXRpb24obGlicy5taXVpeC51aSkKICAgIGltcGxlbWVudGF0aW9uKGxpYnMubWl1aXgucHJlZmVyZW5jZSkKICAgIGltcGxlbWVudGF0aW9uKGxpYnMubWl1aXguaWNvbnMpCiAgICBpbXBsZW1lbnRhdGlvbihsaWJzLmFuZHJvaWR4LmFjdGl2aXR5LmNvbXBvc2UpCiAgICBpbXBsZW1lbnRhdGlvbihsaWJzLmtvdGxpbnguY29yb3V0aW5lcy5hbmRyb2lkKQogICAgaW1wbGVtZW50YXRpb24obGlicy5hbmRyb2lkeC5saWZlY3ljbGUucnVudGltZS5jb21wb3NlKQogICAgaW1wbGVtZW50YXRpb24obGlicy5hbmRyb2lkeC5saWZlY3ljbGUudmlld21vZGVsLmNvbXBvc2UpCiAgICBpbXBsZW1lbnRhdGlvbigiYW5kcm9pZHguY29yZTpjb3JlLWt0eDoxLjEzLjEiKQoKICAgIC8vIOe6ryBKVk0g5Y2V5rWL77ya54q25oCB6Kej5p6Q5LiO5paw6bKc5bqm5Yik5a6a77yI5LiN5L6d6LWWIEFuZHJvaWQg6K6+5aSH77yJCiAgICB0ZXN0SW1wbGVtZW50YXRpb24oImp1bml0Omp1bml0OjQuMTMuMiIpCiAgICB0ZXN0SW1wbGVtZW50YXRpb24oIm9yZy5qc29uOmpzb246MjAyNDAzMDMiKQp9Cg==
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.ktwo.freqcap"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.ktwo.freqcap"
+        minSdk = 30
+        targetSdk = 36
+        versionCode = 131
+        versionName = "1.1.6"
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    fun signingValue(name: String): String? =
+        providers.gradleProperty(name).orNull ?: providers.environmentVariable(name).orNull
+    val releaseStorePassword = signingValue("FREQCAP_STORE_PASSWORD")
+    val releaseKeyPassword = signingValue("FREQCAP_KEY_PASSWORD")
+    if (!releaseStorePassword.isNullOrEmpty() && !releaseKeyPassword.isNullOrEmpty()) {
+        signingConfigs.create("release") {
+            storeFile = file(signingValue("FREQCAP_KEYSTORE") ?: "../ktwo.jks")
+            storePassword = releaseStorePassword
+            keyAlias = signingValue("FREQCAP_KEY_ALIAS") ?: "ktwo"
+            keyPassword = releaseKeyPassword
+        }
+    }
+
+    buildTypes {
+        release {
+            // 本地沙箱内存吃紧时可用 -PnoMinify 跳过 R8（服务器/CI 正常构建不带该参数）
+            isMinifyEnabled = !providers.gradleProperty("noMinify").isPresent
+            isShrinkResources = !providers.gradleProperty("noMinify").isPresent
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    packaging {
+        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    // shapes 是纯绘制库，排除它带入的 Compose 1.12（本工程用 1.10.x，API 兼容）
+    implementation(libs.kyant.shapes) { isTransitive = false }
+    implementation(libs.miuix.ui)
+    implementation(libs.miuix.preference)
+    implementation(libs.miuix.icons)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation("androidx.core:core-ktx:1.13.1")
+
+    // 纯 JVM 单测：状态解析与新鲜度判定（不依赖 Android 设备）
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}

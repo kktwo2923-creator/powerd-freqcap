@@ -1,1 +1,216 @@
-cGFja2FnZSBjb20ua3R3by5mcmVxY2FwLmRhdGEKCmltcG9ydCBvcmcuanNvbi5KU09OQXJyYXkKaW1wb3J0IG9yZy5qc29uLkpTT05PYmplY3QKCi8qKiBUaGUgd2lyZSB2YWx1ZSBhZHZhbmNlZCBtZWFucyBmaXhlZCBjZWlsaW5ncy4gT25seSBzbWFydCBydW5zIEVNLiAqLwplbnVtIGNsYXNzIEVuZXJneU1vZGUodmFsIHdpcmU6IFN0cmluZywgdmFsIGxhYmVsOiBTdHJpbmcpIHsKICAgIE9mZigib2ZmIiwgIuWFs+mXrSIpLCBPYnNlcnZlKCJvYnNlcnZlIiwgIuinguWvnyIpLCBBcHBseSgiYXBwbHkiLCAi5bqU55SoIik7CgogICAgY29tcGFuaW9uIG9iamVjdCB7CiAgICAgICAgZnVuIHBhcnNlKHJhdzogQW55Pyk6IEVuZXJneU1vZGU/ID0gZW50cmllcy5maW5kIHsgaXQud2lyZSA9PSByYXcgfQogICAgfQp9CgppbnRlcm5hbCBjb25zdCB2YWwgRU1fS0VZID0gIlNNQVJUX0VNIgppbnRlcm5hbCBjb25zdCB2YWwgUEFTU0lWRV9LRVkgPSAiU01BUlRfUEFTU0lWRSIKCmludGVybmFsIGRhdGEgY2xhc3MgRW5lcmd5T3B0aW9ucyh2YWwgdmVyc2lvbjogSW50LCB2YWwgbW9kZTogRW5lcmd5TW9kZT8sIHZhbCBwYXNzaXZlOiBCb29sZWFuPykgewogICAgdmFsIHN1cHBvcnRlZDogQm9vbGVhbiBnZXQoKSA9IHZlcnNpb24gPj0gMTQxMiAmJiBtb2RlICE9IG51bGwKCiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBmdW4gcmVhZChjb2RlOiBJbnQ/LCBjb25mOiBNYXA8U3RyaW5nLCBTdHJpbmc+KTogRW5lcmd5T3B0aW9ucyB7CiAgICAgICAgICAgIHZhbCB2ZXJzaW9uID0gY29kZSA/OiAwCiAgICAgICAgICAgIHZhbCBtb2RlID0gRW5lcmd5TW9kZS5wYXJzZShjb25mW0VNX0tFWV0pLnRha2VJZiB7IHZlcnNpb24gPj0gMTQxMiB9CiAgICAgICAgICAgIHZhbCBwYXNzaXZlID0gaWYgKHZlcnNpb24gPj0gMTQxMyAmJiBtb2RlICE9IG51bGwpIHdoZW4gKGNvbmZbUEFTU0lWRV9LRVldKSB7CiAgICAgICAgICAgICAgICAiMSIgLT4gdHJ1ZQogICAgICAgICAgICAgICAgIjAiIC0+IGZhbHNlCiAgICAgICAgICAgICAgICBlbHNlIC0+IG51bGwKICAgICAgICAgICAgfSBlbHNlIG51bGwKICAgICAgICAgICAgcmV0dXJuIEVuZXJneU9wdGlvbnModmVyc2lvbiwgbW9kZSwgcGFzc2l2ZSkKICAgICAgICB9CiAgICB9Cn0KCnByaXZhdGUgdmFsIHBvbGljeUlkID0gUmVnZXgoInBvbGljeSg/OlswLTldfFsxMl1bMC05XXwzWzAxXSkiKQpwcml2YXRlIHZhbCBjb2x1bW5zID0gbGlzdE9mKCJraHoiLCAiY2FwYWNpdHkiLCAibW9kZWxfdXciLCAiY29zdCIsICJpbmVmZmljaWVudCIpCnByaXZhdGUgdmFsIHRpZXJzID0gbGlzdE9mKCJlY28iLCAiYmFsYW5jZWQiLCAicGVyZm9ybWFuY2UiLCAiZmFzdCIpCnByaXZhdGUgZnVuIGludGVnZXIocmF3OiBBbnk/LCByYW5nZTogTG9uZ1JhbmdlKTogTG9uZz8gPSB3aGVuIChyYXcpIHsKICAgIGlzIEludCAtPiByYXcudG9Mb25nKCkKICAgIGlzIExvbmcgLT4gcmF3CiAgICBlbHNlIC0+IG51bGwKfT8udGFrZUlmIHsgaXQgaW4gcmFuZ2UgfQpwcml2YXRlIGZ1biBKU09OT2JqZWN0Lm51bWJlcihrZXk6IFN0cmluZywgcmFuZ2U6IEludFJhbmdlKTogSW50PyA9CiAgICBpbnRlZ2VyKG9wdChrZXkpLCByYW5nZS5maXJzdC50b0xvbmcoKS4ucmFuZ2UubGFzdC50b0xvbmcoKSk/LnRvSW50KCkKcHJpdmF0ZSBmdW4gSlNPTkFycmF5LnZhbHVlKGk6IEludCwgcmFuZ2U6IExvbmdSYW5nZSkgPSByZXF1aXJlTm90TnVsbChpbnRlZ2VyKG9wdChpKSwgcmFuZ2UpKQoKaW50ZXJuYWwgZW51bSBjbGFzcyBFbmVyZ3lTb3VyY2UodmFsIGxhYmVsOiBTdHJpbmcpIHsKICAgIEtlcm5lbCgi5Y6f55Sf5a656YePIMK3IOW+rueTpuihqCIpLCBTY2FsZWQoIuaOqOWvvOWuuemHjyDCtyDlvq7nk6booagiKSwgTGVnYWN5KCLmjqjlr7zlrrnph48gwrcg5q+r55Om6KGoIikKfQoKaW50ZXJuYWwgZGF0YSBjbGFzcyBFbmVyZ3lQb2ludCh2YWwga2h6OiBMb25nLCB2YWwgY2FwYWNpdHk6IExvbmcsIHZhbCB1dzogTG9uZywgdmFsIGNvc3Q6IExvbmcsIHZhbCBza2lwcGVkOiBCb29sZWFuKQppbnRlcm5hbCBkYXRhIGNsYXNzIEVuZXJneUNsdXN0ZXIoCiAgICB2YWwgcG9saWN5OiBTdHJpbmcsIHZhbCBzb3VyY2U6IEVuZXJneVNvdXJjZT8gPSBudWxsLCB2YWwgcHJvYmxlbTogU3RyaW5nPyA9IG51bGwsCiAgICB2YWwgcG9pbnRzOiBMaXN0PEVuZXJneVBvaW50PiA9IGVtcHR5TGlzdCgpLCB2YWwgcmVmZXJlbmNlczogTGlzdDxMb25nPiA9IGVtcHR5TGlzdCgpLAogICAgdmFsIGVtTWF4S2h6OiBMb25nPyA9IG51bGwsIHZhbCBtYWxmb3JtZWQ6IEJvb2xlYW4gPSBmYWxzZSwKKSB7CiAgICB2YWwgZWxpZ2libGUgPSBwb2ludHMuZmlsdGVyTm90IHsgaXQuc2tpcHBlZCB9CiAgICB2YWwgcmVhZHkgZ2V0KCkgPSBzb3VyY2UgIT0gbnVsbCAmJiBwcm9ibGVtID09IG51bGwgJiYgZWxpZ2libGUuc2l6ZSA+PSA0ICYmIHJlZmVyZW5jZXMuc2l6ZSA9PSA0Cn0KCmludGVybmFsIGRhdGEgY2xhc3MgRW5lcmd5UGxhbih2YWwgY29uZmlndXJlZDogRW5lcmd5TW9kZSwgdmFsIHBvbGljaWVzOiBMaXN0PEVuZXJneUNsdXN0ZXI+KSB7CiAgICB2YWwgcmVhZHkgPSBwb2xpY2llcy5jb3VudCB7IGl0LnJlYWR5IH0KICAgIGZ1biBtYXRjaGVzKHRvcG9sb2d5OiBDbHVzdGVycz8pOiBCb29sZWFuIHsKICAgICAgICB2YWwgY3B1cyA9IHRvcG9sb2d5Py5jcHUgPzogcmV0dXJuIGZhbHNlCiAgICAgICAgaWYgKGNwdXMuaXNFbXB0eSgpIHx8IGNwdXMubWFwIHsgaXQucG9sIH0udG9TZXQoKS5zaXplICE9IGNwdXMuc2l6ZSkgcmV0dXJuIGZhbHNlCiAgICAgICAgaWYgKHBvbGljaWVzLm1hcCB7IGl0LnBvbGljeSB9LnRvU2V0KCkgIT0gY3B1cy5tYXAgeyBpdC5wb2wgfS50b1NldCgpKSByZXR1cm4gZmFsc2UKICAgICAgICByZXR1cm4gcG9saWNpZXMuZmlsdGVyIHsgaXQucmVhZHkgfS5hbGwgeyBkb21haW4gLT4KICAgICAgICAgICAgdmFsIGNwdSA9IGNwdXMuZmlyc3QgeyBpdC5wb2wgPT0gZG9tYWluLnBvbGljeSB9CiAgICAgICAgICAgIGRvbWFpbi5wb2ludHMubWFwIHsgaXQua2h6IH0gPT0gY3B1LmZyZXFzLnNvcnRlZCgpICYmIGRvbWFpbi5wb2ludHMubGFzdCgpLmtoeiA9PSBjcHUubWF4S2h6CiAgICAgICAgfQogICAgfQoKICAgIGNvbXBhbmlvbiBvYmplY3QgewogICAgICAgIGZ1biBwYXJzZSh0ZXh0OiBTdHJpbmcsIHZlcnNpb246IEludCk6IEVuZXJneVBsYW4gewogICAgICAgICAgICByZXF1aXJlKHZlcnNpb24gPj0gMTQxMiAmJiB0ZXh0Lmxlbmd0aCBpbiAyLi4xMzEwNzIpCiAgICAgICAgICAgIHZhbCBqID0gSlNPTk9iamVjdCh0ZXh0KQogICAgICAgICAgICByZXF1aXJlKGoubnVtYmVyKCJzY2hlbWEiLCAxLi4xKSA9PSAxICYmIGoub3B0KCJzb3VyY2UiKSA9PSAia2VybmVsX2VtIikKICAgICAgICAgICAgcmVxdWlyZShqLm9wdCgibWVhc3VyZWQiKSA9PSBmYWxzZSAmJiBqLm9wdCgid3JpdGVzIikgPT0gZmFsc2UpCiAgICAgICAgICAgIHZhbCBrZXlzID0gai5nZXRKU09OQXJyYXkoImNvbHVtbnMiKQogICAgICAgICAgICByZXF1aXJlKGtleXMubGVuZ3RoKCkgPT0gY29sdW1ucy5zaXplICYmIGNvbHVtbnMuaW5kaWNlcy5hbGwgeyBrZXlzLm9wdChpdCkgPT0gY29sdW1uc1tpdF0gfSkKICAgICAgICAgICAgdmFsIGl0ZW1zID0gai5nZXRKU09OQXJyYXkoImNwdSIpCiAgICAgICAgICAgIHJlcXVpcmUoaXRlbXMubGVuZ3RoKCkgaW4gMC4uOCkKICAgICAgICAgICAgdmFsIG5hbWVzID0gbXV0YWJsZVNldE9mPFN0cmluZz4oKQogICAgICAgICAgICB2YXIgYWR2ZXJ0aXNlZCA9IDAKICAgICAgICAgICAgdmFsIHJvd3MgPSBMaXN0KGl0ZW1zLmxlbmd0aCgpKSB7IGkgLT4KICAgICAgICAgICAgICAgIHZhbCByYXcgPSBpdGVtcy5nZXRKU09OT2JqZWN0KGkpCiAgICAgICAgICAgICAgICB2YWwgcG9sID0gcmF3LmdldFN0cmluZygicG9sIikKICAgICAgICAgICAgICAgIHJlcXVpcmUocG9saWN5SWQubWF0Y2hlcyhwb2wpICYmIG5hbWVzLmFkZChwb2wpKQogICAgICAgICAgICAgICAgdmFsIHJlYXNvbiA9IHdoZW4gKHJhdy5vcHQoInN0YXR1cyIpKSB7CiAgICAgICAgICAgICAgICAgICAgIm1pc3NpbmciIC0+ICLmnKror7vliLDov5nnsIfnmoTog73ph4/ooajvvIzlj6/og73kuI7lhoXmoLjmiJbmnYPpmZDmnInlhbPjgIIiCiAgICAgICAgICAgICAgICAgICAgImZyZXF1ZW5jeV90YWJsZSIgLT4gIuW4uOinhOmikeeOh+ihqOe8uuWkseaIluS4jeS4gOiHtOOAgiIKICAgICAgICAgICAgICAgICAgICAiZG9tYWluIiAtPiAiQ1BVIOaLk+aJkeaIluWKn+eOh+WNleS9jeS4jeWMuemFjeOAgiIKICAgICAgICAgICAgICAgICAgICAiY3VydmUiIC0+ICLmm7Lnur/mlbDmja7kuI3lrozmlbTvvIzmiJbmnKrpgJrov4fmiJDmnKzmoKHpqozjgIIiCiAgICAgICAgICAgICAgICAgICAgInJlYWR5IiAtPiBudWxsCiAgICAgICAgICAgICAgICAgICAgZWxzZSAtPiAi5pyq55+l55qE6IO96YeP6KGo54q25oCB44CCIgogICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgaWYgKHJlYXNvbiAhPSBudWxsKSBFbmVyZ3lDbHVzdGVyKHBvbCwgcHJvYmxlbSA9IHJlYXNvbikgZWxzZSB7CiAgICAgICAgICAgICAgICAgICAgYWR2ZXJ0aXNlZCsrCiAgICAgICAgICAgICAgICAgICAgdHJ5IHsgZG9tYWluKHJhdywgcG9sLCB2ZXJzaW9uKSB9CiAgICAgICAgICAgICAgICAgICAgY2F0Y2ggKF86IEV4Y2VwdGlvbikgeyBFbmVyZ3lDbHVzdGVyKHBvbCwgcHJvYmxlbSA9ICLpopHngrnmoKHpqozlpLHotKXvvIzlt7LpmpDol4/mraTnsIfmlbDmja7jgIIiLCBtYWxmb3JtZWQgPSB0cnVlKSB9CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0KICAgICAgICAgICAgcmVxdWlyZShqLm51bWJlcigicmVhZHkiLCAwLi5pdGVtcy5sZW5ndGgoKSkgPT0gYWR2ZXJ0aXNlZCkKICAgICAgICAgICAgcmV0dXJuIEVuZXJneVBsYW4ocmVxdWlyZU5vdE51bGwoRW5lcmd5TW9kZS5wYXJzZShqLm9wdCgiY29uZmlndXJlZCIpKSksIHJvd3MpCiAgICAgICAgfQoKICAgICAgICBwcml2YXRlIGZ1biBkb21haW4oajogSlNPTk9iamVjdCwgcG9sOiBTdHJpbmcsIHZlcnNpb246IEludCk6IEVuZXJneUNsdXN0ZXIgewogICAgICAgICAgICB2YWwgc291cmNlID0gd2hlbiAoai5vcHQoImFiaSIpKSB7CiAgICAgICAgICAgICAgICAiY2FwYWNpdHlfdXciIC0+IEVuZXJneVNvdXJjZS5LZXJuZWwKICAgICAgICAgICAgICAgICJmcmVxX3V3IiAtPiBFbmVyZ3lTb3VyY2UuU2NhbGVkCiAgICAgICAgICAgICAgICAiZnJlcV9tdyIgLT4gRW5lcmd5U291cmNlLkxlZ2FjeQogICAgICAgICAgICAgICAgbnVsbCAtPiB7IHJlcXVpcmUodmVyc2lvbiA9PSAxNDEyKTsgRW5lcmd5U291cmNlLktlcm5lbCB9CiAgICAgICAgICAgICAgICBlbHNlIC0+IGVycm9yKCJ1bmtub3duIEFCSSIpCiAgICAgICAgICAgIH0KICAgICAgICAgICAgdmFsIG1vZGVybiA9IHNvdXJjZSA9PSBFbmVyZ3lTb3VyY2UuS2VybmVsCiAgICAgICAgICAgIGlmICh2ZXJzaW9uID09IDE0MTIpIHJlcXVpcmUobW9kZXJuKQogICAgICAgICAgICB2YWwgbWF4aW11bSA9IGlmICghai5oYXMoImFiaSIpKSBudWxsIGVsc2UgewogICAgICAgICAgICAgICAgcmVxdWlyZShqLm9wdCgiY2FwYWNpdHlfc291cmNlIikgPT0gaWYgKG1vZGVybikgImtlcm5lbCIgZWxzZSAiY3B1X2NhcGFjaXR5X3NjYWxlZCIpCiAgICAgICAgICAgICAgICByZXF1aXJlKGoub3B0KCJpbmVmZmljaWVudF9zb3VyY2UiKSA9PSBpZiAoc291cmNlID09IEVuZXJneVNvdXJjZS5MZWdhY3kpICJjb21wdXRlZCIgZWxzZSAia2VybmVsIikKICAgICAgICAgICAgICAgIHJlcXVpcmUoai5vcHQoImNvc3RfYmFzaXMiKSA9PSBpZiAobW9kZXJuKSAiMTB1d19wZXJfY2FwYWNpdHkiIGVsc2UgInBvd2VyX3RpbWVzX2ZtYXhfb3Zlcl9mcmVxdWVuY3kiKQogICAgICAgICAgICAgICAgcmVxdWlyZU5vdE51bGwoaW50ZWdlcihqLm9wdCgiZW1fbWF4X2toeiIpLCAxMF8wMDBMLi4xMF8wMDBfMDAwTCkpCiAgICAgICAgICAgIH0KICAgICAgICAgICAgdmFsIHJhdyA9IGouZ2V0SlNPTkFycmF5KCJwb2ludHMiKQogICAgICAgICAgICByZXF1aXJlKHJhdy5sZW5ndGgoKSBpbiA0Li42NCAmJiBqLm51bWJlcigicmVndWxhciIsIDQuLjY0KSA9PSByYXcubGVuZ3RoKCkpCiAgICAgICAgICAgIHZhbCBwb2ludHMgPSBMaXN0KHJhdy5sZW5ndGgoKSkgeyBpIC0+CiAgICAgICAgICAgICAgICB2YWwgYSA9IHJhdy5nZXRKU09OQXJyYXkoaSkKICAgICAgICAgICAgICAgIHJlcXVpcmUoYS5sZW5ndGgoKSA9PSA1KQogICAgICAgICAgICAgICAgdmFsIGtoeiA9IGEudmFsdWUoMCwgMTBfMDAwTC4uMTBfMDAwXzAwMEwpCiAgICAgICAgICAgICAgICB2YWwgY2FwID0gYS52YWx1ZSgxLCAxTC4uMTAyNEwpCiAgICAgICAgICAgICAgICB2YWwgdXcgPSBhLnZhbHVlKDIsIDFMLi42NV81MzVfMDAwTCkKICAgICAgICAgICAgICAgIGlmIChzb3VyY2UgPT0gRW5lcmd5U291cmNlLkxlZ2FjeSkgcmVxdWlyZSh1dyAlIDEwMDBMID09IDBMKSBlbHNlIHJlcXVpcmUodXcgPD0gNjRfMDAwXzAwMCkKICAgICAgICAgICAgICAgIHZhbCBjb3N0ID0gYS52YWx1ZSgzLCAxTC4uNjVfNTM1XzAwMF8wMDBMKQogICAgICAgICAgICAgICAgcmVxdWlyZShjb3N0ID09IGlmIChtb2Rlcm4pIDEwTCAqIHV3IC8gY2FwIGVsc2UgcmVxdWlyZU5vdE51bGwobWF4aW11bSkgKiB1dyAvIGtoeikKICAgICAgICAgICAgICAgIEVuZXJneVBvaW50KGtoeiwgY2FwLCB1dywgY29zdCwgYS52YWx1ZSg0LCAwTC4uMUwpID09IDFMKQogICAgICAgICAgICB9CiAgICAgICAgICAgIHJlcXVpcmUocG9pbnRzLnppcFdpdGhOZXh0KCkuYWxsIHsgKGEsIGIpIC0+IGEua2h6IDwgYi5raHogJiYgYS5jYXBhY2l0eSA8IGIuY2FwYWNpdHkgJiYgYS51dyA8IGIudXcgfSkKICAgICAgICAgICAgcmVxdWlyZSghcG9pbnRzLmxhc3QoKS5za2lwcGVkICYmIChtYXhpbXVtID09IG51bGwgfHwgbWF4aW11bSA+PSBwb2ludHMubGFzdCgpLmtoeikpCiAgICAgICAgICAgIHZhbCB1c2FibGUgPSBwb2ludHMuZmlsdGVyTm90IHsgaXQuc2tpcHBlZCB9CiAgICAgICAgICAgIHJlcXVpcmUodXNhYmxlLnNpemUgPj0gNCAmJiBqLm51bWJlcigidXNhYmxlIiwgNC4uNjQpID09IHVzYWJsZS5zaXplKQogICAgICAgICAgICB2YWwgcmVmID0gai5nZXRKU09OT2JqZWN0KCJyZWZlcmVuY2Vfa2h6IikKICAgICAgICAgICAgdmFsIHJlZnMgPSB0aWVycy5tYXAgeyB0aWVyIC0+CiAgICAgICAgICAgICAgICByZXF1aXJlTm90TnVsbChpbnRlZ2VyKHJlZi5vcHQodGllciksIDEwXzAwMEwuLjEwXzAwMF8wMDBMKSkuYWxzbyB7IGYgLT4gcmVxdWlyZSh1c2FibGUuYW55IHsgaXQua2h6ID09IGYgfSkgfQogICAgICAgICAgICB9CiAgICAgICAgICAgIHJlcXVpcmUocmVmcy56aXBXaXRoTmV4dCgpLmFsbCB7IChhLGIpIC0+IGEgPD0gYiB9KSAvLyB0aWVzIGFyZSB2YWxpZAogICAgICAgICAgICByZXR1cm4gRW5lcmd5Q2x1c3Rlcihwb2wsc291cmNlLHBvaW50cyA9IHBvaW50cyxyZWZlcmVuY2VzID0gcmVmcyxlbU1heEtoeiA9IG1heGltdW0pCiAgICAgICAgfQogICAgfQp9CgpkYXRhIGNsYXNzIEJhdHRlcnlQYWlyKHZhbCBwb2xpY3k6IEludCwgdmFsIGxvd0toejogSW50LCB2YWwgaGlnaEtoejogSW50LCB2YWwgbG93VXc6IEludCwgdmFsIGhpZ2hVdzogSW50KQpkYXRhIGNsYXNzIFBhc3NpdmVTYW1wbGUodmFsIHN0YXRlOiBTdHJpbmcsIHZhbCB3aW5kb3dzOiBJbnQsIHZhbCBzeXN0ZW1VdzogSW50PywgdmFsIHBhaXI6IEJhdHRlcnlQYWlyPykKCmRhdGEgY2xhc3MgRW5lcmd5VGVsZW1ldHJ5KAogICAgdmFsIG1vZGU6IEVuZXJneU1vZGUsIHZhbCByZWFkeTogSW50LCB2YWwgY2FuZGlkYXRlczogSW50LCB2YWwgc2VsZWN0ZWQ6IEludCwKICAgIHZhbCBwYXNzaXZlOiBQYXNzaXZlU2FtcGxlPywKKSB7CiAgICBjb21wYW5pb24gb2JqZWN0IHsKICAgICAgICBmdW4gcmVhZChvOiBKU09OT2JqZWN0LCBtb2RlOiBMaW1pdE1vZGU/KTogRW5lcmd5VGVsZW1ldHJ5PyB7CiAgICAgICAgICAgIGlmIChtb2RlICE9IExpbWl0TW9kZS5BZHZhbmNlZCB8fCBvLm51bWJlcigic3RhdHVzX3NjaGVtYSIsMi4uMikgIT0gMiB8fAogICAgICAgICAgICAgICAgby5vcHQoInJ1bnRpbWVfc2FtcGxlIikgIT0gImN1cnJlbnQiIHx8IG8ubnVtYmVyKCJhbGl2ZSIsMS4uMSkgIT0gMSB8fAogICAgICAgICAgICAgICAgby5udW1iZXIoInBhdXNlZCIsMC4uMCkgIT0gMCB8fCBvLm9wdCgic3RhdGUiKSAhaW4gc2V0T2YoInJ1bm5pbmciLCAiZ2FtZSIpKSByZXR1cm4gbnVsbAogICAgICAgICAgICB2YWwgY29kZSA9IG8ubnVtYmVyKCJtb2R1bGVfdmVyc2lvbl9jb2RlIiwxNDEyLi5JbnQuTUFYX1ZBTFVFKSA/OiByZXR1cm4gbnVsbAogICAgICAgICAgICB2YWwgZW0gPSBFbmVyZ3lNb2RlLnBhcnNlKG8ub3B0KCJlbV9tb2RlIikpID86IHJldHVybiBudWxsCiAgICAgICAgICAgIHZhbCByZWFkeSA9IG8ubnVtYmVyKCJlbV9yZWFkeSIsMC4uOCkgPzogcmV0dXJuIG51bGwKICAgICAgICAgICAgdmFsIGNhbmRpZGF0ZXMgPSBvLm51bWJlcigiZW1fY2FuZGlkYXRlcyIsMC4ucmVhZHkpID86IHJldHVybiBudWxsCiAgICAgICAgICAgIHZhbCBzZWxlY3RlZCA9IG8ubnVtYmVyKCJlbV9zZWxlY3RlZCIsMC4uY2FuZGlkYXRlcykgPzogcmV0dXJuIG51bGwKICAgICAgICAgICAgaWYgKChlbSAhPSBFbmVyZ3lNb2RlLkFwcGx5ICYmIHNlbGVjdGVkID4gMCkgfHwgKGVtID09IEVuZXJneU1vZGUuT2ZmICYmIHJlYWR5ICE9IDApKSByZXR1cm4gbnVsbAogICAgICAgICAgICB2YWwgcGFzc2l2ZSA9IGlmIChjb2RlID49IDE0MTMgJiYgZW0gIT0gRW5lcmd5TW9kZS5PZmYgJiYgby5vcHQoInN0YXRlIikgPT0gInJ1bm5pbmciICYmCiAgICAgICAgICAgICAgICBvLm9wdCgic2NlbmUiKSAhaW4gc2V0T2YoImdhbWUiLCAiYmxhY2tsaXN0IiwgInN0YXRpYyIsICJ1bmtub3duIikpIHJlYWRQYXNzaXZlKG8pIGVsc2UgbnVsbAogICAgICAgICAgICByZXR1cm4gRW5lcmd5VGVsZW1ldHJ5KGVtLCByZWFkeSwgY2FuZGlkYXRlcywgc2VsZWN0ZWQsIHBhc3NpdmUpCiAgICAgICAgfQoKICAgICAgICBwcml2YXRlIGZ1biByZWFkUGFzc2l2ZShvOiBKU09OT2JqZWN0KTogUGFzc2l2ZVNhbXBsZT8gewogICAgICAgICAgICB2YWwgc3RhdGUgPSBvLm9wdCgicGFzc2l2ZV9zdGF0ZSIpIGFzPyBTdHJpbmcgPzogcmV0dXJuIG51bGwKICAgICAgICAgICAgdmFsIHdpbmRvd3MgPSBvLm51bWJlcigicGFzc2l2ZV93aW5kb3dzIiwgMC4uNCkgPzogcmV0dXJuIG51bGwKICAgICAgICAgICAgdmFsIHV3ID0gby5udW1iZXIoInBhc3NpdmVfc3lzdGVtX3V3IiwxMDBfMDAwLi4yMF8wMDBfMDAwKQogICAgICAgICAgICB3aGVuIChzdGF0ZSkgewogICAgICAgICAgICAgICAgImNvbGxlY3RpbmciIC0+IGlmICh3aW5kb3dzICFpbiAxLi4zIHx8IHV3ID09IG51bGwpIHJldHVybiBudWxsCiAgICAgICAgICAgICAgICAicGFpcmVkIiwgInVubWF0Y2hlZCIgLT4gaWYgKHdpbmRvd3MgIT0gNCB8fCB1dyA9PSBudWxsKSByZXR1cm4gbnVsbAogICAgICAgICAgICAgICAgIm9mZiIsICJndWFyZCIsICJtb2RlbCIsICJwYW5lbCIsICJtZXRlciIsICJyZXNpZGVuY3kiLCAiYm91bmRhcnkiLCAiZHJpZnQiLCAiZXhwaXJlZCIsICJ3YXJtaW5nIiAtPgogICAgICAgICAgICAgICAgICAgIHJldHVybiBpZiAod2luZG93cyA9PSAwKSBQYXNzaXZlU2FtcGxlKHN0YXRlLDAsbnVsbCxudWxsKSBlbHNlIG51bGwKICAgICAgICAgICAgICAgIGVsc2UgLT4gcmV0dXJuIG51bGwKICAgICAgICAgICAgfQogICAgICAgICAgICBpZiAoby5vcHQoInNjcmVlbiIpICE9ICJvbiIgfHwgKG8ub3B0KCJmZyIpIGFzPyBTdHJpbmcpLmlzTnVsbE9yQmxhbmsoKSkgcmV0dXJuIG51bGwKICAgICAgICAgICAgaWYgKHN0YXRlICE9ICJwYWlyZWQiKSByZXR1cm4gUGFzc2l2ZVNhbXBsZShzdGF0ZSx3aW5kb3dzLHV3LG51bGwpCiAgICAgICAgICAgIHZhbCBwID0gby5vcHRKU09OT2JqZWN0KCJwYXNzaXZlX3BhaXIiKSA/OiByZXR1cm4gbnVsbAogICAgICAgICAgICB2YWwgaWQgPSBwLm51bWJlcigicG9saWN5IiwwLi4zMSkgPzogcmV0dXJuIG51bGwKICAgICAgICAgICAgdmFsIGxvID0gcC5udW1iZXIoImxvd19raHoiLDEwXzAwMC4uOV85OTlfOTk5KSA/OiByZXR1cm4gbnVsbAogICAgICAgICAgICB2YWwgaGkgPSBwLm51bWJlcigiaGlnaF9raHoiLGxvKzEuLjEwXzAwMF8wMDApID86IHJldHVybiBudWxsCiAgICAgICAgICAgIHZhbCBsb3cgPSBwLm51bWJlcigibG93X3N5c3RlbV91dyIsMTAwXzAwMC4uMjBfMDAwXzAwMCkgPzogcmV0dXJuIG51bGwKICAgICAgICAgICAgdmFsIGhpZ2ggPSBwLm51bWJlcigiaGlnaF9zeXN0ZW1fdXciLDEwMF8wMDAuLjIwXzAwMF8wMDApID86IHJldHVybiBudWxsCiAgICAgICAgICAgIHJldHVybiBQYXNzaXZlU2FtcGxlKHN0YXRlLHdpbmRvd3MsdXcsQmF0dGVyeVBhaXIoaWQsbG8saGksbG93LGhpZ2gpKQogICAgICAgIH0KICAgIH0KfQoKLyoqIFRoZSBVSSBhbmQgdGhlIGxhc3QgcmVhZCBpbW1lZGlhdGVseSBiZWZvcmUgYSB3cml0ZSBzaGFyZSB0aGlzIGdhdGUuICovCmludGVybmFsIGZ1biBlbmVyZ3lXcml0ZVBlcm1pdHRlZCgKICAgIGNvZGU6IEludCwgc2F2ZWQ6IE1hcDxTdHJpbmcsIFN0cmluZz4sIGtleTogU3RyaW5nLCB2YWx1ZTogU3RyaW5nLAogICAgcGxhbjogRW5lcmd5UGxhbj8sIHRvcG9sb2d5OiBDbHVzdGVycz8sCik6IEJvb2xlYW4gewogICAgdmFsIG9wdCA9IEVuZXJneU9wdGlvbnMucmVhZChjb2RlLCBzYXZlZCkKICAgIGlmICghb3B0LnN1cHBvcnRlZCB8fCBzYXZlZFtrZXldID09IHZhbHVlKSByZXR1cm4gZmFsc2UKICAgIGlmIChrZXkgPT0gRU1fS0VZICYmIHZhbHVlID09IEVuZXJneU1vZGUuT2ZmLndpcmUpIHJldHVybiB0cnVlCiAgICBpZiAoa2V5ID09IFBBU1NJVkVfS0VZICYmIHZhbHVlID09ICIwIikgcmV0dXJuIG9wdC5wYXNzaXZlID09IHRydWUKICAgIGlmIChMaW1pdE1vZGUuZnJvbVdpcmUoc2F2ZWRbIkxJTUlUX01PREUiXSkgIT0gTGltaXRNb2RlLkFkdmFuY2VkIHx8CiAgICAgICAgKHNhdmVkWyJJTlRFUlZBTCJdPy50cmltKCk/LnRvSW50T3JOdWxsKCkgPzogMCkgIWluIDEuLjUpIHJldHVybiBmYWxzZQogICAgaWYgKGtleSA9PSBFTV9LRVkgJiYgdmFsdWUgPT0gRW5lcmd5TW9kZS5PYnNlcnZlLndpcmUpIHJldHVybiB0cnVlCiAgICBpZiAocGxhbiA9PSBudWxsIHx8ICFwbGFuLm1hdGNoZXModG9wb2xvZ3kpIHx8IHBsYW4ucG9saWNpZXMuYW55IHsgaXQubWFsZm9ybWVkIH0pIHJldHVybiBmYWxzZQogICAgcmV0dXJuIHdoZW4gKGtleSkgewogICAgICAgIEVNX0tFWSAtPiB2YWx1ZSA9PSBFbmVyZ3lNb2RlLkFwcGx5LndpcmUgJiYgcGxhbi5yZWFkeSA+IDAKICAgICAgICBQQVNTSVZFX0tFWSAtPiB2YWx1ZSA9PSAiMSIgJiYgb3B0LnBhc3NpdmUgPT0gZmFsc2UgJiYgb3B0Lm1vZGUgIT0gRW5lcmd5TW9kZS5PZmYgJiYKICAgICAgICAgICAgcGxhbi5yZWFkeSA8IHBsYW4ucG9saWNpZXMuc2l6ZQogICAgICAgIGVsc2UgLT4gZmFsc2UKICAgIH0KfQo=
+package com.ktwo.freqcap.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** The wire value advanced means fixed ceilings. Only smart runs EM. */
+enum class EnergyMode(val wire: String, val label: String) {
+    Off("off", "关闭"), Observe("observe", "观察"), Apply("apply", "应用");
+
+    companion object {
+        fun parse(raw: Any?): EnergyMode? = entries.find { it.wire == raw }
+    }
+}
+
+internal const val EM_KEY = "SMART_EM"
+internal const val PASSIVE_KEY = "SMART_PASSIVE"
+
+internal data class EnergyOptions(val version: Int, val mode: EnergyMode?, val passive: Boolean?) {
+    val supported: Boolean get() = version >= 1412 && mode != null
+
+    companion object {
+        fun read(code: Int?, conf: Map<String, String>): EnergyOptions {
+            val version = code ?: 0
+            val mode = EnergyMode.parse(conf[EM_KEY]).takeIf { version >= 1412 }
+            val passive = if (version >= 1413 && mode != null) when (conf[PASSIVE_KEY]) {
+                "1" -> true
+                "0" -> false
+                else -> null
+            } else null
+            return EnergyOptions(version, mode, passive)
+        }
+    }
+}
+
+private val policyId = Regex("policy(?:[0-9]|[12][0-9]|3[01])")
+private val columns = listOf("khz", "capacity", "model_uw", "cost", "inefficient")
+private val tiers = listOf("eco", "balanced", "performance", "fast")
+private fun integer(raw: Any?, range: LongRange): Long? = when (raw) {
+    is Int -> raw.toLong()
+    is Long -> raw
+    else -> null
+}?.takeIf { it in range }
+private fun JSONObject.number(key: String, range: IntRange): Int? =
+    integer(opt(key), range.first.toLong()..range.last.toLong())?.toInt()
+private fun JSONArray.value(i: Int, range: LongRange) = requireNotNull(integer(opt(i), range))
+
+internal enum class EnergySource(val label: String) {
+    Kernel("原生容量 · 微瓦表"), Scaled("推导容量 · 微瓦表"), Legacy("推导容量 · 毫瓦表")
+}
+
+internal data class EnergyPoint(val khz: Long, val capacity: Long, val uw: Long, val cost: Long, val skipped: Boolean)
+internal data class EnergyCluster(
+    val policy: String, val source: EnergySource? = null, val problem: String? = null,
+    val points: List<EnergyPoint> = emptyList(), val references: List<Long> = emptyList(),
+    val emMaxKhz: Long? = null, val malformed: Boolean = false,
+) {
+    val eligible = points.filterNot { it.skipped }
+    val ready get() = source != null && problem == null && eligible.size >= 4 && references.size == 4
+}
+
+internal data class EnergyPlan(val configured: EnergyMode, val policies: List<EnergyCluster>) {
+    val ready = policies.count { it.ready }
+    fun matches(topology: Clusters?): Boolean {
+        val cpus = topology?.cpu ?: return false
+        if (cpus.isEmpty() || cpus.map { it.pol }.toSet().size != cpus.size) return false
+        if (policies.map { it.policy }.toSet() != cpus.map { it.pol }.toSet()) return false
+        return policies.filter { it.ready }.all { domain ->
+            val cpu = cpus.first { it.pol == domain.policy }
+            domain.points.map { it.khz } == cpu.freqs.sorted() && domain.points.last().khz == cpu.maxKhz
+        }
+    }
+
+    companion object {
+        fun parse(text: String, version: Int): EnergyPlan {
+            require(version >= 1412 && text.length in 2..131072)
+            val j = JSONObject(text)
+            require(j.number("schema", 1..1) == 1 && j.opt("source") == "kernel_em")
+            require(j.opt("measured") == false && j.opt("writes") == false)
+            val keys = j.getJSONArray("columns")
+            require(keys.length() == columns.size && columns.indices.all { keys.opt(it) == columns[it] })
+            val items = j.getJSONArray("cpu")
+            require(items.length() in 0..8)
+            val names = mutableSetOf<String>()
+            var advertised = 0
+            val rows = List(items.length()) { i ->
+                val raw = items.getJSONObject(i)
+                val pol = raw.getString("pol")
+                require(policyId.matches(pol) && names.add(pol))
+                val reason = when (raw.opt("status")) {
+                    "missing" -> "未读到这簇的能量表，可能与内核或权限有关。"
+                    "frequency_table" -> "常规频率表缺失或不一致。"
+                    "domain" -> "CPU 拓扑或功率单位不匹配。"
+                    "curve" -> "曲线数据不完整，或未通过成本校验。"
+                    "ready" -> null
+                    else -> "未知的能量表状态。"
+                }
+                if (reason != null) EnergyCluster(pol, problem = reason) else {
+                    advertised++
+                    try { domain(raw, pol, version) }
+                    catch (_: Exception) { EnergyCluster(pol, problem = "频点校验失败，已隐藏此簇数据。", malformed = true) }
+                }
+            }
+            require(j.number("ready", 0..items.length()) == advertised)
+            return EnergyPlan(requireNotNull(EnergyMode.parse(j.opt("configured"))), rows)
+        }
+
+        private fun domain(j: JSONObject, pol: String, version: Int): EnergyCluster {
+            val source = when (j.opt("abi")) {
+                "capacity_uw" -> EnergySource.Kernel
+                "freq_uw" -> EnergySource.Scaled
+                "freq_mw" -> EnergySource.Legacy
+                null -> { require(version == 1412); EnergySource.Kernel }
+                else -> error("unknown ABI")
+            }
+            val modern = source == EnergySource.Kernel
+            if (version == 1412) require(modern)
+            val maximum = if (!j.has("abi")) null else {
+                require(j.opt("capacity_source") == if (modern) "kernel" else "cpu_capacity_scaled")
+                require(j.opt("inefficient_source") == if (source == EnergySource.Legacy) "computed" else "kernel")
+                require(j.opt("cost_basis") == if (modern) "10uw_per_capacity" else "power_times_fmax_over_frequency")
+                requireNotNull(integer(j.opt("em_max_khz"), 10_000L..10_000_000L))
+            }
+            val raw = j.getJSONArray("points")
+            require(raw.length() in 4..64 && j.number("regular", 4..64) == raw.length())
+            val points = List(raw.length()) { i ->
+                val a = raw.getJSONArray(i)
+                require(a.length() == 5)
+                val khz = a.value(0, 10_000L..10_000_000L)
+                val cap = a.value(1, 1L..1024L)
+                val uw = a.value(2, 1L..65_535_000L)
+                if (source == EnergySource.Legacy) require(uw % 1000L == 0L) else require(uw <= 64_000_000)
+                val cost = a.value(3, 1L..65_535_000_000L)
+                require(cost == if (modern) 10L * uw / cap else requireNotNull(maximum) * uw / khz)
+                EnergyPoint(khz, cap, uw, cost, a.value(4, 0L..1L) == 1L)
+            }
+            require(points.zipWithNext().all { (a, b) -> a.khz < b.khz && a.capacity < b.capacity && a.uw < b.uw })
+            require(!points.last().skipped && (maximum == null || maximum >= points.last().khz))
+            val usable = points.filterNot { it.skipped }
+            require(usable.size >= 4 && j.number("usable", 4..64) == usable.size)
+            val ref = j.getJSONObject("reference_khz")
+            val refs = tiers.map { tier ->
+                requireNotNull(integer(ref.opt(tier), 10_000L..10_000_000L)).also { f -> require(usable.any { it.khz == f }) }
+            }
+            require(refs.zipWithNext().all { (a,b) -> a <= b }) // ties are valid
+            return EnergyCluster(pol,source,points = points,references = refs,emMaxKhz = maximum)
+        }
+    }
+}
+
+data class BatteryPair(val policy: Int, val lowKhz: Int, val highKhz: Int, val lowUw: Int, val highUw: Int)
+data class PassiveSample(val state: String, val windows: Int, val systemUw: Int?, val pair: BatteryPair?)
+
+data class EnergyTelemetry(
+    val mode: EnergyMode, val ready: Int, val candidates: Int, val selected: Int,
+    val passive: PassiveSample?,
+) {
+    companion object {
+        fun read(o: JSONObject, mode: LimitMode?): EnergyTelemetry? {
+            if (mode != LimitMode.Advanced || o.number("status_schema",2..2) != 2 ||
+                o.opt("runtime_sample") != "current" || o.number("alive",1..1) != 1 ||
+                o.number("paused",0..0) != 0 || o.opt("state") !in setOf("running", "game")) return null
+            val code = o.number("module_version_code",1412..Int.MAX_VALUE) ?: return null
+            val em = EnergyMode.parse(o.opt("em_mode")) ?: return null
+            val ready = o.number("em_ready",0..8) ?: return null
+            val candidates = o.number("em_candidates",0..ready) ?: return null
+            val selected = o.number("em_selected",0..candidates) ?: return null
+            if ((em != EnergyMode.Apply && selected > 0) || (em == EnergyMode.Off && ready != 0)) return null
+            val passive = if (code >= 1413 && em != EnergyMode.Off && o.opt("state") == "running" &&
+                o.opt("scene") !in setOf("game", "blacklist", "static", "unknown")) readPassive(o) else null
+            return EnergyTelemetry(em, ready, candidates, selected, passive)
+        }
+
+        private fun readPassive(o: JSONObject): PassiveSample? {
+            val state = o.opt("passive_state") as? String ?: return null
+            val windows = o.number("passive_windows", 0..4) ?: return null
+            val uw = o.number("passive_system_uw",100_000..20_000_000)
+            when (state) {
+                "collecting" -> if (windows !in 1..3 || uw == null) return null
+                "paired", "unmatched" -> if (windows != 4 || uw == null) return null
+                "off", "guard", "model", "panel", "meter", "residency", "boundary", "drift", "expired", "warming" ->
+                    return if (windows == 0) PassiveSample(state,0,null,null) else null
+                else -> return null
+            }
+            if (o.opt("screen") != "on" || (o.opt("fg") as? String).isNullOrBlank()) return null
+            if (state != "paired") return PassiveSample(state,windows,uw,null)
+            val p = o.optJSONObject("passive_pair") ?: return null
+            val id = p.number("policy",0..31) ?: return null
+            val lo = p.number("low_khz",10_000..9_999_999) ?: return null
+            val hi = p.number("high_khz",lo+1..10_000_000) ?: return null
+            val low = p.number("low_system_uw",100_000..20_000_000) ?: return null
+            val high = p.number("high_system_uw",100_000..20_000_000) ?: return null
+            return PassiveSample(state,windows,uw,BatteryPair(id,lo,hi,low,high))
+        }
+    }
+}
+
+/** The UI and the last read immediately before a write share this gate. */
+internal fun energyWritePermitted(
+    code: Int, saved: Map<String, String>, key: String, value: String,
+    plan: EnergyPlan?, topology: Clusters?,
+): Boolean {
+    val opt = EnergyOptions.read(code, saved)
+    if (!opt.supported || saved[key] == value) return false
+    if (key == EM_KEY && value == EnergyMode.Off.wire) return true
+    if (key == PASSIVE_KEY && value == "0") return opt.passive == true
+    if (LimitMode.fromWire(saved["LIMIT_MODE"]) != LimitMode.Advanced ||
+        (saved["INTERVAL"]?.trim()?.toIntOrNull() ?: 0) !in 1..5) return false
+    if (key == EM_KEY && value == EnergyMode.Observe.wire) return true
+    if (plan == null || !plan.matches(topology) || plan.policies.any { it.malformed }) return false
+    return when (key) {
+        EM_KEY -> value == EnergyMode.Apply.wire && plan.ready > 0
+        PASSIVE_KEY -> value == "1" && opt.passive == false && opt.mode != EnergyMode.Off &&
+            plan.ready < plan.policies.size
+        else -> false
+    }
+}
