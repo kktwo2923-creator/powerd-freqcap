@@ -5,9 +5,9 @@
 #include <stdint.h>
 #include "smart_policy.h"
 
-/* Reference points are not cpufreq requests. No model = no recommendation. */
+/* Reference points are not cpufreq requests. No model = no EM reference. */
 enum em_tier { EM_ECO, EM_BALANCED, EM_PERF, EM_FAST, EM_TIERS };
-enum em_mode { EM_OFF, EM_OBSERVE, EM_APPLY };
+enum em_mode { EM_OFF, EM_OBSERVE, EM_APPLY, EM_COMPAT };
 enum em_result { EM_MISSING, EM_BAD_TABLE, EM_BAD_DOMAIN, EM_BAD_POINT, EM_READY };
 enum em_abi { EM_ABI_UNKNOWN, EM_ABI_MODERN, EM_ABI_61, EM_ABI_LEGACY };
 enum em_capacity_source { EM_CAP_NATIVE, EM_CAP_CPU_CAPACITY };
@@ -35,6 +35,13 @@ const char *em_mode_name(enum em_mode mode);
 const char *em_abi_name(enum em_abi abi);
 /* Pure decision: compare just one lower OPP to the existing SMART ceiling. */
 unsigned long em_suggest(const struct em_curve *c, unsigned long base, enum smart_state state);
+
+/* Explicit no-model fallback only. Verify the regular set in the same
+ * window and pass the original SMART ceiling, never a previous suggestion. */
+bool em_regular_verified(const char *cpu_root, int id, const unsigned long *frequencies,
+                         int n, unsigned long maximum);
+unsigned long em_compat_suggest(const unsigned long *freqs, int n, unsigned long base,
+                                enum smart_state state);
 
 /* Require continuous evidence from a verified foreground. */
 struct em_window {

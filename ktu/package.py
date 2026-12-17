@@ -120,7 +120,7 @@ def build(args):
     def props(s):
         s = set_key(s, 'version', f'v{version}')
         s = set_key(s, 'versionCode', code)
-        s = set_key(s, 'description', 'KTU 1413 多代能效预览：按实际 EM ABI 逐簇校验，SMART_EM 默认关闭。')
+        s = set_key(s, 'description', 'KTU 1414：原生能效模型与无表兼容分开选择，保留游戏豁免，默认关闭。')
         # The App handles OTA checks. Do not give the Root manager a conflicting legacy feed.
         return re.sub(r'^updateJson=.*\n?', '', s, flags=re.M)
 
@@ -198,11 +198,11 @@ exit 0
     files[NATIVE_API] = build_native_api()
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
-    app_note = '含原签名 App。' if args.app_apk else '不含 APK；保留已装 App，能效扩展仅命令行配置。'
-    files['updatelog.txt'] = (f'v{version} / {code} 多代能效预览版。{app_note}\n'
-                              'energy_plan 按簇识别现代、6.1、5.x 毫瓦表；SMART_EM=off（默认）/observe/apply。\n'
-                              'SMART_PASSIVE=0（默认），可选无表时的被动整机对比，绝不参与频率下发。\n'
-                              '不挂载 debugfs、不写最低频率，缺少有效模型则沿用原智能策略。\n'
+    app_note = '含原签名 App。' if args.app_apk else '不内置 APK；请配合 App 1.1.7（132）使用。'
+    files['updatelog.txt'] = (f'v{version} / {code} 能效兼容测试版。{app_note}\n'
+                              '无原生能量表时可单独选择「兼容应用」，只使用本机已校验的常规频率表。\n'
+                              '稳定轻载时从原智能目标最多降一个相邻频点，降幅不超过 10%。旧设置不会自动切到兼容模式。\n'
+                              '被动观测可看进度及五分钟内最近合格窗口；整机功率不参与调频。\n'
                               '保留场景上限、游戏和黑名单豁免、外部让步、原频率归还规则。\n').encode()
     if args.app_apk:
         put_app(files, args.app_apk, args.aapt2, args.apksigner)

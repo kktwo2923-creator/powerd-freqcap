@@ -12,6 +12,81 @@ SKIP = [1,1,0,0,1,0,0,0,0]
 CAP = [409,512,614,716,768,819,921,983,1024]
 
 
+def core(root):
+    """Exercise the public core without a daemon, EM tree or sysfs mounts."""
+    import os, shlex
+    src=Path(__file__).resolve().parents[1]/'src'
+    prog=root/'probe'
+    driver=r'''
+#include "energy_plan.h"
+#include <assert.h>
+#include <string.h>
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    const char *root = argv[1];
+    const unsigned long f[] = {810000,900000,1000000};
+    const unsigned long bad[] = {899999,1000000};
+    const unsigned long reversed[] = {1000000,900000};
+    const unsigned long duplicate[] = {900000,1000000,1000000};
+    assert(!strcmp(em_mode_name(EM_COMPAT), "compat"));
+    assert(!strcmp(em_mode_name(EM_APPLY), "apply"));
+    assert(!strcmp(em_mode_name(EM_OBSERVE), "observe"));
+    assert(!strcmp(em_mode_name(EM_OFF), "off"));
+    assert(!strcmp(em_mode_name((enum em_mode)99), "off"));
+    assert(em_regular_verified(root, 0, f+1, 2, 1000000));
+    assert(em_regular_verified(root, 1, f, 3, 1000000));
+    assert(!em_regular_verified(root, 1, f+1, 2, 1000000));
+    assert(!em_regular_verified(root, 0, f, 3, 1000000));
+    assert(!em_regular_verified(root, 0, f+1, 2, 1100000));
+    assert(!em_regular_verified(root, 0, reversed, 2, 900000));
+    assert(!em_regular_verified(root, 0, duplicate, 3, 1000000));
+    assert(!em_regular_verified(root, 0, NULL, 2, 1000000));
+    assert(!em_regular_verified(root, 2, f+2, 1, 1000000));
+    for (int id=3; id<=9; ++id) assert(!em_regular_verified(root, id, f+1, 2, 1000000));
+    unsigned long many[65];
+    for (int i=0; i<65; ++i) many[i]=1000000+i;
+    assert(em_regular_verified(root, 10, many, 64, 1000063));
+    assert(!em_regular_verified(root, 11, many, 65, 1000064));
+    assert(!em_regular_verified(root, 11, many, 64, 1000063));
+    for (int s=SMART_WAITING; s<=SMART_EXEMPT; ++s) {
+        unsigned long expected = s == SMART_LIGHT_IDLE ? 900000 : 1000000;
+        assert(em_compat_suggest(f, 3, 1000000, s) == expected);
+    }
+    const enum smart_state light = SMART_LIGHT_IDLE;
+    assert(em_compat_suggest(f, 3, 1000000, light) == 900000);
+    assert(em_compat_suggest(f, 3, 900000, light) == 810000);
+    assert(em_compat_suggest(f, 3, 810000, light) == 810000);
+    assert(em_compat_suggest(f, 3, 950000, light) == 950000);
+    assert(em_compat_suggest(f, 3, 1100000, light) == 1100000);
+    assert(em_compat_suggest(bad, 2, 1000000, light) == 1000000);
+    assert(em_compat_suggest(reversed, 2, 900000, light) == 900000);
+    assert(em_compat_suggest(duplicate, 3, 1000000, light) == 1000000);
+    assert(em_compat_suggest(many, 65, 1000064, light) == 1000064);
+    assert(em_compat_suggest(NULL, 2, 1000000, light) == 1000000);
+    return 0;
+}
+'''
+    subprocess.run(shlex.split(os.environ.get('CC','cc'))+['-O2','-Wall','-Wextra','-Werror',
+                   '-I',src,'-o',prog,src/'energy_plan.c','-x','c','-'],input=driver,text=True,check=True)
+    def node(i,name='scaling_available_frequencies'):
+        return root/f'cpufreq/policy{i}'/name
+    put(node(0),'1000000 900000 ')
+    put(node(0,'scaling_boost_frequencies'),1100000)
+    put(node(1),'810000 900000 1000000')
+    put(node(2),1000000)
+    put(node(3,'cpuinfo_max_freq'),1000000)
+    put(node(3,'scaling_boost_frequencies'),'900000 1000000')
+    put(node(4),'900000 1000000 900000')
+    put(node(5),'900000 1000000x')
+    put(node(6),'900000\n1000000')
+    put(node(7),'890000 1000000')
+    node(8).parent.mkdir(); node(8).symlink_to(node(0))
+    node(9).parent.mkdir(); node(9).write_text('900000 1000000')
+    for i,size in [(10,64),(11,65)]: put(node(i),' '.join(map(str,range(1000000,1000000+size))))
+    subprocess.run([prog,root],check=True,timeout=4)
+    print('PASS isolated compat: regular-only verification, exact adjacent light-idle step, 10% bound')
+
+
 def domain(root, kind, ident, members, regular=None):
     pd=root/f'em/cpu{ident}'
     policy=root/f'c/cpufreq/policy{ident}'
@@ -37,6 +112,16 @@ def compat(root):
         assert j['writes'] is False and j['measured'] is False
         return {p['pol']:p for p in j['cpu']}
     orig=plan()
+    # Equal power is not rounding evidence on a native uW curve, even if skipped.
+    d=root/'em/cpu0/ps:1228800'
+    put(d/'power',42141); put(d/'cost',1633)
+    for skip in (0,1):
+        put(d/'inefficient',skip)
+        assert plan()['policy0']['status']=='curve'
+    # Compat accepts two or three OPPs; native EM still needs four.
+    for size in (2,3):
+        domain(root,'mw',0,list(range(6)),F[-size:])
+        assert plan()['policy0']['status']=='missing'
     for kind,abi in [('uw','freq_uw'),('mw','freq_mw')]:
         pd=domain(root,kind,0,list(range(6)))
         rows=plan(); x=rows['policy0']
@@ -46,7 +131,23 @@ def compat(root):
         assert x['em_max_khz']==1000000 and x['usable']==6 and rows['policy6']==orig['policy6']
         assert x['points']==[[f,CAP[i],MW[i]*1000,COST[i],SKIP[i]] for i,f in enumerate(F)]
         assert list(x['reference_khz'].values())==[600000,600000,960000,960000]
-        upper=domain(root,kind,0,list(range(6)),F[:-1])
+        # 900 MHz at the same mW as 960 MHz: only 5.x can quantize this way.
+        d=pd/'ps:900000'
+        if kind=='uw': put(d/'inefficient',1)
+        put(d/'power',130 if kind=='mw' else 130000); put(d/'cost',144444)
+        tied=plan()['policy0']
+        if kind=='mw':
+            assert tied['status']=='ready' and tied['usable']==5, tied
+            assert tied['points'][6:8]==[[900000,921,130000,144444,1],[960000,983,130000,135416,0]]
+            assert tied['reference_khz']==x['reference_khz']
+            put(d/'cost',144443)
+            assert plan()['policy0']['status']=='curve'
+        else:
+            assert tied['status']=='curve'
+        put(d/'power',131 if kind=='mw' else 131000); put(d/'cost',145555)
+        assert plan()['policy0']['status']=='curve'
+        print('PASS',kind,'quantized power, strict cost and monotonicity')
+        domain(root,kind,0,list(range(6)),F[:-1])
         row=plan()['policy0']
         assert row['status']=='ready' and row['regular']==8 and row['em_max_khz']==1000000 and row['points']==x['points'][:-1]
         assert max(row['reference_khz'].values())<=960000
@@ -140,5 +241,6 @@ def runtime(root):
     print('PASS real daemon on virtual nodes: 5.x + 6.1 observe/apply/off, 1000000 -> 960000 -> 1000000, partial and missing EM fallback, observer-only warmup')
 
 if __name__=='__main__':
+    with tempfile.TemporaryDirectory(prefix='emc-') as d: core(Path(d).resolve())
     with tempfile.TemporaryDirectory(prefix='em3-') as d: compat(Path(d).resolve())
     with tempfile.TemporaryDirectory(prefix='emr-') as d: runtime(Path(d).resolve())

@@ -1,6 +1,6 @@
 id=ktune
 name=KTU 自适应动态限频核心
-version=v1.4.7
-versionCode=1413
+version=v1.4.8
+versionCode=1414
 author=Ktwo
-description=KTU 1413 多代 Energy Model 预览；SMART_EM 与 SMART_PASSIVE 默认关闭。
+description=KTU 1414 能效扩展：原生模型、无表兼容与被动整机观测；默认关闭。

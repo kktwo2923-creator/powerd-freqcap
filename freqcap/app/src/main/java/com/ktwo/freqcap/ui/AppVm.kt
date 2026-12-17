@@ -439,7 +439,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun setEnergy(key: String, value: String) {
-        if (_energyBusy.value || _saving.value || _modeTarget.value != null || _waltBusy.value || _busy.value) return
+        if (_energyBusy.value || _saving.value || _modeTarget.value != null || _waltBusy.value || _busy.value) {
+            toast("正在读取或保存，请稍后重试")
+            return
+        }
         val expected = _orig.value[key]
         _energyBusy.value = true
         _saving.value = true
@@ -454,7 +457,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                         _energyError.value = "配置已经变化，已同步最新值，请重新选择。"
                         return@withLock
                     }
-                    val requiresPlan = (key == EM_KEY && value == EnergyMode.Apply.wire) ||
+                    val requiresPlan = (key == EM_KEY && value in setOf(EnergyMode.Apply.wire, EnergyMode.Compat.wire)) ||
                         (key == PASSIVE_KEY && value == "1")
                     if (requiresPlan) {
                         _energyPlan.value = null
@@ -463,7 +466,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     }
                     if (!energyWritePermitted(code, before, key, value, _energyPlan.value, _clusters.value) ||
                         (requiresPlan && _energyPlan.value?.configured?.wire != before[EM_KEY])) {
-                        _energyError.value = "条件已变化，请重新核对智能模式、间隔和能量表。"
+                        _energyError.value = com.ktwo.freqcap.data.energyBlockReason(code, before, key, value, _energyPlan.value, _clusters.value)
+                            ?: "配置或能量表已经变化，请刷新后重试。"
                         return@withLock
                     }
                     Api.setEnergy(code, key, value)

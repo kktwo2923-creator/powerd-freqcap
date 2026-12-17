@@ -53,7 +53,8 @@ object Api {
         val endpoint = Shell.moduleEndpoint()
         check(!endpoint.isLegacy && endpoint.versionCode == code)
         require(when (key) {
-            EM_KEY -> code >= 1412 && EnergyMode.parse(value) != null
+            EM_KEY -> code >= 1412 && EnergyMode.parse(value) != null &&
+                (value != EnergyMode.Compat.wire || code >= 1414)
             PASSIVE_KEY -> code >= 1413 && value in setOf("0", "1")
             else -> false
         })

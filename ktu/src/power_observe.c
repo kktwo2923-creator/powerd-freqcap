@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +24,10 @@
 
 void po_clear(struct po_ctx *c, const char *reason)
 {
-    memset(c, 0, sizeof *c);
+    /* Never inspect the previous contents: a full reset also initializes c. */
+    bool reset = !reason || !strcmp(reason, "off") || !strcmp(reason, "model") ||
+                 !strcmp(reason, "reset");
+    memset(c, 0, reset ? sizeof *c : offsetof(struct po_ctx, recent));
     c->report.state = reason;
     c->report.policy = -1;
 }
@@ -56,7 +60,7 @@ static int scalar(const char *path, int lo, int hi)
     return errno || *end || x < lo || x > hi ? -1 : (int)x;
 }
 
-static int panel(void)
+static int panel(char *name, size_t cap)
 {
     DIR *d = opendir(KTU_BACKLIGHT_ROOT);
     if (!d) return -1;
@@ -68,9 +72,20 @@ static int panel(void)
         if (e->d_name[0] == '.') continue;
         char path[512];
         int n = snprintf(path, sizeof path, KTU_BACKLIGHT_ROOT "/%s/brightness", e->d_name);
-        if (value >= 0 || n <= 0 || (size_t)n >= sizeof path) { value = -1; break; }
-        value = scalar(path, 1, 1000000);
-        if (value < 0) break;
+        if (n <= 0 || (size_t)n >= sizeof path) { value = -1; break; }
+        int brightness = scalar(path, 0, 1000000);
+        if (brightness < 0) { value = -1; break; }
+        if (!brightness) continue;
+        /* A blanked panel may retain its brightness. bl_power is optional. */
+        n = snprintf(path, sizeof path, KTU_BACKLIGHT_ROOT "/%s/bl_power", e->d_name);
+        if (n <= 0 || (size_t)n >= sizeof path) { value = -1; break; }
+        errno = 0;
+        int power = scalar(path, 0, 4);
+        if (power < 0 && errno != ENOENT) { value = -1; break; }
+        if (power > 0) continue;
+        if (value >= 0 || strlen(e->d_name) >= cap) { value = -1; break; }
+        strcpy(name, e->d_name);
+        value = brightness;
     }
     closedir(d);
     return value;
@@ -194,31 +209,37 @@ static void complete(struct po_ctx *c, const struct po_domain *p, int64_t dt)
     c->report.latest_uw = row.uw;
     c->report.state = "collecting";
     if (c->report.windows == 4) compare(c, p);
+    /* Snapshot only after all checks and any A/B/B/A comparison. */
+    c->recent = c->report;
+    c->recent_ms = c->previous_ms;
     c->start_charge = c->prev_charge;
     c->window_ms = c->previous_ms;
     c->samples = c->changes = c->largest = 0;
     c->cpu_sum = c->peak_sum = c->gpu_sum = c->temp_sum = c->uv_sum = 0;
 }
 
-static unsigned missing_mask(const struct po_domain *p, int n)
+static bool valid_tables(const struct po_domain *p, int n, unsigned *missing)
 {
-    if (!p || n <= 0 || n > PO_MAX) return 0;
-    unsigned mask = 0;
+    if (!p || n <= 0 || n > PO_MAX) return false;
+    *missing = 0;
     for (int i = 0; i < n; ++i) {
-        if (p[i].count < 2 || p[i].count > 64 || !p[i].table) return 0;
+        if (p[i].id < 0 || p[i].id > 31 || p[i].count < 2 ||
+            p[i].count > 64 || !p[i].table) return false;
+        for (int j = 0; j < i; ++j) if (p[j].id == p[i].id) return false;
         for (int j = 0; j < p[i].count; ++j) {
             unsigned long f = p[i].table[j];
-            if (f < 10000 || f > 10000000 || (j && p[i].table[j-1] >= f)) return 0;
+            if (f < 10000 || f > 10000000 || (j && p[i].table[j-1] >= f)) return false;
         }
-        if (p[i].missing) mask |= 1u << i;
+        if (p[i].missing) *missing |= 1u << i;
     }
-    return mask;
+    return true;
 }
 
 void po_tick(struct po_ctx *c, const struct smart_sample *s, const char *fg,
              unsigned generation, const struct po_domain *p, int n)
 {
-    unsigned mask = missing_mask(p, n);
+    unsigned mask;
+    if (!valid_tables(p, n, &mask)) { po_clear(c, "table"); return; }
     if (!mask || !s || !fg || !*fg || strlen(fg) >= sizeof c->fg || !s->screen_on ||
         !s->discharging || s->game || s->exempt || s->skip_learning || s->ms <= 0 ||
         s->interval_sec < 1 || s->interval_sec > 5 || s->cpu_pct < 0 || s->cpu_pct > 35 ||
@@ -236,7 +257,8 @@ void po_tick(struct po_ctx *c, const struct smart_sample *s, const char *fg,
         for (int i = 0; same && i < n; ++i) same = c->ids[i] == p[i].id;
         if (!same) { po_clear(c, "boundary"); return; }
     }
-    int light = panel();
+    char panel_name[sizeof c->panel_name];
+    int light = panel(panel_name, sizeof panel_name);
     if (light < 1) { po_clear(c, "panel"); return; }
     int charge = scalar(BAT "charge_counter", 1, 30000000);
     int voltage = scalar(BAT "voltage_now", 2800000, 5200000);
@@ -254,6 +276,7 @@ void po_tick(struct po_ctx *c, const struct smart_sample *s, const char *fg,
         c->skin = skin;
         c->temp = t;
         c->light = light;
+        strcpy(c->panel_name, panel_name);
         c->uv = voltage;
         c->full = full;
         c->start_charge = c->prev_charge = charge;
@@ -264,7 +287,8 @@ void po_tick(struct po_ctx *c, const struct smart_sample *s, const char *fg,
         }
         return;
     }
-    if (c->light != light || c->skin != skin || abs(c->temp - t) > 2000 ||
+    if (c->light != light || strcmp(c->panel_name, panel_name) ||
+        c->skin != skin || abs(c->temp - t) > 2000 ||
         abs(c->uv - voltage) > 100000 || c->full != full || charge > c->prev_charge) {
         po_clear(c, "drift"); return;
     }
@@ -285,5 +309,7 @@ void po_tick(struct po_ctx *c, const struct smart_sample *s, const char *fg,
     c->gpu_sum += s->gpu_pct;
     c->temp_sum += t;
     c->uv_sum += voltage;
-    if (s->ms - c->window_ms >= 60000) complete(c, p, s->ms - c->window_ms);
+    int64_t dt = s->ms - c->window_ms;
+    /* With jitter 11 intervals can reach 60 s. Allow a 12th through 71 s. */
+    if ((dt >= 60000 && c->samples >= 12) || dt >= 71000) complete(c, p, dt);
 }

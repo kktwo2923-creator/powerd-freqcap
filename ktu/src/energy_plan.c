@@ -137,15 +137,30 @@ static uint64_t matching_domain(int pd, int policy, int id, bool *mw)
     return mask;
 }
 
+static int open_policy(const char *cpu_root, int id)
+{
+    if (!cpu_root || !*cpu_root || id < 0 || id >= 64) return -1;
+    char path[PATH_MAX];
+    int len = snprintf(path, sizeof path, "%s/cpufreq/policy%d", cpu_root, id);
+    if (len <= 0 || (size_t)len >= sizeof path) return -1;
+    return open(path, DIR_FLAGS);
+}
+
+static bool sorted_opps(const unsigned long *f, int n)
+{
+    if (!f || n < 2 || n > EM_MAX_POINTS) return false;
+    for (int i = 0; i < n; ++i)
+        if (f[i] < 10000 || f[i] > 10000000 || (i && f[i - 1] >= f[i])) return false;
+    return true;
+}
+
 /* Cross-check the complete, unique, regular OPP set against the original
  * sysfs node. Never fill a missing point from boost or cpuinfo_max_freq. */
 static bool matching_table(int policy, const unsigned long *f, int n, unsigned long top)
 {
     char buf[2048];
-    if (n < EM_TIERS || n > EM_MAX_POINTS || f[n - 1] != top ||
+    if (!sorted_opps(f, n) || f[n - 1] != top ||
         !line_at(policy, "scaling_available_frequencies", buf, sizeof buf)) return false;
-    for (int i = 0; i < n; ++i)
-        if (f[i] < 10000 || f[i] > 10000000 || (i && f[i - 1] >= f[i])) return false;
     int count = 0;
     bool seen[EM_MAX_POINTS] = {false};
     char *rest = NULL;
@@ -160,6 +175,28 @@ static bool matching_table(int policy, const unsigned long *f, int n, unsigned l
         ++count;
     }
     return count == n;
+}
+
+bool em_regular_verified(const char *cpu_root, int id, const unsigned long *frequencies,
+                         int n, unsigned long maximum)
+{
+    int policy = open_policy(cpu_root, id);
+    if (policy < 0) return false;
+    bool ok = matching_table(policy, frequencies, n, maximum);
+    close(policy);
+    return ok;
+}
+
+unsigned long em_compat_suggest(const unsigned long *freqs, int n, unsigned long base,
+                                enum smart_state state)
+{
+    if (state != SMART_LIGHT_IDLE || !sorted_opps(freqs, n)) return base;
+    for (int i = 1; i < n; ++i) {
+        if (freqs[i] != base) continue;
+        unsigned long lower = freqs[i - 1];
+        return base - lower <= base / 10 ? lower : base;
+    }
+    return base;
 }
 
 /* EM maximum can include boost states excluded by cpufreq. Check all of
@@ -258,7 +295,14 @@ static bool fit(struct em_curve *c, int n)
     if (top->skip) return false;
     for (int i = 0; i < n; ++i) {
         const struct em_point *p = &c->point[i];
-        if (i && (p->perf <= c->point[i-1].perf || p->uw <= c->point[i-1].uw)) return false;
+        if (i) {
+            const struct em_point *prev = p - 1;
+            if (p->perf <= prev->perf || p->uw < prev->uw) return false;
+            /* Integer mW can hide a power step. The lower OPP must already
+             * be dominated in the full table and lose to this neighbor. */
+            if (p->uw == prev->uw &&
+                (c->abi != EM_ABI_LEGACY || !prev->skip || p->cost >= prev->cost)) return false;
+        }
         if (!p->skip) ++c->usable;
     }
     if (c->usable < EM_TIERS) return false;
@@ -324,12 +368,10 @@ void em_load(struct em_curve *c, int root, const char *cpu_root, int id,
              const unsigned long *frequencies, int n, unsigned long maximum)
 {
     *c = (struct em_curve){0};
-    if (root < 0 || id < 0 || id >= 64 || n < EM_TIERS || n > EM_MAX_POINTS) return;
-    char path[PATH_MAX];
-    int len = snprintf(path, sizeof path, "%s/cpufreq/policy%d", cpu_root, id);
-    if (len <= 0 || (size_t)len >= sizeof path) return;
-    int policy = open(path, DIR_FLAGS);
+    if (root < 0 || n < EM_TIERS || n > EM_MAX_POINTS) return;
+    int policy = open_policy(cpu_root, id);
     if (policy < 0) return;
+    char path[32];
     snprintf(path, sizeof path, "cpu%d", id);
     int pd = openat(root, path, DIR_FLAGS);
     enum em_result result = EM_MISSING;
@@ -350,7 +392,12 @@ void em_load(struct em_curve *c, int root, const char *cpu_root, int id,
 
 const char *em_mode_name(enum em_mode mode)
 {
-    return mode == EM_APPLY ? "apply" : mode == EM_OBSERVE ? "observe" : "off";
+    switch (mode) {
+    case EM_COMPAT: return "compat";
+    case EM_APPLY: return "apply";
+    case EM_OBSERVE: return "observe";
+    default: return "off";
+    }
 }
 
 const char *em_abi_name(enum em_abi abi)

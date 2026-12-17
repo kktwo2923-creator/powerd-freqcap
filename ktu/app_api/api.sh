@@ -101,7 +101,7 @@ cmd_conf_get() {
     v=$(_conf_read "$k") || v=$(_conf_default "$k")
     case "$k:$v" in
       LIMIT_MODE:scene) v=advanced ;;
-      SMART_EM:observe|SMART_EM:apply) ;;
+      SMART_EM:observe|SMART_EM:apply|SMART_EM:compat) ;;
       SMART_EM:*) v=off ;;
       GPU_PCT:*) case "$v" in ''|*[!0-9]*) v=70 ;; esac
         if [ "${#v}" -gt 3 ] || [ "$v" -lt 1 ] || [ "$v" -gt 100 ]; then v=70; fi ;;
@@ -132,7 +132,7 @@ cmd_conf_set() {
   local k="$1" v="$2" num=0 min=1 max=100
   case "$k" in
     LIMIT_MODE) case "$v" in basic|advanced|smart|off) ;; *) err "模式非法（basic|advanced|smart|off）" ;; esac ;;
-    SMART_EM) case "$v" in off|observe|apply) ;; *) err '能效策略非法（off/observe/apply）' ;; esac ;;
+    SMART_EM) case "$v" in off|observe|apply|compat) ;; *) err '能效策略非法（off/observe/apply/compat）' ;; esac ;;
     WALT_CAP_ENABLED|GPU_CAP_ENABLED|SCENE_ENABLED|SMART_LEARN|SMART_PASSIVE) case "$v" in 0|1) ;; *) err "值非法（0/1）" ;; esac ;;
     INTERVAL) num=1; min=1; max=60 ;;
     CPU_PCT_BIG|CPU_PCT_MID2|CPU_PCT_MID|CPU_PCT_LITTLE|GPU_PCT|SCENE_*_PCT)

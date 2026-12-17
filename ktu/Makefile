@@ -40,6 +40,7 @@ test: $(TOOL)
 	CC="$(CC)" python3 tests/test_energy.py
 	CC="$(CC)" python3 tests/test_em_compat.py
 	CC="$(CC)" python3 tests/test_power_observe.py
+	CC="$(CC)" python3 tests/test_compat_runtime.py
 	CC="$(CC)" python3 tests/test_powerd.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
 	python3 tests/test_retire_sleep.py $(if $(TEST_ARCHIVE),"$(TEST_ARCHIVE)")
 	$(if $(TEST_ARCHIVE),python3 tests/test_apps_inventory.py "$(TEST_ARCHIVE)")

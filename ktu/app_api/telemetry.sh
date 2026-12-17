@@ -55,8 +55,9 @@ read_runtime_sample() {
   _writer_pid= _writer_start= _writer_boot= _sample_ms=0 _interval=0 _last=
   _fg= _fg_src= _game= _scene= _screen= _soc= _cpu= _cpu_data= _cpu_seen=' ' _cpu_config=' '
   _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
-  _em_mode= _em_ready= _em_candidates= _em_selected=
-  _po_state= _po_windows= _po_uw= _po_pair=
+  _em_mode= _em_ready= _em_candidates= _em_selected= _em_reason= _em_streak=
+  _compat_ready= _compat_candidates= _compat_selected=
+  _po_state= _po_windows= _po_uw= _po_pair= _po_sec= _po_n= _po_recent= _po_age=
   _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
   _gpu= _gpu_state=stopped _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0
   _walt_state=stopped _walt_n=0 _walt_enabled= _walt_supported= _walt_reason=none
@@ -83,6 +84,10 @@ read_runtime_sample() {
       smart_learning) _smart_learning=$v ;; smart_reduced_policies) _smart_reduced=$v ;;
       em_mode) _em_mode=$v ;; em_ready) _em_ready=$v ;;
       em_candidates) _em_candidates=$v ;; em_selected) _em_selected=$v ;;
+      em_reason) _em_reason=$v ;; em_streak) _em_streak=$v ;;
+      compat_ready) _compat_ready=$v ;; compat_candidates) _compat_candidates=$v ;; compat_selected) _compat_selected=$v ;;
+      passive_elapsed_sec) _po_sec=$v ;; passive_samples) _po_n=$v ;;
+      passive_recent_uw) _po_recent=$v ;; passive_age_sec) _po_age=$v ;;
       passive_state) _po_state=$v ;; passive_windows) _po_windows=$v ;;
       passive_system_uw) _po_uw=$v ;; passive_pair) _po_pair=$v ;;
       cpu_config_policy[0-9]|cpu_config_policy[1-2][0-9]|cpu_config_policy3[01])
@@ -137,8 +142,9 @@ clear_runtime_sample() {
   _state=$_runtime _run_mode= _core_version= _sample_ms=0 _interval=0 _last=
   _fg= _fg_src= _game= _scene= _screen= _soc= _cpu=
   _smart_state= _smart_alpha= _smart_confidence= _smart_bucket=
-  _em_mode= _em_ready= _em_candidates= _em_selected=
-  _po_state= _po_windows= _po_uw= _po_pair=
+  _em_mode= _em_ready= _em_candidates= _em_selected= _em_reason= _em_streak=
+  _compat_ready= _compat_candidates= _compat_selected=
+  _po_state= _po_windows= _po_uw= _po_pair= _po_sec= _po_n= _po_recent= _po_age=
   _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
   _walt_enabled= _walt_supported= _walt_reason=none _walt_n=0 _walt_state=$_runtime
   _gpu= _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0 _gpu_state=$_runtime
@@ -203,8 +209,18 @@ EOF
     "$_core_version" "$(json_number "$version_code" 9)" "$_runtime" "$_state" "$_alive" "$_paused" "$_pid" "$(read_saved_mode "$mode")" "$_run_mode"
   printf '"sampled_at_boottime_ms":%s,"sample_interval_sec":%s,"last_seen":"%s","screen":"%s","scene":"%s","soc":"%s","fg":"%s","fg_src":"%s","game_pkg":"%s","engine":"bin",' \
     "$(json_number "$_sample_ms" 16)" "$(json_number "$_interval" 2)" "$_last" "$_screen" "$_scene" "$(jesc "$_soc")" "$_fg" "$_fg_src" "$_game"
-  case "$_em_mode" in off|observe|apply) ;; *) _em_mode= ;; esac
-  case "$_po_state" in off|guard|model|panel|meter|residency|boundary|drift|expired|warming|collecting|paired|unmatched) ;; *) _po_state= ;; esac
+  case "$_em_mode" in off|observe|apply|compat) ;; *) _em_mode= ;; esac
+  case "$_em_reason" in off|screen|exempt|foreground|sampling|no_model|all_native|interval|power|sensor|thermal|load|warming|no_step|table|observe|selected|blocked) ;; *) _em_reason= ;; esac
+  case "$_po_state" in off|guard|model|panel|meter|table|residency|boundary|drift|expired|warming|collecting|paired|unmatched) ;; *) _po_state= ;; esac
+  if [ "$_em_mode" = off ] || [ -z "$_em_mode" ] || [ "$_po_state" = off ] || [ "$_po_state" = model ] || [ -z "$_po_state" ] ||
+      ! valid_dec "$_po_age" 3 || [ "$_po_age" -gt 300 ] || ! valid_dec "$_po_recent" 8 ||
+      [ "$_po_recent" -lt 100000 ] || [ "$_po_recent" -gt 20000000 ]; then _po_recent=; _po_age=; fi
+  printf '"em_reason":"%s","em_streak":%s,"compat_ready":%s,"compat_candidates":%s,"compat_selected":%s,' \
+    "$_em_reason" "$(smart_number "$_em_streak" 1 3)" "$(smart_number "$_compat_ready" 1 8)" \
+    "$(smart_number "$_compat_candidates" 1 8)" "$(smart_number "$_compat_selected" 1 8)"
+  printf '"passive_elapsed_sec":%s,"passive_samples":%s,"passive_recent_uw":%s,"passive_age_sec":%s,' \
+    "$(smart_number "$_po_sec" 2 71)" "$(smart_number "$_po_n" 3 142)" \
+    "$(smart_number "$_po_recent" 8 20000000)" "$(smart_number "$_po_age" 3 300)"
   local po_pair=null po_id lo hi lo_uw hi_uw more
   if [ "$_po_state" = paired ] && [ "$_po_windows" = 4 ]; then
     IFS=' ' read -r po_id lo hi lo_uw hi_uw more <<EOF

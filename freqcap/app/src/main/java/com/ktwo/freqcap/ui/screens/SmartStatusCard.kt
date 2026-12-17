@@ -30,8 +30,11 @@ internal fun SmartStatusCard(sample: TelemetrySnapshot, configuredMode: LimitMod
             sample.liveStatus?.energy?.let { em ->
                 KeyValueRow("能效策略", em.mode.label)
                 if (em.mode != com.ktwo.freqcap.data.EnergyMode.Off) {
-                    CardDesc("模型就绪 ${em.ready} 簇 · 候选 ${em.candidates} 簇 · 选中 ${em.selected} 簇")
-                    com.ktwo.freqcap.ui.HintText("配置 → 能效中心可查看曲线。选中是目标，不等于写入成功。")
+                    if (em.mode != com.ktwo.freqcap.data.EnergyMode.Compat)
+                        CardDesc("原生模型 ${em.ready} 簇 · 候选 ${em.candidates} 簇 · 选中 ${em.selected} 簇")
+                    if (em.compatReady > 0 || em.mode == com.ktwo.freqcap.data.EnergyMode.Compat)
+                        CardDesc("兼容频表 ${em.compatReady} 簇 · 候选 ${em.compatCandidates} 簇 · 选中 ${em.compatSelected} 簇")
+                    com.ktwo.freqcap.ui.HintText("配置 → 能效中心可查看本轮原因。选中不等于写入成功。")
                 }
             }
             when (smart.stage) {

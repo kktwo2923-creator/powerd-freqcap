@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** The wire value advanced means fixed ceilings. Only smart runs EM. */
 enum class EnergyMode(val wire: String, val label: String) {
-    Off("off", "关闭"), Observe("observe", "观察"), Apply("apply", "应用");
+    Off("off", "关闭"), Observe("observe", "观察"), Apply("apply", "应用"), Compat("compat", "兼容应用");
 
     companion object {
         fun parse(raw: Any?): EnergyMode? = entries.find { it.wire == raw }
@@ -21,7 +21,7 @@ internal data class EnergyOptions(val version: Int, val mode: EnergyMode?, val p
     companion object {
         fun read(code: Int?, conf: Map<String, String>): EnergyOptions {
             val version = code ?: 0
-            val mode = EnergyMode.parse(conf[EM_KEY]).takeIf { version >= 1412 }
+            val mode = EnergyMode.parse(conf[EM_KEY]).takeIf { version >= 1412 && (it != EnergyMode.Compat || version >= 1414) }
             val passive = if (version >= 1413 && mode != null) when (conf[PASSIVE_KEY]) {
                 "1" -> true
                 "0" -> false
@@ -58,8 +58,25 @@ internal data class EnergyCluster(
     val ready get() = source != null && problem == null && eligible.size >= 4 && references.size == 4
 }
 
-internal data class EnergyPlan(val configured: EnergyMode, val policies: List<EnergyCluster>) {
+internal data class EnergyPlan(
+    val configured: EnergyMode,
+    val policies: List<EnergyCluster>,
+    val compatKhz: Map<String, List<Long>> = emptyMap(),
+) {
     val ready = policies.count { it.ready }
+    fun compatCount(topology: Clusters?): Int = topology?.cpu?.count { c ->
+        val table = compatKhz[c.pol]
+        table != null && table == c.freqs.sorted() && table.last() == c.maxKhz &&
+            table.zipWithNext().any { (lo, hi) -> hi - lo <= hi / 10 }
+    } ?: 0
+
+    fun canObservePower(topology: Clusters?): Boolean = topology != null && matches(topology) &&
+        ready < policies.size && topology.cpu.all { c ->
+            val f = c.freqs.sorted()
+            f.size in 2..64 && f.all { it in 10_000L..10_000_000L } &&
+                f.zipWithNext().all { (a, b) -> a < b } && f.last() == c.maxKhz
+        }
+
     fun matches(topology: Clusters?): Boolean {
         val cpus = topology?.cpu ?: return false
         if (cpus.isEmpty() || cpus.map { it.pol }.toSet().size != cpus.size) return false
@@ -101,7 +118,23 @@ internal data class EnergyPlan(val configured: EnergyMode, val policies: List<En
                 }
             }
             require(j.number("ready", 0..items.length()) == advertised)
-            return EnergyPlan(requireNotNull(EnergyMode.parse(j.opt("configured"))), rows)
+            val configured = requireNotNull(EnergyMode.parse(j.opt("configured")))
+            require(configured != EnergyMode.Compat || version >= 1414)
+            val compat = mutableMapOf<String, List<Long>>()
+            if (version >= 1414 && j.has("compat_khz")) {
+                val tables = j.getJSONObject("compat_khz")
+                val it = tables.keys()
+                while (it.hasNext()) {
+                    val name = it.next()
+                    require(rows.any { r -> r.policy == name && !r.ready && !r.malformed })
+                    val raw = tables.getJSONArray(name)
+                    require(raw.length() in 2..64)
+                    val list = List(raw.length()) { i -> raw.value(i, 10_000L..10_000_000L) }
+                    require(list.zipWithNext().all { (a, b) -> a < b })
+                    compat[name] = list
+                }
+            }
+            return EnergyPlan(configured, rows, compat)
         }
 
         private fun domain(j: JSONObject, pol: String, version: Int): EnergyCluster {
@@ -133,7 +166,10 @@ internal data class EnergyPlan(val configured: EnergyMode, val policies: List<En
                 require(cost == if (modern) 10L * uw / cap else requireNotNull(maximum) * uw / khz)
                 EnergyPoint(khz, cap, uw, cost, a.value(4, 0L..1L) == 1L)
             }
-            require(points.zipWithNext().all { (a, b) -> a.khz < b.khz && a.capacity < b.capacity && a.uw < b.uw })
+            require(points.zipWithNext().all { (a, b) ->
+                a.khz < b.khz && a.capacity < b.capacity && (a.uw < b.uw ||
+                    (source == EnergySource.Legacy && a.uw == b.uw && a.skipped && b.cost < a.cost))
+            })
             require(!points.last().skipped && (maximum == null || maximum >= points.last().khz))
             val usable = points.filterNot { it.skipped }
             require(usable.size >= 4 && j.number("usable", 4..64) == usable.size)
@@ -153,6 +189,10 @@ data class PassiveSample(val state: String, val windows: Int, val systemUw: Int?
 data class EnergyTelemetry(
     val mode: EnergyMode, val ready: Int, val candidates: Int, val selected: Int,
     val passive: PassiveSample?,
+    val reason: String? = null, val streak: Int? = null,
+    val compatReady: Int = 0, val compatCandidates: Int = 0, val compatSelected: Int = 0,
+    val elapsedSec: Int? = null, val sampleCount: Int? = null,
+    val recentUw: Int? = null, val recentAgeSec: Int? = null,
 ) {
     companion object {
         fun read(o: JSONObject, mode: LimitMode?): EnergyTelemetry? {
@@ -167,7 +207,24 @@ data class EnergyTelemetry(
             if ((em != EnergyMode.Apply && selected > 0) || (em == EnergyMode.Off && ready != 0)) return null
             val passive = if (code >= 1413 && em != EnergyMode.Off && o.opt("state") == "running" &&
                 o.opt("scene") !in setOf("game", "blacklist", "static", "unknown")) readPassive(o) else null
-            return EnergyTelemetry(em, ready, candidates, selected, passive)
+            if (code < 1414) return if (em == EnergyMode.Compat) null else EnergyTelemetry(em, ready, candidates, selected, passive)
+            val cr = o.number("compat_ready", 0..(8 - ready)) ?: return null
+            val cc = o.number("compat_candidates", 0..cr) ?: return null
+            val cs = o.number("compat_selected", 0..cc) ?: return null
+            if ((em != EnergyMode.Compat && cs != 0) ||
+                (em != EnergyMode.Compat && em != EnergyMode.Observe && cr != 0) ||
+                (em == EnergyMode.Compat && candidates != 0)) return null
+            val live = em != EnergyMode.Off && o.opt("state") == "running" && o.opt("screen") == "on" &&
+                o.opt("scene") !in setOf("game", "blacklist", "static", "unknown")
+            val age = o.number("passive_age_sec", 0..300)
+            val recent = o.number("passive_recent_uw", 100_000..20_000_000)?.takeIf {
+                live && age != null && passive != null && passive.state !in setOf("off", "model")
+            }
+            val sampling = live && passive?.state in setOf("warming", "collecting")
+            return EnergyTelemetry(em, ready, candidates, selected, passive,
+                (o.opt("em_reason") as? String)?.takeIf { it.length in 1..16 }, o.number("em_streak", 0..3),
+                cr, cc, cs, o.number("passive_elapsed_sec", 0..71).takeIf { sampling },
+                o.number("passive_samples", 0..142).takeIf { sampling }, recent, age.takeIf { recent != null })
         }
 
         private fun readPassive(o: JSONObject): PassiveSample? {
@@ -177,7 +234,7 @@ data class EnergyTelemetry(
             when (state) {
                 "collecting" -> if (windows !in 1..3 || uw == null) return null
                 "paired", "unmatched" -> if (windows != 4 || uw == null) return null
-                "off", "guard", "model", "panel", "meter", "residency", "boundary", "drift", "expired", "warming" ->
+                "off", "guard", "model", "panel", "meter", "residency", "table", "boundary", "drift", "expired", "warming" ->
                     return if (windows == 0) PassiveSample(state,0,null,null) else null
                 else -> return null
             }
@@ -208,9 +265,19 @@ internal fun energyWritePermitted(
     if (key == EM_KEY && value == EnergyMode.Observe.wire) return true
     if (plan == null || !plan.matches(topology) || plan.policies.any { it.malformed }) return false
     return when (key) {
-        EM_KEY -> value == EnergyMode.Apply.wire && plan.ready > 0
+        EM_KEY -> when (value) {
+            EnergyMode.Apply.wire -> plan.ready > 0
+            EnergyMode.Compat.wire -> code >= 1414 && plan.compatCount(topology) > 0 &&
+                plan.compatKhz.all { (name, f) ->
+                    val c = topology?.cpu?.singleOrNull { it.pol == name }
+                    c != null && f == c.freqs.sorted() && f.last() == c.maxKhz
+                }
+            else -> false
+        }
         PASSIVE_KEY -> value == "1" && opt.passive == false && opt.mode != EnergyMode.Off &&
-            plan.ready < plan.policies.size
+            plan.canObservePower(topology) && (code < 1414 || plan.policies.all { d ->
+                d.ready || topology?.cpu?.singleOrNull { it.pol == d.policy }?.freqs?.sorted() == plan.compatKhz[d.policy]
+            })
         else -> false
     }
 }

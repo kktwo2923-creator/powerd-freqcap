@@ -33,7 +33,12 @@ struct po_ctx {
     unsigned generation, missing;
     int count, ids[PO_MAX], light, skin, temp, uv, full, start_charge, prev_charge;
     int changes, largest, samples, cpu_sum, peak_sum, gpu_sum, temp_sum, uv_sum;
+    char panel_name[256];
+    /* Display only. All live acquisition fields must precede recent. */
+    struct po_report recent;
+    int64_t recent_ms;
 };
+/* Initialize with {0} or po_clear(..., "off" / "model" / "reset"). */
 void po_clear(struct po_ctx *c, const char *reason);
 void po_tick(struct po_ctx *c, const struct smart_sample *s, const char *fg,
              unsigned generation, const struct po_domain *p, int n);

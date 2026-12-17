@@ -82,7 +82,9 @@ class EnergyTest {
     }
     @Test fun passiveRequiresExplicitCapabilityAndMissingModel() {
         val s=saved+(EM_KEY to "observe"); val p=EnergyPlan.parse(fixture("missing"),1413)
-        assertEquals(0,p.ready);assertTrue(energyWritePermitted(1413,s,PASSIVE_KEY,"1",p,topology(p)))
+        assertEquals(0,p.ready);assertFalse(energyWritePermitted(1413,s,PASSIVE_KEY,"1",p,topology(p)))
+        val valid = topology(EnergyPlan.parse(fixture("em1413"),1413))
+        assertTrue(energyWritePermitted(1413,s,PASSIVE_KEY,"1",p,valid))
         assertFalse(energyWritePermitted(1412,s,PASSIVE_KEY,"1",p,topology(p)))
         val full=EnergyPlan.parse(fixture("em1413"),1413)
         assertFalse(energyWritePermitted(1413,s,PASSIVE_KEY,"1",full,topology(full)))

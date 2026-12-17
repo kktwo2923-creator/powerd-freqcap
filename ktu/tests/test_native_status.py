@@ -78,6 +78,18 @@ esac
                           'smart_reduced_policies':2}.items():
         assert smart[key] == expected, (key, smart[key])
     assert smart['cpu'][0]['configured_khz'] == 1862400
+    write_data(limit_mode='smart', em_mode='compat', em_ready=0, em_candidates=0, em_selected=0,
+               em_reason='selected', em_streak=3, compat_ready=2, compat_candidates=1, compat_selected=1,
+               passive_state='guard', passive_windows=0, passive_recent_uw=1230000, passive_age_sec=45)
+    row=api('status')
+    assert (row['em_mode'],row['em_reason'],row['em_streak'])==('compat','selected',3)
+    assert (row['compat_ready'],row['compat_candidates'],row['compat_selected'])==(2,1,1)
+    assert (row['passive_recent_uw'],row['passive_age_sec'])==(1230000,45)
+    write_data(limit_mode='smart', em_mode='observe', em_reason='invalid', passive_state='table',
+               passive_windows=0,passive_recent_uw=1230000,passive_age_sec=301)
+    row=api('status')
+    assert row['em_reason']=='' and row['passive_state']=='table' and row['passive_recent_uw']==-1
+    print('PASS compatibility telemetry: separate counts, stale history and invalid reason filtering')
     (root / 'powerd.conf').write_text('LIMIT_MODE=scene\nWALT_CAP_ENABLED=1\nGPU_CAP_ENABLED=1\nGPU_PCT=70\n')
     write_data()
 

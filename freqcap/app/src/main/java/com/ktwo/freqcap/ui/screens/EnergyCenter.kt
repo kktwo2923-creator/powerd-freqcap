@@ -81,22 +81,42 @@ internal fun EnergyCenter(vm: AppVm) {
         return
     }
     fun permit(key: String, value: String) = idle && energyWritePermitted(code, saved, key, value, plan, clusters)
+    var feedback by remember(code, saved[EM_KEY], smart, saved["INTERVAL"], plan) { mutableStateOf<String?>(null) }
+    fun pick(mode: EnergyMode, confirmed: Boolean = false) {
+        val why = if (!idle) "正在读取或保存，请稍后再试。" else
+            energyBlockReason(code, saved, EM_KEY, mode.wire, plan, clusters)
+        feedback = why
+        if (why != null) { vm.toast(why); return }
+        if (!confirmed && (mode == EnergyMode.Apply || mode == EnergyMode.Compat)) confirm = mode.wire
+        else vm.setEnergy(EM_KEY, mode.wire)
+    }
     SettingCard(title = "能效策略", icon = Icons.Bolt) {
         val chosen = options.mode
         CardDesc(when (chosen) {
             EnergyMode.Apply -> "轻载稳定时，在原有智能上限内最多再降一个频点。"
-            EnergyMode.Observe -> "比较可用频点，只记录建议。原智能策略仍照常运行。"
+            EnergyMode.Observe -> "只比较可用频点，不额外降频。观察不会生成缺失的内核能量表。"
+            EnergyMode.Compat -> "按本机频率表保守调节无模型的簇，不使用估算功耗；有模型的簇沿用原智能上限。"
             else -> "不额外调整频率，仍可查看本机的内核能量表。"
         })
         ColGap(12)
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EnergyMode.entries.forEach { item ->
-                EnergyChoice(item.label, item == chosen, permit(EM_KEY, item.wire), Modifier.weight(1f)) {
-                    if (item == EnergyMode.Apply) confirm = "apply" else vm.setEnergy(EM_KEY, item.wire)
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(EnergyMode.Off, EnergyMode.Observe, EnergyMode.Apply).forEach { item ->
+                    EnergyChoice(item.label, item == chosen, true, Modifier.weight(1f)) { pick(item) }
+                }
+            }
+            if (chosen == EnergyMode.Compat || (code >= 1414 && plan?.let { it.ready < it.policies.size } == true)) {
+                EnergyChoice("兼容应用 · 仅无模型簇", chosen == EnergyMode.Compat, true, Modifier.fillMaxWidth()) {
+                    pick(EnergyMode.Compat)
                 }
             }
         }
         ColGap(8)
+        val why = if (!reading && smart && validInterval && plan?.ready == 0 && chosen != EnergyMode.Compat)
+            energyBlockReason(code, saved, EM_KEY, "apply", plan, clusters) else null
+        (feedback ?: why)?.let { CardDesc(it) }
+        if (code >= 1414 && plan?.compatCount(clusters)?.let { it > 0 } == true)
+            HintText("兼容应用不依赖观察。仅在稳定轻载时降一个真实频点，降幅不超过 10%。")
         HintText("选项单独保存，不提交其他页面的草稿。关闭只停用能效扩展。")
         if (!smart) {
             ColGap(12)
@@ -112,14 +132,18 @@ internal fun EnergyCenter(vm: AppVm) {
     }
     ConfirmDialog(
         show = confirm.isNotBlank(),
-        text = if (confirm == "smart") "切换到智能模式？这会保存模式并可能启动守护。已保存的智能设置将生效。"
-            else "允许智能策略在合适的簇上额外降低一个频点？游戏和豁免应用仍交还系统。",
+        text = when (confirm) {
+            "smart" -> "切换到智能模式？这会保存模式并可能启动守护。已保存的智能设置将生效。"
+            "compat" -> "允许使用本机常规频率表？只有缺少原生模型的簇才会在持续轻载时最多降一档（≤10%）。不会用整机功耗推算 CPU 能耗，也不会改动最低频。"
+            else -> "仅对有原生能量表的簇，允许在合适时降低一个频点？游戏和豁免应用仍交还系统。"
+        },
         confirmText = if (confirm == "smart") "切换" else "允许应用",
         onConfirm = {
             val op = confirm
             confirm = ""
-            if (op == "smart" && idle) vm.applyLimitMode(LimitMode.Advanced)
-            else if (op == "apply" && permit(EM_KEY, "apply")) vm.setEnergy(EM_KEY, "apply")
+            if (op == "smart") {
+                if (idle) vm.applyLimitMode(LimitMode.Advanced) else vm.toast("正在处理其他设置，请重试")
+            } else EnergyMode.parse(op)?.let { pick(it, confirmed = true) }
         },
         onDismiss = { confirm = "" },
     )
@@ -137,10 +161,15 @@ internal fun EnergyCenter(vm: AppVm) {
             KeyValueRow("运行中", current.mode.label)
             if (current.mode != options.mode) HintText("已保存的设置与运行值不同，等待守护下次采样。")
             if (current.mode != EnergyMode.Off) {
-                KeyValueRow("已加载", "${current.ready} 簇模型")
-                KeyValueRow("本轮决策", "候选 ${current.candidates} 簇 · 选中 ${current.selected} 簇")
-                HintText(if (current.ready == 0) "当前尚无可用模型，仍按原智能策略运行。"
-                    else "是否写入成功，以节点回读为准。")
+                KeyValueRow("原生模型", "${current.ready} 簇")
+                if (current.mode != EnergyMode.Compat)
+                    KeyValueRow("原生决策", "候选 ${current.candidates} · 选中 ${current.selected}")
+                if (current.compatReady > 0 || current.mode == EnergyMode.Compat) {
+                    KeyValueRow("兼容频表", "${current.compatReady} 簇")
+                    KeyValueRow("兼容决策", "候选 ${current.compatCandidates} · 选中 ${current.compatSelected}")
+                }
+                if (current.mode == options.mode) CardDesc(current.decisionText())
+                HintText("选中是策略目标，实际是否生效请对照下方节点上限。")
             }
         }
     }
@@ -153,7 +182,11 @@ internal fun EnergyCenter(vm: AppVm) {
             view.policies.isEmpty() -> CardDesc("没有检测到可读取的 CPU 簇。")
             else -> {
                 CardDesc("预览可用 ${view.ready} / ${view.policies.size} 簇 · 与守护实际加载状态分开显示")
-                if (view.ready == 0) HintText("没有可用于应用的频点，仍可选择「观察」。")
+                if (view.ready < view.policies.size) HintText(when {
+                    code < 1414 -> "观察不会补齐缺失的模型。兼容应用需升级模块至 1414 并重启。"
+                    view.compatCount(clusters) > 0 -> "可用兼容频表 ${view.compatCount(clusters)} 簇。仅显示真实频率，不虚构功率曲线。"
+                    else -> "无表簇没有校验通过且步长合适的频点；原智能模式仍可使用。"
+                })
                 ColGap(12)
                 var pol by remember(view) { mutableStateOf((view.policies.firstOrNull { it.ready } ?: view.policies.first()).policy) }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
@@ -170,7 +203,13 @@ internal fun EnergyCenter(vm: AppVm) {
                 if (domain.ready) {
                     CardDesc("${domain.source?.label} · ${domain.eligible.size} / ${domain.points.size} 个常规点可选")
                     EnergyCurve(domain)
-                } else CardDesc(domain.problem ?: "该簇没有可用数据。")
+                } else {
+                    CardDesc(domain.problem ?: "该簇没有可用数据。")
+                    view.compatKhz[domain.policy]?.takeIf { f -> f == cluster?.freqs?.sorted() && f.last() == cluster?.maxKhz }?.let { f ->
+                        KeyValueRow("常规频点", "${f.size} 档")
+                        CardDesc("${mhz(f.first())} 至 ${mhz(f.last())} · 非功率模型")
+                    }
+                }
                 if (cpu != null) {
                     KeyValueRow("守护目标", cpu.targetKhz.takeIf { it > 0 }?.let(::mhz) ?: "—")
                     KeyValueRow("节点上限", cpu.maxKhz.takeIf { it > 0 }?.let(::mhz) ?: "—")
@@ -189,13 +228,22 @@ internal fun EnergyCenter(vm: AppVm) {
             CardDesc(when {
                 options.mode == EnergyMode.Off -> "请先选择「观察」，关闭策略时不采集。"
                 plan?.let { it.policies.isNotEmpty() && it.ready == it.policies.size } == true -> "预览中所有簇都有模型，无需额外采集。"
-                !options.passive -> "仅在存在无表簇时可开启。"
-                passive == null -> "等待守护返回观测状态。"
+                !options.passive -> energyBlockReason(code, saved, PASSIVE_KEY, "1", plan, clusters)
+                    ?: "如需整机功率读数，请开启上方开关。此项不会解锁或改变调频策略。"
+                passive == null -> current?.decisionText() ?: "守护未返回可用观测，先核对上方运行状态。"
+                passive.state == "guard" && current.reason != null && current.reason !in setOf("no_model", "no_step", "selected", "observe", "blocked") -> current.decisionText()
                 else -> passiveLabel(passive.state)
             })
-            if (options.passive && passive != null) {
+            if (options.passive && current != null && passive != null) {
                 if (passive.windows > 0) KeyValueRow("有效窗口", "${passive.windows} / 4")
-                passive.systemUw?.let { KeyValueRow("最近整机", watts(it)) }
+                if (current.elapsedSec != null && current.sampleCount != null)
+                    KeyValueRow("本窗进度", "${current.elapsedSec} 秒 · ${current.sampleCount} 个样本")
+                passive.systemUw?.let { KeyValueRow("本组整机均值", watts(it)) }
+                val age = current.recentAgeSec?.let { it + ((sample.ageMs ?: 0L) + 999L) / 1000L }
+                if (passive.systemUw == null && current.recentUw != null && age != null && age in 0L..300L) {
+                    KeyValueRow("上次合格窗口", watts(current.recentUw))
+                    HintText("历史整机均值 · ${age} 秒前，可能来自其他前台，不参与限频和本轮配对。")
+                }
                 passive.pair?.let { pair ->
                     val table = clusters?.cpu?.firstOrNull { it.pol == "policy${pair.policy}" }?.freqs?.sorted()
                     val index = table?.indexOf(pair.lowKhz.toLong()) ?: -1
@@ -216,7 +264,8 @@ internal fun EnergyCenter(vm: AppVm) {
 private fun passiveLabel(state: String) = when (state) {
     "warming" -> "正在建立驻留基线。"
     "collecting" -> "正在积累对照窗口。"
-    "guard" -> "等待亮屏、放电、前台和低负载条件。"
+    "guard" -> "需亮屏、放电、电量至少 10%，且在同一前台保持低负载。"
+    "table" -> "常规频率表不完整，不能做整机对照。继续等待也不会生成频表。"
     "meter" -> "电量计数据不足或精度不够。"
     "residency" -> "频率驻留统计缺失或波动过大。"
     "panel" -> "未能确认单一活跃背光。"
