@@ -87,14 +87,15 @@ internal fun EnergyCenter(vm: AppVm) {
             energyBlockReason(code, saved, EM_KEY, mode.wire, plan, clusters)
         feedback = why
         if (why != null) { vm.toast(why); return }
-        if (!confirmed && (mode == EnergyMode.Apply || mode == EnergyMode.Compat)) confirm = mode.wire
+        if (!confirmed && mode in setOf(EnergyMode.Apply, EnergyMode.Compat, EnergyMode.Auto)) confirm = mode.wire
         else vm.setEnergy(EM_KEY, mode.wire)
     }
     SettingCard(title = "能效策略", icon = Icons.Bolt) {
         val chosen = options.mode
         CardDesc(when (chosen) {
             EnergyMode.Apply -> "轻载稳定时，在原有智能上限内最多再降一个频点。"
-            EnergyMode.Observe -> "只比较可用频点，不额外降频。观察不会生成缺失的内核能量表。"
+            EnergyMode.Observe -> "只比较可用频点，不额外降频。需要自动生效时，请选「观察后自动应用」。"
+            EnergyMode.Auto -> "各簇独立观察。同一前台连续 3 次建议同一频点，才自动降一档；条件变化后重新观察。"
             EnergyMode.Compat -> "按本机频率表保守调节无模型的簇，不使用估算功耗；有模型的簇沿用原智能上限。"
             else -> "不额外调整频率，仍可查看本机的内核能量表。"
         })
@@ -105,6 +106,11 @@ internal fun EnergyCenter(vm: AppVm) {
                     EnergyChoice(item.label, item == chosen, true, Modifier.weight(1f)) { pick(item) }
                 }
             }
+            if (code >= 1415) {
+                EnergyChoice(EnergyMode.Auto.label, chosen == EnergyMode.Auto, true, Modifier.fillMaxWidth()) {
+                    pick(EnergyMode.Auto)
+                }
+            } else HintText("观察后自动应用需要模块 1415 或更新版。")
             if (chosen == EnergyMode.Compat || (code >= 1414 && plan?.let { it.ready < it.policies.size } == true)) {
                 EnergyChoice("兼容应用 · 仅无模型簇", chosen == EnergyMode.Compat, true, Modifier.fillMaxWidth()) {
                     pick(EnergyMode.Compat)
@@ -112,10 +118,12 @@ internal fun EnergyCenter(vm: AppVm) {
             }
         }
         ColGap(8)
-        val why = if (!reading && smart && validInterval && plan?.ready == 0 && chosen != EnergyMode.Compat)
+        val why = if (!reading && smart && validInterval && plan?.ready == 0 && chosen != EnergyMode.Compat && chosen != EnergyMode.Auto)
             energyBlockReason(code, saved, EM_KEY, "apply", plan, clusters) else null
         (feedback ?: why)?.let { CardDesc(it) }
-        if (code >= 1414 && plan?.compatCount(clusters)?.let { it > 0 } == true)
+        if (chosen == EnergyMode.Auto) {
+            HintText("按簇优先使用原生模型，无表簇使用已校验的常规频点。无需开启整机对照。")
+        } else if (code >= 1414 && plan?.compatCount(clusters)?.let { it > 0 } == true)
             HintText("兼容应用不依赖观察。仅在稳定轻载时降一个真实频点，降幅不超过 10%。")
         HintText("选项单独保存，不提交其他页面的草稿。关闭只停用能效扩展。")
         if (!smart) {
@@ -134,6 +142,7 @@ internal fun EnergyCenter(vm: AppVm) {
         show = confirm.isNotBlank(),
         text = when (confirm) {
             "smart" -> "切换到智能模式？这会保存模式并可能启动守护。已保存的智能设置将生效。"
+            "auto" -> "先观察，再按簇自动降一档？同一前台的同一候选连续出现 3 次后才应用。有模型用原生建议，无模型用本机频率表（降幅不超过 10%）。充电、负载升高或进入游戏时撤销额外降档。"
             "compat" -> "允许使用本机常规频率表？只有缺少原生模型的簇才会在持续轻载时最多降一档（≤10%）。不会用整机功耗推算 CPU 能耗，也不会改动最低频。"
             else -> "仅对有原生能量表的簇，允许在合适时降低一个频点？游戏和豁免应用仍交还系统。"
         },
@@ -167,6 +176,11 @@ internal fun EnergyCenter(vm: AppVm) {
                 if (current.compatReady > 0 || current.mode == EnergyMode.Compat) {
                     KeyValueRow("兼容频表", "${current.compatReady} 簇")
                     KeyValueRow("兼容决策", "候选 ${current.compatCandidates} · 选中 ${current.compatSelected}")
+                }
+                if (current.mode == EnergyMode.Auto && current.mode == options.mode) {
+                    KeyValueRow("连续相同建议", "${current.autoStreak} / 3")
+                    KeyValueRow("节点已确认", "${current.autoApplied} 簇")
+                    HintText("各簇单独计数，进度显示最快的一簇。无需保持 App 在前台。")
                 }
                 if (current.mode == options.mode) CardDesc(current.decisionText())
                 HintText("选中是策略目标，实际是否生效请对照下方节点上限。")

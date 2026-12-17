@@ -379,8 +379,9 @@ def run_fixture(root, archive=None, asynchronous=False):
             assert smart_state['smart_state'] == 'waiting' and smart_state['smart_cpu_pct'] == -1
             assert all(row['target_khz'] <= row['configured_khz'] for row in smart_state['cpu'])
             assert api('conf_get')['SMART_LEARN'] == '1'
-            for request in ('observe', 'apply', 'compat', 'off'):
+            for request in ('observe', 'apply', 'compat', 'auto', 'observe', 'off'):
                 assert api_cmd('conf_set', 'SMART_EM', request).stdout.strip() == 'OK'
+                assert api('conf_get')['SMART_EM'] == request
                 wait_until(lambda: read_status()['em_mode'] == request, daemon)
                 seen = api()
                 assert seen['em_mode'] == request and seen['pid'] == str(daemon.pid)

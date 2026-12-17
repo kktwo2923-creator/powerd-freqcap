@@ -1,6 +1,6 @@
 id=ktune
 name=KTU 自适应动态限频核心
-version=v1.4.8
-versionCode=1414
+version=v1.4.9
+versionCode=1415
 author=Ktwo
-description=KTU 1414 能效扩展：原生模型、无表兼容与被动整机观测；默认关闭。
+description=KTU 1415：可选观察后自动应用，稳定候选逐簇降一档；旧观察保持只读。

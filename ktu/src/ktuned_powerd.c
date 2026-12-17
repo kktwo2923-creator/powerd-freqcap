@@ -89,6 +89,10 @@ struct policy {
     int navail;
     unsigned long limit, scene_limit;
     unsigned long em_candidate, em_selected, compat_candidate, compat_selected;
+    unsigned long auto_base, auto_choice;
+    enum smart_state auto_load;
+    enum em_abi auto_source;
+    int auto_count;
     int smart_reduced;
     unsigned long baseline_max;
     unsigned long owned_max;
@@ -553,7 +557,7 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "SMART_PASSIVE")) passive = !strcmp(v, "1");
         else if (!strcmp(k, "SMART_EM")) energy = !strcmp(v, "apply") ? EM_APPLY :
                                                  !strcmp(v, "observe") ? EM_OBSERVE :
-                                                 !strcmp(v, "compat") ? EM_COMPAT : EM_OFF;
+                                                 !strcmp(v, "compat") ? EM_COMPAT : !strcmp(v, "auto") ? EM_AUTO : EM_OFF;
         else if (!strcmp(k, "WALT_CAP_ENABLED")) walt_cap_enabled = !strcmp(v, "1");
         else if (!strcmp(k, "GPU_CAP_ENABLED")) gpu_cap_enabled = !strcmp(v, "1");
         else if (!strcmp(k, "GPU_PCT")) gpu_pct = gpu_pct_value(v);
@@ -1017,6 +1021,32 @@ static void observe_missing_domains(void)
     po_tick(&g_passive, &g_smart_sample, g_fg, g_config_generation, inputs, g_npol);
 }
 
+/* Only the daemon advances this state, never UI reads or passive battery data.
+ * em_gate has already rejected gaps, foreground/config changes and vetoes. */
+static void auto_candidate(struct policy *p, const struct em_curve *curve, enum em_action action)
+{
+    const unsigned long choice = p->em_candidate ? p->em_candidate : p->compat_candidate;
+    if (g_c.energy != EM_AUTO || action != EM_COMPARE || !choice || choice >= p->limit) {
+        p->auto_count = 0;
+        return;
+    }
+    /* The compatibility branch verified its table immediately before this call. */
+    if (p->em_candidate && !em_regular_verified(KTU_CPU_ROOT, p->id, p->avail, p->navail, p->avail_max)) {
+        p->auto_count = 0;
+        p->em_candidate = 0;
+        g_em_reason = "table";
+        return;
+    }
+    enum em_abi source = p->em_candidate ? curve->abi : EM_ABI_UNKNOWN;
+    if (p->auto_base != p->limit || p->auto_choice != choice || p->auto_source != source ||
+        p->auto_load != g_smart_decision.state) p->auto_count = 0;
+    p->auto_base = p->limit;
+    p->auto_choice = choice;
+    p->auto_source = source;
+    p->auto_load = g_smart_decision.state;
+    if (p->auto_count < EM_AUTO_SAMPLES) ++p->auto_count;
+}
+
 static void compute_limits(void)
 {
     int scene = scene_pct();
@@ -1066,7 +1096,8 @@ static void compute_limits(void)
         /* No native model on this domain. The user must independently opt
          * into COMPAT before a suggestion can be used by apply_once(). */
         if (g_smart_active && g_em_load_attempts && g_curves[i].status != EM_READY &&
-            (g_c.energy == EM_COMPAT || g_c.energy == EM_OBSERVE) && g_screen_on && g_screen_confirmed &&
+            (g_c.energy == EM_COMPAT || g_c.energy == EM_OBSERVE || g_c.energy == EM_AUTO) &&
+            g_screen_on && g_screen_confirmed &&
             em_regular_verified(KTU_CPU_ROOT, p->id, p->avail, p->navail, p->avail_max)) {
             ++g_em_compat_ready;
             if (energy == EM_COMPARE && g_smart_decision.state == SMART_LIGHT_IDLE) {
@@ -1077,9 +1108,12 @@ static void compute_limits(void)
                 }
             }
         }
+        auto_candidate(p, &g_curves[i], energy);
         p->smart_reduced = p->limit < normal;
     }
-    if (energy == EM_COMPARE && g_c.energy == EM_COMPAT && !g_em_compat_ready) g_em_reason = "table";
+    if (energy == EM_COMPARE && !g_em_compat_ready &&
+        (g_c.energy == EM_COMPAT || (g_c.energy == EM_AUTO && !g_em_ready))) g_em_reason = "table";
+
     observe_missing_domains();
 }
 
@@ -1648,19 +1682,36 @@ static void publish_fg(const char *state)
     if (n < 0 || (size_t)n >= sizeof buf) return;
     size_t used = (size_t)n;
     int candidates = 0, selected = 0;
-    for (int i = 0; smart_live && i < g_npol; ++i) {
-        candidates += g_pol[i].em_candidate != 0;
-        selected += g_pol[i].em_selected != 0;
+    unsigned long live_max[MAX_POL] = {0};
+    int auto_streak = 0, auto_applied = 0;
+    for (int i = 0; live && i < g_npol; ++i) {
+        const struct policy *p = &g_pol[i];
+        live_max[i] = read_frequency_sample(p->max_path);
+        if (!smart_live) continue;
+        candidates += p->em_candidate != 0;
+        selected += p->em_selected != 0;
+        if (g_c.energy != EM_AUTO) continue;
+        if (p->auto_count > auto_streak) auto_streak = p->auto_count;
+        unsigned long picked = p->em_selected ? p->em_selected : p->compat_selected;
+        if (picked && live_max[i] == picked && p->owns_cap && p->owned_max == picked &&
+            !strcmp(cpu_cap_state(p, live_max[i]), "active")) ++auto_applied;
     }
     n = snprintf(buf + used, sizeof buf - used,
-                 "em_mode=%s\nem_ready=%d\nem_candidates=%d\nem_selected=%d\n",
+                 "em_mode=%s\nem_ready=%d\nem_candidates=%d\nem_selected=%d\n"
+                 "em_auto_streak=%d\nem_auto_applied=%d\n",
                  smart_live ? em_mode_name(g_c.energy) : "off", smart_live ? g_em_ready : 0,
-                 candidates, selected);
+                 candidates, selected, auto_streak, auto_applied);
     if (n < 0 || (size_t)n >= sizeof buf - used) return;
     used += (size_t)n;
     const struct po_report *po = &g_passive.report;
     const char *reason_em = smart_live ? g_em_reason : "off";
-    if (smart_live && (selected || g_em_compat_selected)) reason_em = "selected";
+    if (smart_live && g_c.energy == EM_AUTO) {
+        if (auto_applied) reason_em = "verified";
+        else if (selected || g_em_compat_selected) reason_em = "unconfirmed";
+        else if (auto_streak == EM_AUTO_SAMPLES) reason_em = "blocked";
+        else if (auto_streak) reason_em = "stabilizing";
+        else if ((candidates || g_em_compat_candidates) && g_em_streak == 3) reason_em = "blocked";
+    } else if (smart_live && (selected || g_em_compat_selected)) reason_em = "selected";
     else if (smart_live && (candidates || g_em_compat_candidates))
         reason_em = g_c.energy == EM_OBSERVE ? "observe" : "blocked";
     const int show_po = smart_live && g_passive_enabled && g_c.energy != EM_OFF;
@@ -1698,7 +1749,7 @@ static void publish_fg(const char *state)
         if (n < 0 || (size_t)n >= sizeof buf - used) return;
         used += (size_t)n;
         unsigned long current = read_frequency_sample(p->cur_path);
-        unsigned long max = read_frequency_sample(p->max_path);
+        unsigned long max = live_max[i];
         static struct log_window cpu_errors[MAX_POL];
         if (((p->note == CPU_IO && !exempt_scene()) || !max) && log_event(&cpu_errors[i], now_ms()))
             log_msg("policy%d CPU 上限读写或回读未确认（scene=%s，保留恢复账本）", p->id, g_scene_name);
@@ -1736,21 +1787,27 @@ static void apply_once(void)
         struct policy *p = &g_pol[i];
         unsigned long cur = read_ul(p->max_path), mn = read_ul(p->min_path);
         p->note = CPU_NONE;
-        if (!observe_cpu_request(p, cur, ctx)) continue;
-        if (!cur || !mn) { p->note = CPU_IO; continue; }
+        if (!observe_cpu_request(p, cur, ctx)) { p->auto_count = 0; continue; }
+        if (!cur || !mn) { p->auto_count = 0; p->note = CPU_IO; continue; }
         if (!p->baseline_max) p->baseline_max = cur;
         if (!p->last_observed_max) p->last_observed_max = cur;
         if (cur != p->last_observed_max) {
+            p->auto_count = 0;
             cpu_external(p, cur, ctx);
             (void)save_cap_journal();
             continue;
         }
         if (p->yielded_context[0] && !strcmp(p->yielded_context, ctx)) {
+            p->auto_count = 0;
             p->note = CPU_EXTERNAL;
             continue;
         }
         p->yielded_context[0] = 0;
         unsigned long target = p->limit < p->baseline_max ? p->limit : p->baseline_max;
+        /* The proposed lower OPP can hit the floor while the SMART ceiling
+         * is still reachable. Veto that sample before publishing its streak. */
+        if (p->auto_count && (p->auto_choice <= mn || p->auto_base != target ||
+                              (!p->owns_cap && cur <= p->auto_choice))) p->auto_count = 0;
         if (p->smart_reduced && target <= mn) {
             /* An unreachable adaptive target must not release an owned cap.
              * Keep at least the ordinary scene limit when the floor allows it. */
@@ -1770,10 +1827,16 @@ static void apply_once(void)
         }
         /* Preserve 1411's floor path. A recommendation at or below the floor
          * must not cause the old, reachable SMART request to be discarded. */
-        if (g_c.energy == EM_APPLY && p->em_candidate > mn && p->em_candidate < target) {
+        const int automatic = g_c.energy == EM_AUTO && p->auto_count == EM_AUTO_SAMPLES &&
+                              p->auto_base == target && p->auto_choice > mn && p->auto_choice < target &&
+                              (p->owns_cap || cur > p->auto_choice) &&
+                              em_regular_verified(KTU_CPU_ROOT, p->id, p->avail, p->navail, p->avail_max);
+        if ((g_c.energy == EM_APPLY || (automatic && p->auto_choice == p->em_candidate)) &&
+            p->em_candidate > mn && p->em_candidate < target) {
             target = p->limit = p->em_selected = p->em_candidate;
             p->smart_reduced = 1;
-        } else if (g_c.energy == EM_COMPAT && g_curves[i].status != EM_READY &&
+        } else if ((g_c.energy == EM_COMPAT || (automatic && p->auto_choice == p->compat_candidate)) &&
+                   g_curves[i].status != EM_READY &&
                    p->compat_candidate > mn && p->compat_candidate < target &&
                    p->compat_candidate == em_compat_suggest(p->avail, p->navail, target, SMART_LIGHT_IDLE) &&
                    em_regular_verified(KTU_CPU_ROOT, p->id, p->avail, p->navail, p->avail_max)) {

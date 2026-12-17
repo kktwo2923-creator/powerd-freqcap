@@ -12,8 +12,8 @@ android {
         applicationId = "com.ktwo.freqcap"
         minSdk = 30
         targetSdk = 36
-        versionCode = 132
-        versionName = "1.1.7"
+        versionCode = 133
+        versionName = "1.1.8"
     }
 
     buildFeatures {

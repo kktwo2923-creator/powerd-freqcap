@@ -393,6 +393,7 @@ void em_load(struct em_curve *c, int root, const char *cpu_root, int id,
 const char *em_mode_name(enum em_mode mode)
 {
     switch (mode) {
+    case EM_AUTO: return "auto";
     case EM_COMPAT: return "compat";
     case EM_APPLY: return "apply";
     case EM_OBSERVE: return "observe";

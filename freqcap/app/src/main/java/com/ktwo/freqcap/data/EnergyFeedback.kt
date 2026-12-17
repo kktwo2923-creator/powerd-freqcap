@@ -7,6 +7,7 @@ internal fun energyBlockReason(code: Int, saved: Map<String, String>, key: Strin
     val mode = EnergyMode.parse(value)
     if (code < 1412 || !EnergyOptions.read(code, saved).supported) return "未检测到受支持的模块，请更新模块并重启。"
     if (saved[key] == value) return if (key == EM_KEY) "已保存「${mode?.label ?: value}」，实际运行情况见下方守护读数。" else "当前已经是这个设置。"
+    if (mode == EnergyMode.Auto && code < 1415) return "观察后自动应用需要模块 1415 或更新版本，更新并重启后再试。"
     if (mode == EnergyMode.Compat && code < 1414) return "兼容应用需要模块 1414 或更新版，刷入模块并重启后再试。"
     if (LimitMode.fromWire(saved["LIMIT_MODE"]) != LimitMode.Advanced) return "请先切换到智能模式。"
     if ((saved["INTERVAL"]?.trim()?.toIntOrNull() ?: 0) !in 1..5) return "请在全局配置将守护检查间隔设为 1–5 秒，并保存。"
@@ -19,10 +20,12 @@ internal fun energyBlockReason(code: Int, saved: Map<String, String>, key: Strin
         plan.ready == plan.policies.size -> "所有簇都有原生模型，不需要无表整机对照。"
         else -> "整机对照需要每个簇都有完整的常规频率表，当前条件不足。"
     }
+    if (mode == EnergyMode.Auto) return "没有可验证的原生模型或相邻兼容频点，请刷新后检查各簇频率表。"
     if (mode == EnergyMode.Compat) return if (plan.ready == plan.policies.size)
         "所有簇都有原生模型，请直接选「应用」。" else "无表簇没有可核验的相邻频点，或档位间隔超过 10%，继续使用原智能策略。"
     if (mode == EnergyMode.Apply && plan.ready == 0) return when {
         code < 1414 -> "没有可用内核模型。观察不能生成模型；更新至模块 1414 后可检查兼容应用。"
+        code >= 1415 && plan.compatCount(topology) > 0 -> "没有原生模型。选「观察后自动应用」可在建议稳定后自动调节，也可以手动选「兼容应用」。"
         plan.compatCount(topology) > 0 -> "没有可用内核模型，请选择下方「兼容应用」。无需等待观测完成。"
         else -> "没有可用模型，也没有合适的兼容频点。原智能策略仍可使用。"
     }
@@ -44,7 +47,10 @@ internal fun EnergyTelemetry.decisionText(): String = when (reason) {
     "table" -> "没有通过校验的常规频率表。"
     "no_model" -> "守护未读到原生模型，未额外降档。可检查兼容应用。"
     "all_native" -> "所有簇已有模型，兼容策略不降档，请改用「应用」。"
-    "observe" -> "已有候选；观察只提供建议，不额外写频率。"
+    "observe" -> "已有候选；仅观察不额外写频率。"
+    "stabilizing" -> "正在观察，最快的簇已连续 ${autoStreak ?: 0} / 3 次给出同一建议。"
+    "verified" -> "节点已确认自动降档 ${autoApplied ?: 0} 簇；其余簇仍按各自条件判断。"
+    "unconfirmed" -> "已选中降档建议，尚未确认节点回读。"
     "blocked" -> "已有候选，但受最低频、系统上限或回读状态限制。"
     "selected" -> "已选择额外降档，实际生效以各簇节点回读为准。"
     else -> if (ready == 0) "当前未加载原生模型。观察不能生成模型。" else "是否实际降档，以各簇节点回读为准。"

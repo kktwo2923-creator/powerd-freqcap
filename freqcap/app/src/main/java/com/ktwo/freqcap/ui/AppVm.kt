@@ -457,7 +457,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                         _energyError.value = "配置已经变化，已同步最新值，请重新选择。"
                         return@withLock
                     }
-                    val requiresPlan = (key == EM_KEY && value in setOf(EnergyMode.Apply.wire, EnergyMode.Compat.wire)) ||
+                    val requiresPlan = (key == EM_KEY && value in setOf(EnergyMode.Apply.wire, EnergyMode.Compat.wire, EnergyMode.Auto.wire)) ||
                         (key == PASSIVE_KEY && value == "1")
                     if (requiresPlan) {
                         _energyPlan.value = null

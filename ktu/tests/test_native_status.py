@@ -90,6 +90,17 @@ esac
     row=api('status')
     assert row['em_reason']=='' and row['passive_state']=='table' and row['passive_recent_uw']==-1
     print('PASS compatibility telemetry: separate counts, stale history and invalid reason filtering')
+    for count in range(4):
+        applied = int(count == 3)
+        write_data(limit_mode='smart', em_mode='auto', em_ready=1, em_candidates=int(count>0), em_selected=applied,
+                   em_reason='verified' if applied else 'stabilizing', em_streak=3,
+                   em_auto_streak=count, em_auto_applied=applied)
+        row=api('status')
+        assert row.get('em_mode')=='auto' and row.get('em_auto_streak')==count, row
+        assert row['em_auto_applied']==applied and row['em_reason']==('verified' if applied else 'stabilizing')
+    write_data(limit_mode='smart',em_mode='auto',em_auto_streak=4,em_auto_applied=9)
+    assert api('status')['em_auto_streak']==-1 and api('status')['em_auto_applied']==-1
+    print('PASS auto telemetry: observation streak, applied count, bad counters rejected')
     (root / 'powerd.conf').write_text('LIMIT_MODE=scene\nWALT_CAP_ENABLED=1\nGPU_CAP_ENABLED=1\nGPU_PCT=70\n')
     write_data()
 

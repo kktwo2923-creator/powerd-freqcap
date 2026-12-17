@@ -7,7 +7,8 @@
 
 /* Reference points are not cpufreq requests. No model = no EM reference. */
 enum em_tier { EM_ECO, EM_BALANCED, EM_PERF, EM_FAST, EM_TIERS };
-enum em_mode { EM_OFF, EM_OBSERVE, EM_APPLY, EM_COMPAT };
+enum em_mode { EM_OFF, EM_OBSERVE, EM_APPLY, EM_COMPAT, EM_AUTO };
+#define EM_AUTO_SAMPLES 3
 enum em_result { EM_MISSING, EM_BAD_TABLE, EM_BAD_DOMAIN, EM_BAD_POINT, EM_READY };
 enum em_abi { EM_ABI_UNKNOWN, EM_ABI_MODERN, EM_ABI_61, EM_ABI_LEGACY };
 enum em_capacity_source { EM_CAP_NATIVE, EM_CAP_CPU_CAPACITY };
