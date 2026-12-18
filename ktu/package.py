@@ -120,7 +120,7 @@ def build(args):
     def props(s):
         s = set_key(s, 'version', f'v{version}')
         s = set_key(s, 'versionCode', code)
-        s = set_key(s, 'description', 'KTU 1415：新增观察后自动应用，逐簇确认稳定建议后下调一档，保留游戏豁免。')
+        s = set_key(s, 'description', 'KTU 1416：CPU 节点冲突保护与恢复，减少无效重试，保留游戏豁免。')
         # The App handles OTA checks. Do not give the Root manager a conflicting legacy feed.
         return re.sub(r'^updateJson=.*\n?', '', s, flags=re.M)
 
@@ -199,10 +199,10 @@ exit 0
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
     app_note = '含原签名 App 1.1.8（133）。' if args.app_apk else '不内置 APK；请配合 App 1.1.8（133）使用。'
-    files['updatelog.txt'] = (f'v{version} / {code} 自动能效测试版。{app_note}\n'
-                              '配置 → 能效中心 → 观察后自动应用。预热后逐簇连续 3 次获得相同建议才下调一档，显示实际回读。\n'
-                              '有表簇按原生模型；无表簇按本机已核验的常规频点，降幅不超过 10%。\n'
-                              '保留旧设置，仅观察不自动写入。整机功率不参与调频，游戏与黑名单继续豁免。\n').encode()
+    files['updatelog.txt'] = (f'v{version} / {code} CPU 节点冲突保护测试版。{app_note}\n'
+                              'CPU 上限只读时跳过无效写入，权限恢复后自动复查。\n'
+                              '避免写入硬件最低档；外部最低频限制解除并稳定后重新判断，不强拉频率。\n'
+                              '保留自动能效、游戏和黑名单豁免，不修改频率节点权限、最低频或温控。\n').encode()
     if args.app_apk:
         put_app(files, args.app_apk, args.aapt2, args.apksigner)
     else:

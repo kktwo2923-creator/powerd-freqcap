@@ -10,6 +10,10 @@ int __wrap_clock_gettime(clockid_t id, struct timespec *ts) {
 }
 static int lines(FILE *f) { fflush(stderr); rewind(f); int n=0,c; while((c=fgetc(f))!=EOF) n+=c=='\n'; fseek(f,0,SEEK_END); return n; }
 int main(void) {
+    /* Bionic may log once to fd 2 on a minimal initramfs without tzdata.
+     * Prime libc before we capture the daemon's own stderr lines. */
+    time_t t = time(NULL); struct tm local;
+    assert(localtime_r(&t, &local) != NULL);
     FILE *f=tmpfile(); assert(f); int saved=dup(2); assert(dup2(fileno(f),2)>=0);
     g_pol[0].id=0; g_pol[1].id=6;
     for(int i=0;i<100;i++) { cpu_external(&g_pol[0],1000+i,"app|scene|1"); fake_now+=3000; }

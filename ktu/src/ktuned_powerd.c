@@ -102,6 +102,14 @@ struct policy {
     enum cpu_note note;
     int owns_cap;
     char yielded_context[160];
+    /* Never infer an actor from the effective QoS value. */
+    struct {
+        unsigned long hw_min, previous_full;
+        int at_bottom, stable, error, retries, have_id;
+        long long retry_at;
+        struct stat node;
+        const char *reason;
+    } guard;
 };
 
 static struct conf g_c;
@@ -407,23 +415,32 @@ static int read_all(const char *path, char *buf, size_t n)
 
 static unsigned long read_ul(const char *path)
 {
-    char buf[64];
-    if (read_all(path, buf, sizeof buf) != 0) return 0;
-    return strtoul(buf, NULL, 10);
+    char buf[64], *end;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return 0;
+    ssize_t n;
+    do { n = read(fd, buf, sizeof buf); } while (n < 0 && errno == EINTR);
+    int saved = errno;
+    close(fd);
+    if (n <= 0 || (size_t)n == sizeof buf || memchr(buf, 0, n) ||
+        buf[0] < '0' || buf[0] > '9') { errno = n < 0 ? saved : EINVAL; return 0; }
+    buf[n] = 0;
+    errno = 0;
+    unsigned long v = strtoul(buf, &end, 10);
+    while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n') ++end;
+    if (errno || *end || v < 10000 || v > 10000000) { errno = EINVAL; return 0; }
+    return v;
 }
 
-static int write_ul(const char *path, unsigned long value)
+static int write_ceiling_fd(int fd, unsigned long value)
 {
     char buf[32];
     int len = snprintf(buf, sizeof buf, "%lu\n", value);
-    int fd = open(path, O_WRONLY | O_CLOEXEC | O_TRUNC);
-    if (fd < 0) return -1;
     ssize_t w;
     do { w = write(fd, buf, (size_t)len); } while (w < 0 && errno == EINTR);
-    int e = errno;
-    close(fd);
-    if (w != len) { errno = e; return -1; }
-    return 0;
+    if (w == len) return 0;
+    if (w >= 0) errno = EIO;
+    return -1;
 }
 
 static void mkdir_p(const char *path)
@@ -634,17 +651,25 @@ static void discover(void)
         snprintf(p->min_path, sizeof p->min_path, "%s/scaling_min_freq", dir);
         snprintf(p->cur_path, sizeof p->cur_path, "%s/scaling_cur_freq", dir);
         snprintf(path, sizeof path, "%s/scaling_available_frequencies", dir);
-        if (read_all(path, buf, sizeof buf) == 0) {
+        if (read_all(path, buf, sizeof buf) == 0 && strlen(buf) < sizeof buf - 1) {
             char *save = NULL;
-            for (char *t = strtok_r(buf, " \n\t", &save); t; t = strtok_r(NULL, " \n\t", &save)) {
-                unsigned long v = strtoul(t, NULL, 10);
+            for (char *t = strtok_r(buf, " \r\n\t", &save); t; t = strtok_r(NULL, " \r\n\t", &save)) {
+                char *end;
+                errno = 0;
+                unsigned long v = strtoul(t, &end, 10);
+                if (*t < '0' || *t > '9' || *end || errno || v < 10000 || v > 10000000 || p->navail == 64) {
+                    p->navail = 0; p->avail_max = 0; break;
+                }
                 if (v > p->avail_max) p->avail_max = v;
-                if (p->navail < 64) p->avail[p->navail++] = v;
+                p->avail[p->navail++] = v;
             }
             for (int a = 0; a < p->navail; a++) for (int b = a + 1; b < p->navail; b++)
                 if (p->avail[b] < p->avail[a]) { unsigned long t = p->avail[a]; p->avail[a] = p->avail[b]; p->avail[b] = t; }
         }
+        snprintf(path, sizeof path, "%s/cpuinfo_min_freq", dir);
+        p->guard.hw_min = read_ul(path);
         if (!p->avail_max) { snprintf(path, sizeof path, "%s/cpuinfo_max_freq", dir); p->avail_max = read_ul(path); }
+        if (!lstat(p->max_path, &p->guard.node) && S_ISREG(p->guard.node.st_mode)) p->guard.have_id = 1;
         if (p->avail_max) g_npol++;
     }
     for (int a = 0; a < g_npol; a++) for (int b = a + 1; b < g_npol; b++)
@@ -1164,6 +1189,40 @@ static int screen_is_on(void)
     return 1;
 }
 
+static unsigned long hardware_floor(const struct policy *p)
+{
+    unsigned long table = p->navail ? p->avail[0] : 0;
+    return p->guard.hw_min > table ? p->guard.hw_min : table;
+}
+
+/* Always re-sample limits. Only repeated *failed writes* are backed off. */
+static int deny_cpu(struct policy *p, int e, const char *phase, unsigned long cur,
+                    unsigned long next, unsigned long mn)
+{
+    long long now = now_ms();
+    if (p->guard.error != e || now >= p->guard.retry_at) {
+        static struct log_window logs[MAX_POL];
+        if (log_event(&logs[p - g_pol], now))
+            log_msg("CPU_GUARD policy%d phase=%s errno=%d cur=%lu request=%lu min=%lu hw=%lu owned=%d",
+                    p->id, phase, e, cur, next, mn, hardware_floor(p), p->owns_cap);
+    }
+    p->note = CPU_IO;
+    p->auto_count = 0;
+    p->guard.reason = phase;
+    p->guard.error = e;
+    if (e == EACCES || e == EPERM || e == EROFS) {
+        if (p->guard.retries < 6) ++p->guard.retries;
+        p->guard.retry_at = now + (1000LL << p->guard.retries);
+    }
+    errno = e; return -1;
+}
+
+static void clear_denial(struct policy *p)
+{
+    p->guard.error = 0; p->guard.retries = 0; p->guard.retry_at = 0;
+    p->guard.reason = NULL;
+}
+
 static int save_cap_journal(void)
 {
     if (g_c.dry_run) return 0;
@@ -1201,7 +1260,15 @@ static void load_cap_journal(void)
             (!!from != !!target) || (target && (target > base || target == from))) continue;
         for (int i = 0; i < g_npol; ++i) if (g_pol[i].id == id) {
             struct policy *p = &g_pol[i];
-            unsigned long cur = read_ul(p->max_path);
+            unsigned long cur = read_ul(p->max_path), hw = hardware_floor(p);
+            /* Even a validly formatted old record must not turn the hardware
+             * bottom into a limit we consider ours or try to raise. */
+            if (base > 10000000UL || (owns && owned <= hw) || (target && target <= hw)) continue;
+            if (!owns && !target && hw && base <= hw) {
+                /* The ledger proves only a previous conflict, not ownership. */
+                p->guard.at_bottom = 1;
+                p->guard.previous_full = p->avail_max;
+            }
             p->baseline_max = base;
             if (target || (owns && (!cur || cur == owned))) {
                 p->owns_cap = owns;
@@ -1231,8 +1298,24 @@ static void cpu_external(struct policy *p, unsigned long cur, const char *ctx)
         snprintf(events[i].ctx, sizeof events[i].ctx, "%s", ctx);
     }
     unsigned n = log_event(&events[i].window, now_ms());
-    if (first) log_msg("policy%d CPU 上限交还系统：%lu -> %lu（%s）", p->id, p->last_observed_max, cur, ctx);
+    if (first) log_msg("policy%d CPU 有效上限变化：%lu -> %lu（%s，来源未确认，已让步）", p->id, p->last_observed_max, cur, ctx);
     else if (n) log_msg("policy%d 外部上限变化 %u 次，当前 %lu kHz（%s）", p->id, n, cur, ctx);
+    unsigned long floor = hardware_floor(p);
+    if (floor && cur <= floor) {
+        if (!p->guard.at_bottom) {
+            /* A transient Boost ceiling may vanish before this foreground
+             * returns. This is a detection threshold, never a write target. */
+            p->guard.previous_full = p->baseline_max > floor && p->baseline_max < p->avail_max
+                                   ? p->baseline_max : p->avail_max;
+            log_msg("CPU_GUARD policy%d bottom=%lu prev=%lu hw=%lu scene=%s; observing only",
+                    p->id, cur, p->last_observed_max, floor, g_scene_name);
+        }
+        p->guard.at_bottom = 1;
+        p->guard.stable = 0;
+    } else if (p->guard.at_bottom) {
+        p->guard.stable = 0;
+    }
+    p->auto_count = 0;
     p->owns_cap = 0;
     p->owned_max = 0;
     p->baseline_max = p->last_observed_max = cur;
@@ -1281,26 +1364,76 @@ static int confirm_cpu_request(struct policy *p, const char *ctx, int budget_ms)
 
 static int set_cpu_limit(struct policy *p, unsigned long cur, unsigned long next, const char *ctx)
 {
-    if (cur == next) return 0;
+    if (g_c.dry_run) { p->note = CPU_NONE; return 0; }
+    if (cur == next && !p->owns_cap) return 0;
+    struct stat st;
+    unsigned long mn = read_ul(p->min_path), hw = hardware_floor(p);
+    if (!mn || !hw || next > 10000000UL || !cur)
+        return deny_cpu(p, EINVAL, "invalid", cur, next, mn);
+    if (next <= mn || next <= hw) {
+        p->note = CPU_FLOOR; p->auto_count = 0; return -1;
+    }
+    if (lstat(p->max_path, &st) || !S_ISREG(st.st_mode))
+        return deny_cpu(p, EINVAL, "node", cur, next, mn);
+    const struct stat *saved = &p->guard.node;
+    if (p->guard.have_id && (st.st_dev != saved->st_dev || st.st_ino != saved->st_ino)) {
+        p->guard.node = st;
+        clear_denial(p);
+        cpu_external(p, cur, ctx);
+        (void)save_cap_journal();
+        return 0;
+    }
+    if (!p->guard.have_id || st.st_mode != saved->st_mode || st.st_uid != saved->st_uid ||
+        st.st_gid != saved->st_gid || st.st_mtim.tv_sec != saved->st_mtim.tv_sec ||
+        st.st_mtim.tv_nsec != saved->st_mtim.tv_nsec) clear_denial(p);
+    p->guard.node = st; p->guard.have_id = 1;
+    if (cur == next) {
+        /* Inode matches and there is no value to change. A permission
+         * change alone is not evidence that another writer took over. */
+        return 0;
+    }
+    if (p->guard.retry_at > now_ms() && !g_log_stopping) {
+        p->auto_count = 0; p->note = CPU_IO; return -1;
+    }
+    if (!(st.st_mode & 0222)) return deny_cpu(p, EACCES, "readonly", cur, next, mn);
+    /* No O_TRUNC: opening a sysfs attribute must not modify the old value.
+     * Verify the descriptor and live path before persisting a write intent. */
+    int fd = open(p->max_path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return deny_cpu(p, errno, "open", cur, next, mn);
+    struct stat opened;
+    if (fstat(fd, &opened) || opened.st_dev != st.st_dev || opened.st_ino != st.st_ino ||
+        opened.st_mode != st.st_mode || opened.st_uid != st.st_uid || opened.st_gid != st.st_gid) {
+        close(fd);return deny_cpu(p, ESTALE, "changed", cur, next, mn);
+    }
     p->pending_from = cur;
     p->pending_target = next;
     p->pending_until = now_ms() + 500;
     if (save_cap_journal() != 0) {
+        int error = errno;
+        close(fd);
         p->pending_from = p->pending_target = 0;
         p->pending_until = 0;
-        p->note = CPU_IO;
-        return -1;
+        return deny_cpu(p, error, "ledger", cur, next, mn);
     }
     unsigned long verified = read_ul(p->max_path), min = read_ul(p->min_path);
-    if (verified != cur || !min || min >= next || write_ul(p->max_path, next) != 0) {
+    struct stat present;
+    int same = !lstat(p->max_path, &present) && present.st_dev == opened.st_dev &&
+               present.st_ino == opened.st_ino && present.st_mode == opened.st_mode &&
+               present.st_uid == opened.st_uid && present.st_gid == opened.st_gid;
+    int error = !same ? ESTALE : !verified || !min ? EINVAL : 0;
+    if (!error && verified == cur && min < next && write_ceiling_fd(fd, next) != 0) error = errno;
+    close(fd);
+    if (verified != cur || !min || min >= next || error) {
         p->pending_from = p->pending_target = 0;
         p->pending_until = 0;
+        p->auto_count = 0;
         if (verified && verified != cur) cpu_external(p, verified, ctx);
-        else if (min && min >= next && next < cur) p->note = CPU_FLOOR;
-        else p->note = CPU_IO;
+        else if (min && min >= next) p->note = CPU_FLOOR;
+        else (void)deny_cpu(p, error, same ? "write" : "changed", cur, next, min);
         (void)save_cap_journal();
         return p->note == CPU_EXTERNAL ? 0 : -1;
     }
+    clear_denial(p);
     p->note = CPU_SETTLING;
     return confirm_cpu_request(p, ctx, 35);
 }
@@ -1429,9 +1562,10 @@ static unsigned int live_walt_target(const struct policy *p)
 {
     /* Do not turn WALT into a second enforcer after cpufreq yields. Only
      * mirror an exact, confirmed, KTU-owned max; not the configured target. */
-    if (!p->owns_cap || p->pending_target) return 0;
+    if (!p->owns_cap || p->pending_target || p->note == CPU_IO) return 0;
     unsigned long max = read_ul(p->max_path), min = read_ul(p->min_path);
-    if (!min || max <= min || max != p->owned_max || max >= p->baseline_max || max > INT_MAX)
+    if (!min || !hardware_floor(p) || max <= hardware_floor(p) || max <= min ||
+        max != p->owned_max || max >= p->baseline_max || max > INT_MAX)
         return 0;
     return uses_walt_governor(p) ? (unsigned int)max : 0;
 }
@@ -1612,13 +1746,25 @@ static void publish_fg(const char *state)
                        g_c.limit_mode == LIMIT_SMART ? "smart" :
                        g_c.limit_mode == LIMIT_BASIC ? "basic" : "advanced";
     const char *status = game ? "game" : state;
-    snprintf(path, sizeof path, "%s/state", g_c.module_dir);
-    snprintf(buf, sizeof buf, "%s\n", live ? "running" : state);
-    write_text(path, buf);
-    snprintf(path, sizeof path, "%s/run/fg", g_c.module_dir);
-    snprintf(buf, sizeof buf, "%s\t%s\t%s\n", *fg ? fg : "-",
-             live && g_fg_src[0] ? g_fg_src : "-", game ? "game" : "normal");
-    write_text(path, buf);
+    /* Only status and app_fg are heartbeats. Keep stable compatibility
+     * files intact; repair external deletion/replacement on the next tick. */
+    static struct { struct file_stamp stamp; char text[352]; } stable_files[2];
+    for (int index = 0; index < 2; ++index) {
+        snprintf(path, sizeof path, "%s/%s", g_c.module_dir, index ? "run/fg" : "state");
+        if (!index) snprintf(buf, sizeof buf, "%s\n", live ? "running" : state);
+        else snprintf(buf, sizeof buf, "%s\t%s\t%s\n", *fg ? fg : "-",
+                      live && g_fg_src[0] ? g_fg_src : "-", game ? "game" : "normal");
+        struct file_stamp current = source_stamp(path);
+        if (current.ino && same_stamp(current, stable_files[index].stamp) &&
+            !strcmp(buf, stable_files[index].text)) continue;
+        if (write_text(path, buf) == 0) {
+            stable_files[index].stamp = source_stamp(path);
+            size_t len = strlen(buf);
+            if (len < sizeof stable_files[index].text)
+                memcpy(stable_files[index].text, buf, len + 1);
+            else stable_files[index].text[0] = 0;
+        }
+    }
     snprintf(path, sizeof path, "%s/run/app_fg", g_c.module_dir);
     snprintf(buf, sizeof buf, "%ld %s %d\n", (long)time(NULL), *fg ? fg : "-", !g_screen_on);
     write_text(path, buf);
@@ -1751,7 +1897,7 @@ static void publish_fg(const char *state)
         unsigned long current = read_frequency_sample(p->cur_path);
         unsigned long max = live_max[i];
         static struct log_window cpu_errors[MAX_POL];
-        if (((p->note == CPU_IO && !exempt_scene()) || !max) && log_event(&cpu_errors[i], now_ms()))
+        if (((p->note == CPU_IO && !p->guard.error && !exempt_scene()) || !max) && log_event(&cpu_errors[i], now_ms()))
             log_msg("policy%d CPU 上限读写或回读未确认（scene=%s，保留恢复账本）", p->id, g_scene_name);
         n = snprintf(buf + used, sizeof buf - used, "cpu_policy%d=%lu %lu %lu %s\n",
                      p->id, current, max, exempt_scene() ? 0UL : p->limit, cpu_cap_state(p, max));
@@ -1777,6 +1923,7 @@ static void print_status(void)
 static void apply_once(void)
 {
     if (exempt_scene()) {
+        for (int i = 0; i < g_npol; ++i) g_pol[i].guard.stable = 0;
         (void)apply_walt_cap(0);
         (void)release_owned_caps(0);
         return;
@@ -1788,7 +1935,7 @@ static void apply_once(void)
         unsigned long cur = read_ul(p->max_path), mn = read_ul(p->min_path);
         p->note = CPU_NONE;
         if (!observe_cpu_request(p, cur, ctx)) { p->auto_count = 0; continue; }
-        if (!cur || !mn) { p->auto_count = 0; p->note = CPU_IO; continue; }
+        if (!cur || !mn) { p->guard.stable = 0; p->auto_count = 0; p->note = CPU_IO; continue; }
         if (!p->baseline_max) p->baseline_max = cur;
         if (!p->last_observed_max) p->last_observed_max = cur;
         if (cur != p->last_observed_max) {
@@ -1796,6 +1943,34 @@ static void apply_once(void)
             cpu_external(p, cur, ctx);
             (void)save_cap_journal();
             continue;
+        }
+        if (!p->owns_cap && !p->pending_target && hardware_floor(p) && cur <= hardware_floor(p)) {
+            if (!p->guard.at_bottom) {
+                p->guard.at_bottom = 1;
+                p->guard.previous_full = p->avail_max;
+                log_msg("CPU_GUARD policy%d bottom_at_start=%lu, no writes", p->id, cur);
+            }
+            p->guard.stable = 0; p->auto_count = 0; p->note = CPU_FLOOR; continue;
+        }
+        if (p->guard.at_bottom && cur > hardware_floor(p) && cur > mn &&
+            p->guard.previous_full && cur >= p->guard.previous_full &&
+            !p->owns_cap && !p->pending_target) {
+            /* A previous external clamp reached the hardware bottom. After
+             * it is gone, wait for two additional identical observations;
+             * never raise an external cap or use the old floor as a target. */
+            if (++p->guard.stable >= 2) {
+                p->guard.at_bottom = 0;
+                p->guard.previous_full = 0;
+                p->guard.stable = 0;
+                p->yielded_context[0] = 0;
+                p->baseline_max = p->last_observed_max = cur;
+                p->auto_count = 0;
+                log_msg("CPU_GUARD policy%d recovered=%lu; regular policy re-evaluation", p->id, cur);
+                (void)save_cap_journal();
+            }
+        } else p->guard.stable = 0;
+        if (p->guard.at_bottom) {
+            p->note = CPU_EXTERNAL; p->auto_count = 0; continue;
         }
         if (p->yielded_context[0] && !strcmp(p->yielded_context, ctx)) {
             p->auto_count = 0;

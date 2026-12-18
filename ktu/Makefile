@@ -36,7 +36,9 @@ test: $(TOOL)
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_no_interactive" tests/test_no_interactive_multiplier.c $(CORE_SUPPORT_SRC); \
 	"$$d/test_no_interactive"; \
 	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime -o "$$d/test_log_guard" tests/test_log_guard.c $(CORE_SUPPORT_SRC); \
-	"$$d/test_log_guard"
+	"$$d/test_log_guard"; \
+	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime,--wrap=rename,--wrap=open -o "$$d/test_node_guard" tests/test_node_guard.c $(CORE_SUPPORT_SRC); \
+	"$$d/test_node_guard" 300
 	CC="$(CC)" python3 tests/test_energy.py
 	CC="$(CC)" python3 tests/test_em_compat.py
 	CC="$(CC)" python3 tests/test_power_observe.py
