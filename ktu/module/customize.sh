@@ -2,8 +2,8 @@
 # KTU install hook: keep the existing powerd_freqcap configuration.
 SKIPUNZIP=0
 ui_print "*******************************"
-ui_print " 自适应动态限频 KTU 核心"
-ui_print " FreqCap 自有前台与场景策略"
+ui_print " 动态智能限频"
+ui_print " 前台识别与场景策略"
 ui_print "*******************************"
 
 OLD_DIR=""
@@ -32,4 +32,4 @@ set_perm "$MODPATH/powerd.conf" 0 0 0644
 [ -f "$MODPATH/games.txt" ] && set_perm "$MODPATH/games.txt" 0 0 0644
 mkdir -p "$MODPATH/run"
 ui_print "- 仅写 scaling_max_freq；不写 min/governor"
-ui_print "- 系统/温控修改上限后 KTU 自动让步"
+ui_print "- 系统/温控修改上限后模块自动让步"

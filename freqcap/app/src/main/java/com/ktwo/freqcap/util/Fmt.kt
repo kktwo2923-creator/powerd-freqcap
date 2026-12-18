@@ -88,8 +88,8 @@ object Fmt {
         !s.alive -> "未运行"
         s.paused -> "已暂停"
         s.limitMode == LimitMode.Off -> "限频已关闭"
-        s.state == "game" || s.scene == "game" -> "游戏 · KTU 已让开"
-        s.scene == "blacklist" -> "前台豁免 · KTU 已让开"
+        s.state == "game" || s.scene == "game" -> "游戏 · 模块已让开"
+        s.scene == "blacklist" -> "前台豁免 · 模块已让开"
         else -> "守护运行中"
     }
 
@@ -116,7 +116,7 @@ object Fmt {
     }
 
     fun foregroundSourceText(source: ForegroundSource?): String = when (source) {
-        ForegroundSource.Accessibility -> "FreqCap 无障碍"
+        ForegroundSource.Accessibility -> "动态智能限频 · 无障碍"
         ForegroundSource.TopAppCpuset -> "系统 top-app cpuset"
         ForegroundSource.None -> "暂无前台来源"
         else -> "未知"
@@ -150,7 +150,7 @@ object Fmt {
             WaltReason.Governor -> "当前未使用 WALT 调速器"
             WaltReason.Topology -> "WALT 与 CPU 簇映射不匹配"
             WaltReason.NodeIo -> "WALT 节点读写未确认"
-            WaltReason.NoCpuCap -> "KTU 当前未持有 CPU 上限"
+            WaltReason.NoCpuCap -> "模块当前未持有 CPU 上限"
             WaltReason.CpuIo -> "CPU 上限读写未确认"
             WaltReason.NodeExternal -> "WALT 上限由外部控制"
             WaltReason.WaltSufficient -> "系统现有 WALT 上限已不高于目标"

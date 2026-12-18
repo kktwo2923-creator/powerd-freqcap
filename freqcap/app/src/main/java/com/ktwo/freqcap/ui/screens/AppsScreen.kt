@@ -128,7 +128,7 @@ fun AppsScreen(vm: AppVm) {
                     ) { vm.loadAppPolicies(force = true) }
                 },
             ) {
-                CardDesc("展开应用可选「黑名单 · 系统接管」：在该应用前台时解除 FreqCap 自己的 CPU、GPU 和 WALT 上限，离开后恢复策略。只列已安装应用，无需开启无障碍。")
+                CardDesc("展开应用可选「黑名单 · 系统接管」：在该应用前台时解除本模块设置的 CPU、GPU 和 WALT 上限，离开后恢复策略。只列已安装应用，无需开启无障碍。")
                 if (state.loaded && !state.supportsBlacklist) HintText("当前模块不支持黑名单，请升级配套模块。")
                 ColGap(8)
                 PolicySearchField(query) {

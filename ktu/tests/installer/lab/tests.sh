@@ -17,7 +17,7 @@ bad() { note "BAD app_process $*"; exit 62; }
 note "CALL $*"
 [ "$1" = /system/bin ] && [ "$2" = top.ktwo.installer.InstallOta ] || bad class
 [ -s "${CLASSPATH:-}" ] || bad classpath
-[ "$4" = 1417 ] || bad version
+[ "$4" = 1500 ] || bad version
 [ -d "$5" ] || bad scratch
 s=$(realpath "$5") || bad scratch
 case "$s" in /tmp/*|/data/*) ;; *) bad directory ;; esac
@@ -29,10 +29,10 @@ case "$3" in
     case "$FC_CASE" in
       latest) echo LATEST ;;
       offline) exit 23 ;;
-      *) echo 'NEW 1418 v1.4.12 9232313' ;;
+      *) echo 'NEW 1501 v1.5.1 9232313' ;;
     esac ;;
   stage)
-    [ "$#" = 6 ] && [ "$6" = 1418 ] || bad stage_args
+    [ "$#" = 6 ] && [ "$6" = 1501 ] || bad stage_args
     [ -f "$FC_DIR/checked" ] && [ ! -f "$FC_DIR/staged" ] || bad stage_order
     : > "$FC_DIR/staged"; note STAGE
     [ ! -e "$s/next" ] && [ ! -L "$s/next" ] || bad dirty_next
@@ -100,9 +100,10 @@ pm() {
 match_fc() { cmp -s "$1" "$2" || fail "mismatch $1 $2"; }
 prop_fc() {
   grep -qxF 'id=powerd_freqcap' "$1/module.prop" && grep -qxF "versionCode=$2" "$1/module.prop" && grep -qxF "version=$3" "$1/module.prop" || fail "module.prop $1"
-  [ "$(tr -d '\r\n ' < "$1/app/version")" = 133 ] && [ -s "$1/app/freqcap.apk" ] || fail "APK 133 $1"
+  grep -qxF 'name=动态智能限频' "$1/module.prop" || fail "module name $1"
+  [ "$(tr -d '\r\n ' < "$1/app/version")" = 1500 ] && [ "$(tr -d '\r\n ' < "$1/app/version_name")" = 1.5.0 ] || fail "APK 1500 $1"
   fc_apk=$(sha256sum "$1/app/freqcap.apk") || fail sha256sum
-  [ "${fc_apk%% *}" = bbd1f4b14a740403dedc2bddd391653ed9ff6976be1586d7304deb17644c4ff7 ] || fail "unexpected APK 133 $1"
+  [ "${fc_apk%% *}" = "$(cat /expected-app.sha)" ] || fail "unexpected APK 1500 $1"
 }
 # Common Magisk/KernelSU modern boot-mode sequence, not the full managers.
 install_fc() (
@@ -176,7 +177,7 @@ verify_fc() {
   grep -qF "PERM $T/app/freqcap.apk 0 0 0644" "$FC_LOG" || fail apk_perm
   # Strict ordered trace: extra check, prompt listener, stage, install or abort fails.
   awk '/^(EXTRACT|SOURCE|CHECK|LISTEN|SILENT|PRESS|STAGE|READY|PARTIAL|DUMP|PM|RETURN|PUBLISH|CLEAN|BAD|ABORT|CALL)( |$)/{printf "%s ",$1;next} /^TREE / && !seen++{printf "TREE "}' "$FC_LOG" > "$FC_DIR/actual" || fail trace
-  fc_pm='DUMP PM'; [ "$FC_HAVE" -lt 133 ] || fc_pm=DUMP
+  fc_pm='DUMP PM'; [ "$FC_HAVE" -lt 1500 ] || fc_pm=DUMP
   fc_check='CALL CHECK '
   # Missing getevent can also be detected before an otherwise useless check.
   if [ "$FC_CASE" = missing ] && ! grep -q '^CALL ' "$FC_LOG"; then fc_check=''; fi
@@ -184,10 +185,10 @@ verify_fc() {
   [ "$(cat "$FC_DIR/actual")" = "$fc_want" ] || fail "expected trace: $fc_want"
 }
 case_fc() (
-  FC_REF=/package; FC_HAVE=132; FC_FLOW=''
+  FC_REF=/package; FC_HAVE=133; FC_FLOW=''
   case "$FC_CASE" in
-    latest) FC_HAVE=133 ;;
-    offline) FC_HAVE=140 ;;
+    latest) FC_HAVE=1500 ;;
+    offline) FC_HAVE=1501 ;;
     up|raw) FC_REF=/upgrade; FC_FLOW='LISTEN PRESS CALL STAGE READY ' ;;
     rollback) FC_FLOW='LISTEN PRESS CALL STAGE READY ' ;;
     down) FC_FLOW='LISTEN PRESS ' ;;
@@ -212,8 +213,8 @@ case_fc() (
 for fc_file in "$A" "$G"; do
   [ ! -e "$fc_file" ] && [ ! -L "$fc_file" ] || fail "unexpected executable: $fc_file"
 done
-prop_fc /package 1417 v1.4.11
-prop_fc /upgrade 1418 v1.4.12
+prop_fc /package 1500 v1.5.0
+prop_fc /upgrade 1501 v1.5.1
 [ -s /package/customize.sh ] && [ -s /upgrade/customize.sh ] && [ -s /package/service.sh ] && [ -s /upgrade/service.sh ] || fail fixtures
 cmp -s /package/service.sh /upgrade/service.sh && fail missing_upgrade_marker
 make_tools || fail make_tools

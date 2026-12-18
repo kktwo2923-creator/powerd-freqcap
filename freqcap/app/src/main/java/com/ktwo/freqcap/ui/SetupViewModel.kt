@@ -40,7 +40,7 @@ class SetupViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (_: Exception) {
                 _state.value = _state.value.copy(root = SetupRoot.Denied,
-                    error = "尚未取得 Root。请在 Root 管理器批准 FreqCap 后点重试。")
+                    error = "尚未取得 Root。请在 Root 管理器中授权「动态智能限频」后重试。")
             }
         }
     }

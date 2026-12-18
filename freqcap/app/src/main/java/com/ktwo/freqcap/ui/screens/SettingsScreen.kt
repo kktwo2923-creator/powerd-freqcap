@@ -139,13 +139,13 @@ internal fun SettingsScreen(vm: AppVm, recentTaskBusy: Boolean, onHideRecentTask
         SectionCard(modifier = Modifier.padding(top = 12.dp)) {
             SwitchPreference(
                 title = "关闭广告",
-                summary = "开启后不再显示 FreqCap 的开屏广告。",
+                summary = "开启后不再显示「动态智能限频」的开屏广告。",
                 checked = AppSettings.splashAdsDisabled,
                 onCheckedChange = { AppSettings.setSplashAdsDisabled(context, it) },
             )
             SwitchPreference(
                 title = "隐藏后台卡片",
-                summary = "隐藏最近任务里的 FreqCap 卡片。仍可从桌面打开；不影响限频守护。",
+                summary = "隐藏最近任务里的「动态智能限频」卡片。仍可从桌面打开；不影响限频守护。",
                 checked = AppSettings.hideRecentTaskCard,
                 enabled = !recentTaskBusy,
                 onCheckedChange = onHideRecentTaskCardChange,

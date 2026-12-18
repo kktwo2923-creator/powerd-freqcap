@@ -41,7 +41,7 @@ internal fun SmartStatusCard(sample: TelemetrySnapshot, configuredMode: LimitMod
                 }
             }
             when (smart.stage) {
-                SmartStage.Gaming, SmartStage.Exempt -> CardDesc("已交还 FreqCap 自己施加的上限。")
+                SmartStage.Gaming, SmartStage.Exempt -> CardDesc("已撤销本模块施加的上限。")
                 SmartStage.Waiting -> CardDesc("负载样本不足，暂按配置与场景上限运行。")
                 else -> {
                     fun pct(v: Int?) = v?.let { "$it%" } ?: "—"

@@ -53,15 +53,28 @@ def build_native_api():
     return script.encode()
 
 
+def release_props(version, code):
+    """Use the reviewed six-line template verbatim. Never inherit an old name."""
+    text = (ROOT / 'module/module.prop').read_bytes().decode('utf-8')
+    fields = ['id', 'name', 'versionCode', 'version', 'author', 'description']
+    lines = text.splitlines()
+    if [line.partition('=')[0] for line in lines] != fields or text != '\n'.join(lines) + '\n':
+        raise ValueError('模块描述文件格式不符')
+    values = [line.partition('=')[2] for line in lines]
+    if values[:5] != ['powerd_freqcap', '动态智能限频', str(code), 'v' + version, 'Ktwo'] or not values[5]:
+        raise ValueError('请先核对模块名称、作者和版本，再打包')
+    return text
+
+
 def install_payload(files, version, code, dex):
-    """Embed only in the native App bundle, never in the separate ktune template."""
+    """Embed the install-time updater in the full App bundle."""
     stub = (ROOT / 'installer/prompt.sh').read_text('utf-8')
     stub = replace(replace(stub, '@FC_VERSION@', version), '@FC_CODE@', code)
     original = files['customize.sh'].decode('utf-8')
     original = replace(original, 'MODID=powerd_freqcap\nOLD_DIR=',
                        'MODID=powerd_freqcap\n' + stub.rstrip() + '\nOLD_DIR=')
     original = replace(original, '已安装 KTU 精简版 v' + version + '（ARM64）',
-                       '已安装 KTU 精简版 $(sed -n \'s/^version=//p\' "$MODPATH/module.prop")（ARM64）')
+                       '已安装 动态智能限频 $(sed -n \'s/^version=//p\' "$MODPATH/module.prop")（ARM64）')
     if not dex.startswith(b'dex\n') or b'top/ktwo/installer/InstallOta;' not in dex:
         raise ValueError('unrecognized install-time DEX')
     files['customize.sh'] = original.encode('utf-8')
@@ -138,11 +151,9 @@ def build(args):
                 migration[recover_start:])
 
     def props(s):
-        s = set_key(s, 'version', f'v{version}')
-        s = set_key(s, 'versionCode', code)
-        s = set_key(s, 'description', 'KTU 1417：安装时检查更新，音量键选择版本。')
-        # The App handles OTA checks. Do not give the Root manager a conflicting legacy feed.
-        return re.sub(r'^updateJson=.*\n?', '', s, flags=re.M)
+        if not re.search(r'^id=powerd_freqcap$', s, re.M):
+            raise ValueError('底包 ID 不匹配')
+        return release_props(version, code)
 
     def conf(s):
         legacy_mode = re.search(r'^LIMIT_MODE=(\w+)\b', s, re.M)
@@ -218,18 +229,21 @@ exit 0
     files[NATIVE_API] = build_native_api()
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
-    app_note = '含原签名 App 1.1.8（133）。' if args.app_apk else '不内置 APK；请配合 App 1.1.8（133）使用。'
-    files['updatelog.txt'] = (f'v{version} / {code} 安装时检查更新。{app_note}\n'
+    app_note = f'含原签名 App {version}（{code}）。' if args.app_apk else '不内置 APK。'
+    files['updatelog.txt'] = (f'动态智能限频 v{version} / {code}。{app_note}\n'
+                              '模块和 App 名称、版本统一，保留原包名、签名及旧配置。\n'
                               '有新版才提示：音量上键下载新版，音量下键安装当前包。\n'
                               '15 秒没有选择、离线或新版校验失败时继续安装本地包。\n'
                               '保留原有配置迁移、游戏豁免和 CPU 节点冲突保护。\n').encode()
     if args.app_apk:
         put_app(files, args.app_apk, args.aapt2, args.apksigner)
+        if (files['app/version'].decode().strip(), files['app/version_name'].decode().strip()) != (code, version):
+            raise ValueError('模块与 App 的版本和版本码必须一致')
         if not args.install_dex:
             raise ValueError('完整模块需要 --install-dex（先构建 installer/InstallOta.java）')
         install_payload(files, version, code, args.install_dex.read_bytes())
     else:
-        update('customize.sh', lambda text: edit(text, '# 内置 APP：刷入时直接安装', 'ui_print "  已安装 KTU', ''))
+        update('customize.sh', lambda text: replace(edit(text, '# 内置 APP：刷入时直接安装', 'ui_print "  已安装 KTU', ''), '已安装 KTU 精简版', '已安装 动态智能限频'))
         update('service.sh', lambda text: edit(text, '# 内置 APP 兜底安装', 'exec "$MODDIR/bin/powerd"', ''))
     preserved = ('powerd.sh', 'games.txt', 'bin/apkicon', 'bin/applabel.dex')
     if any(files[n] != orig[n] for n in preserved):

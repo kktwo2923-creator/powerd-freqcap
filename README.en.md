@@ -1,6 +1,8 @@
 <div align="center">
 
-# FreqCap — Adaptive Frequency Capping for Android
+# 动态智能限频 — Adaptive Frequency Capping for Android
+
+Module and app: **1.5.0 (1500)**. The module ID `powerd_freqcap` and Android package `com.ktwo.freqcap` are unchanged.
 
 **Cap CPU clusters and GPU by scenario**: low caps at idle for battery and thermals, automatic hand-back to the system in games and heavy loads, grace-period restore on exit.
 

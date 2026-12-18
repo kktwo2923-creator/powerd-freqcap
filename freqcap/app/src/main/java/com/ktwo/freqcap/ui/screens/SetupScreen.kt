@@ -52,7 +52,7 @@ internal fun SetupScreen(vm: SetupViewModel) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             ColGap(16)
-            Text("初始化 FreqCap", fontSize = 28.sp, fontWeight = FontWeight.Bold,
+            Text("初始化 动态智能限频", fontSize = 28.sp, fontWeight = FontWeight.Bold,
                 color = MiuixTheme.colorScheme.onSurface)
             CardDesc("完成一次后，之后打开应用不再显示此页。")
             SettingCard(title = "Root 权限", icon = Icons.Info) {
@@ -78,7 +78,7 @@ internal fun SetupScreen(vm: SetupViewModel) {
                         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }.isFailure
                 }
-                if (settingsError) HintText("无法打开设置，可在系统的无障碍服务列表中手动查找 FreqCap。")
+                if (settingsError) HintText("无法打开设置，可在系统的无障碍服务列表中手动查找 动态智能限频。")
             }
             state.error?.let { HintText(it) }
             PrimaryBtn(

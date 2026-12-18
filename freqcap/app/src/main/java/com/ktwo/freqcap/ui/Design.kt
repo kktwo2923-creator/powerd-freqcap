@@ -216,7 +216,7 @@ enum class BadgeKind { OK, WARN, MUTED }
 fun PageHeader(badge: String, kind: BadgeKind, version: String) {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp)) {
         Text(
-            text = "自适配动态限频",
+            text = androidx.compose.ui.res.stringResource(com.ktwo.freqcap.R.string.app_name),
             fontSize = 34.sp,
             fontWeight = FontWeight.Bold,
             color = MiuixTheme.colorScheme.onBackground,

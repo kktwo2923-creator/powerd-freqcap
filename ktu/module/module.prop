@@ -1,6 +1,6 @@
-id=ktune
-name=KTU 自适应动态限频核心
-version=v1.4.11
-versionCode=1417
+id=powerd_freqcap
+name=动态智能限频
+versionCode=1500
+version=v1.5.0
 author=Ktwo
-description=KTU 1417：安装时检查更新，音量键选择版本。
+description=我们一个是限制CPU/GPU频率的模块！

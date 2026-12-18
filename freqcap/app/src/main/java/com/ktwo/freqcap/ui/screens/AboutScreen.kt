@@ -31,7 +31,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun AboutSection(vm: AppVm) {
     val prop by vm.prop.collectAsStateWithLifecycle()
     val changelog by vm.changelog.collectAsStateWithLifecycle()
-    val title = prop.name.ifBlank { "自适配动态限频" }
+    val title = androidx.compose.ui.res.stringResource(com.ktwo.freqcap.R.string.app_name)
     val author = prop.author.ifBlank { "—" }
 
         // ── Hero ────────────────────────────────────────────────────────

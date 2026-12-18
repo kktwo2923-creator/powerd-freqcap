@@ -217,7 +217,7 @@ private fun AppShell(vm: AppVm, recentTaskBusy: Boolean, onHideRecentTaskCardCha
                         onUpdates = { showUpdateHelp = true },
                     )
                     Phase.NoModule -> ErrorPage(
-                        lines = listOf("未找到配套 FreqCap 模块", "请安装与此 App 配套的 KTU 模块，重启后再试"),
+                        lines = listOf("未找到「动态智能限频」模块", "请安装配套模块，重启后再试"),
                         diag = vm.diag.collectAsStateWithLifecycle().value,
                         onRetry = { vm.retry() },
                         onUpdates = { showUpdateHelp = true },

@@ -1,6 +1,12 @@
-# KTU —— 自适配动态限频的极简核心
+# KTU —— 动态智能限频的极简核心
 
-`ktu` 是自适配动态限频的 `bin/powerd` 替代实现：按场景控制 CPU `scaling_max_freq`，并可选同步 WALT 簇上限、单独设置 GPU 上限。系统或温控的较严限制优先；不改最低频、调速器或频率节点权限。
+`ktu` 是动态智能限频的 `bin/powerd` 替代实现：按场景控制 CPU `scaling_max_freq`，并可选同步 WALT 簇上限、单独设置 GPU 上限。系统或温控的较严限制优先；不改最低频、调速器或频率节点权限。
+
+## 1.5.0 / 1500 动态智能限频
+
+模块与 App 共用名称与版本码。完整包使用 `module/module.prop` 的六行模板，功能变化写在更新日志，不覆盖简介。升级版本时需要同步 `src/version.h`、`module/module.prop` 和 `../freqcap/app/build.gradle.kts`，App 保留原签名和 `com.ktwo.freqcap`。
+
+Android 启动后在管理器刷入，若检测到更高版本，可按音量上键下载并在同一次安装中使用新版，下键或 15 秒未选则继续本地安装。完整包保留 `FC_INSTALL_V1` 布局，打包前准备 JDK 17、D8 和 Android SDK 36；安装用的 `install.dex` 和 `install.sha256` 不常驻。刷入完成请重启。
 
 ## 1.4.9 / 1415 观察后自动应用（测试版）
 

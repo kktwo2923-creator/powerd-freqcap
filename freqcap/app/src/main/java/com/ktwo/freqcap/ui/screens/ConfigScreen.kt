@@ -167,7 +167,7 @@ private fun DailySection(vm: AppVm) {
                 checked = sceneEnabled,
                 summary = "普通应用按配置上限；只对明确分类或息屏应用叠加倍率。100% 不再下调。",
             ) { vm.setConf("SCENE_ENABLED", if (it) "1" else "0") }
-            HintText("未分类应用不叠加倍率；分类在「应用」维护。游戏命中时仅撤销 KTU 自己的 CPU / GPU 上限。")
+            HintText("未分类应用不叠加倍率；分类在「应用」维护。游戏命中时仅撤销本模块设置的 CPU / GPU 上限。")
             if (sceneEnabled) {
                 ColGap(10)
                 for (scene in SceneSliders) {

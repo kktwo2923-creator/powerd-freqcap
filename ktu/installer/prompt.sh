@@ -68,7 +68,7 @@ fc_ota_install() (
   set -f
   umask 077
   fc_code=@FC_CODE@; fc_version=v@FC_VERSION@
-  ui_print "- FreqCap 安装包：$fc_version ($fc_code)"
+  ui_print "- 动态智能限频安装包：$fc_version ($fc_code)"
   if [ "${BOOTMODE:-false}" != true ] || [ ! -x /system/bin/app_process ] ||
      ! command -v timeout >/dev/null 2>&1 || [ ! -s "$MODPATH/install.dex" ] ||
      [ -L "$MODPATH/install.dex" ] || ! chmod 0444 "$MODPATH/install.dex"; then

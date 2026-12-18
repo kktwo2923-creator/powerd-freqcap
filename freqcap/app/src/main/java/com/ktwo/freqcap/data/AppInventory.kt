@@ -6,7 +6,7 @@ internal fun String.isInventoryPackage() = length <= 255 && PackageName.matches(
 
 /** Inventory comes from the root module, not from an accessibility service. */
 internal fun inventoryReadHint(rootUnavailable: Boolean, detail: String?): String =
-    if (rootUnavailable) "Root 未授权：请在 Root 管理器授予 FreqCap 权限后点击重试"
+    if (rootUnavailable) "Root 未授权：请在 Root 管理器授予「动态智能限频」权限后点击重试"
     else "${detail?.takeIf { it.isNotBlank() } ?: "未知错误"}；请确认模块已更新、Root 已授权，然后点击重试（无需开启无障碍）"
 
 /** A successful Android inventory is non-empty; never treat missing/malformed stdout as a refresh. */

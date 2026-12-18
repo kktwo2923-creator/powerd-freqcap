@@ -191,7 +191,7 @@ internal object Ota {
                     name.split('/').none { it == ".." || it == "." } && name.none { it.isISOControl() }) { "模块压缩包路径无效" }
             }
             require(metas == 1 && zip.getEntry("bin/powerd")?.isDirectory == false &&
-                zip.getEntry("app/api.sh")?.isDirectory == false) { "不是完整的原生 FreqCap 模块" }
+                zip.getEntry("app/api.sh")?.isDirectory == false) { "不是完整的「动态智能限频」模块" }
         }
     }
 
