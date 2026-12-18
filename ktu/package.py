@@ -53,6 +53,26 @@ def build_native_api():
     return script.encode()
 
 
+def install_payload(files, version, code, dex):
+    """Embed only in the native App bundle, never in the separate ktune template."""
+    stub = (ROOT / 'installer/prompt.sh').read_text('utf-8')
+    stub = replace(replace(stub, '@FC_VERSION@', version), '@FC_CODE@', code)
+    original = files['customize.sh'].decode('utf-8')
+    original = replace(original, 'MODID=powerd_freqcap\nOLD_DIR=',
+                       'MODID=powerd_freqcap\n' + stub.rstrip() + '\nOLD_DIR=')
+    original = replace(original, '已安装 KTU 精简版 v' + version + '（ARM64）',
+                       '已安装 KTU 精简版 $(sed -n \'s/^version=//p\' "$MODPATH/module.prop")（ARM64）')
+    if not dex.startswith(b'dex\n') or b'top/ktwo/installer/InstallOta;' not in dex:
+        raise ValueError('unrecognized install-time DEX')
+    files['customize.sh'] = original.encode('utf-8')
+    files['install.dex'] = dex
+    # Format version is a compatibility contract. A breaking layout or
+    # migration change must use a different contract and require manual install.
+    files['install.sha256'] = ('FC_INSTALL_V1\n' + ''.join(
+        hashlib.sha256(data).hexdigest() + '  ' + name + '\n'
+        for name, data in sorted(files.items()))).encode('ascii')
+
+
 def strip_binary(source, output, version, strip):
     # Leave the development ELF (and its symbols) intact.
     subprocess.run([strip, '--strip-all', '-o', output, source], check=True)
@@ -120,7 +140,7 @@ def build(args):
     def props(s):
         s = set_key(s, 'version', f'v{version}')
         s = set_key(s, 'versionCode', code)
-        s = set_key(s, 'description', 'KTU 1416：CPU 节点冲突保护与恢复，减少无效重试，保留游戏豁免。')
+        s = set_key(s, 'description', 'KTU 1417：安装时检查更新，音量键选择版本。')
         # The App handles OTA checks. Do not give the Root manager a conflicting legacy feed.
         return re.sub(r'^updateJson=.*\n?', '', s, flags=re.M)
 
@@ -199,12 +219,15 @@ exit 0
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
     app_note = '含原签名 App 1.1.8（133）。' if args.app_apk else '不内置 APK；请配合 App 1.1.8（133）使用。'
-    files['updatelog.txt'] = (f'v{version} / {code} CPU 节点冲突保护测试版。{app_note}\n'
-                              'CPU 上限只读时跳过无效写入，权限恢复后自动复查。\n'
-                              '避免写入硬件最低档；外部最低频限制解除并稳定后重新判断，不强拉频率。\n'
-                              '保留自动能效、游戏和黑名单豁免，不修改频率节点权限、最低频或温控。\n').encode()
+    files['updatelog.txt'] = (f'v{version} / {code} 安装时检查更新。{app_note}\n'
+                              '有新版才提示：音量上键下载新版，音量下键安装当前包。\n'
+                              '15 秒没有选择、离线或新版校验失败时继续安装本地包。\n'
+                              '保留原有配置迁移、游戏豁免和 CPU 节点冲突保护。\n').encode()
     if args.app_apk:
         put_app(files, args.app_apk, args.aapt2, args.apksigner)
+        if not args.install_dex:
+            raise ValueError('完整模块需要 --install-dex（先构建 installer/InstallOta.java）')
+        install_payload(files, version, code, args.install_dex.read_bytes())
     else:
         update('customize.sh', lambda text: edit(text, '# 内置 APP：刷入时直接安装', 'ui_print "  已安装 KTU', ''))
         update('service.sh', lambda text: edit(text, '# 内置 APP 兜底安装', 'exec "$MODDIR/bin/powerd"', ''))
@@ -249,6 +272,7 @@ if __name__ == '__main__':
     app.add_argument('--app-apk', type=Path, help='bundle the aligned, original-certificate App APK')
     app.add_argument('--no-app-apk', action='store_true', help='build an unbundled test module with the native interface only')
     parser.add_argument('--aapt2', default='aapt2')
+    parser.add_argument('--install-dex', type=Path, help='D8-compiled installer class (full bundle only)')
     parser.add_argument('--apksigner', default='apksigner')
     try:
         build(parser.parse_args())

@@ -50,10 +50,18 @@ test: $(TOOL)
 	$(if $(TEST_ARCHIVE),python3 tests/test_apps_inventory.py "$(TEST_ARCHIVE)")
 	$(if $(TEST_ARCHIVE),python3 tests/test_native_status.py "$(TEST_ARCHIVE)")
 
-package: $(TARGET) $(if $(strip $(FPS_OUT)),$(TOOL))
-	python3 package.py "$(BASE)" "$(OUT)" --strip "$(STRIP)" $(if $(strip $(FPS_OUT)),--fps-out "$(FPS_OUT)") $(if $(strip $(APP_APK)),--app-apk "$(APP_APK)",--no-app-apk)
+D8 ?= d8
+ANDROID_JAR ?= $(ANDROID_HOME)/platforms/android-36/android.jar
+installer/classes.dex: installer/InstallOta.java
+	@set -eu; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	javac --release 8 -encoding UTF-8 -d "$$d" "$<"; \
+	$(D8) --release --min-api 30 --lib "$(ANDROID_JAR)" --output "$$d" "$$d"/top/ktwo/installer/*.class; \
+	cp "$$d/classes.dex" "$@"
+
+package: $(TARGET) $(if $(strip $(FPS_OUT)),$(TOOL)) $(if $(strip $(APP_APK)),installer/classes.dex)
+	python3 package.py "$(BASE)" "$(OUT)" --strip "$(STRIP)" $(if $(strip $(FPS_OUT)),--fps-out "$(FPS_OUT)") $(if $(strip $(APP_APK)),--app-apk "$(APP_APK)" --install-dex installer/classes.dex,--no-app-apk)
 
 clean:
-	rm -f $(TARGET) $(TOOL)
+	rm -f $(TARGET) $(TOOL) installer/classes.dex
 
 .PHONY: all test package clean

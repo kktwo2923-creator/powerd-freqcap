@@ -1,6 +1,6 @@
 id=ktune
 name=KTU 自适应动态限频核心
-version=v1.4.10
-versionCode=1416
+version=v1.4.11
+versionCode=1417
 author=Ktwo
-description=KTU 1416：CPU 节点冲突保护与恢复，减少无效重试，保留游戏豁免。
+description=KTU 1417：安装时检查更新，音量键选择版本。
