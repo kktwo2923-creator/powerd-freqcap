@@ -231,7 +231,8 @@ exit 0
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
     app_note = f'含原签名 App {version}（{code}）。' if args.app_apk else '不内置 APK。'
     files['updatelog.txt'] = (f'动态智能限频 v{version} / {code}。{app_note}\n'
-                              '模块和 App 名称、版本统一，保留原包名、签名及旧配置。\n'
+                              '修复无障碍空窗口、焦点根节点丢失和分屏误判；改进输入法共存时的前台回退。\n'
+                              '区分无障碍、系统 top-app 和旧版兼容提示。保留原包名、签名及旧配置。\n'
                               '有新版才提示：音量上键下载新版，音量下键安装当前包。\n'
                               '15 秒没有选择、离线或新版校验失败时继续安装本地包。\n'
                               '保留原有配置迁移、游戏豁免和 CPU 节点冲突保护。\n').encode()

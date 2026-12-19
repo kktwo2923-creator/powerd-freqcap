@@ -368,7 +368,7 @@ def run_fixture(root, archive=None, asynchronous=False):
         tasks.unlink()
         fg.write_text('com.test.daily\n')
         wait_until(lambda: read_status()['fg'] == 'com.test.daily' and
-                   read_status()['fg_src'] == 'freqcap_accessibility', daemon)
+                   read_status()['fg_src'] == 'freqcap_legacy', daemon)
         print('PASS foreground: native hint expiry/disable, real cpuset despite helper and old game, true ambiguity, tasks and legacy fallback')
 
         if archive:

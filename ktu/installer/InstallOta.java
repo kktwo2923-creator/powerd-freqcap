@@ -200,6 +200,11 @@ public final class InstallOta {
         need(prop(props,"versionCode").equals(Integer.toString(offer.code)) && prop(props,"version").equals(offer.version));
         String app = small(new File(next,"app/version"), 32).trim();
         need(app.matches("[1-9][0-9]{0,8}") && Integer.parseInt(app) >= 133);
+        if (offer.code >= 1500) {
+            // From 1.5.0 on, both OTA channels share one version pair.
+            need(app.equals(Integer.toString(offer.code)));
+            need(small(new File(next,"app/version_name"), 32).trim().equals(offer.version.substring(1)));
+        }
         if (app.equals("133")) need(hashes.get("app/freqcap.apk").equals("bbd1f4b14a740403dedc2bddd391653ed9ff6976be1586d7304deb17644c4ff7"));
         try (DataInputStream elf = new DataInputStream(new FileInputStream(new File(next,"bin/powerd")))) {
             byte[] h = new byte[20]; elf.readFully(h);
