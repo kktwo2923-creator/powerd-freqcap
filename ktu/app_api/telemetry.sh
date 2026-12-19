@@ -167,7 +167,7 @@ EOF
     _soc=$(getprop ro.soc.model 2>/dev/null)
     [ -n "$_soc" ] || _soc=$(getprop ro.board.platform 2>/dev/null)
   fi
-  case "$_fg_src" in freqcap_accessibility|top_app_cpuset) ;; *) _fg_src= ;; esac
+  case "$_fg_src" in freqcap_accessibility|top_app_cpuset|freqcap_legacy) ;; *) _fg_src= ;; esac
   valid_pkg "$_fg" || { _fg=; _fg_src=; }
   valid_pkg "$_game" || _game=
   case "$_screen" in on|off) ;; *) _screen= ;; esac

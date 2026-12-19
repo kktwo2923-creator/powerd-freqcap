@@ -549,6 +549,7 @@ static void load_conf(const char *path, struct conf *c)
     enum limit_mode mode = LIMIT_ADVANCED;
     enum em_mode energy = EM_OFF;
     int passive = 0;
+    int have_fg_ignore = 0;
     char line[8192];
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -585,9 +586,13 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "SCENE_SOCIAL_PCT")) g_scene.social_pct = atoi(v);
         else if (!strcmp(k, "SCENE_MUSIC_PCT")) g_scene.music_pct = atoi(v);
         else if (!strcmp(k, "SCENE_MEDIA_PCT")) g_scene.media_pct = atoi(v);
-        else if (!strcmp(k, "FG_IGNORE_PKGS")) snprintf(c->fg_ignore_pkgs, sizeof c->fg_ignore_pkgs, "%s", v);
+        else if (!strcmp(k, "FG_IGNORE_PKGS")) {
+            snprintf(c->fg_ignore_pkgs, sizeof c->fg_ignore_pkgs, "%s", v);
+            have_fg_ignore = 1;
+        }
     }
     if (!ferror(f)) {
+        if (!have_fg_ignore) c->fg_ignore_pkgs[0] = 0;
         c->walt_cap_enabled = walt_cap_enabled;
         c->gpu_cap_enabled = gpu_cap_enabled;
         c->gpu_pct = gpu_pct;
@@ -706,7 +711,8 @@ static int helper_process(const char *pkg)
     if (!strcmp(pkg, "com.android.incallui")) return 1;
     for (size_t i = 0; i < sizeof fragments / sizeof fragments[0]; i++)
         if (strstr(pkg, fragments[i])) return 1;
-    if (!strncmp(pkg, "com.baidu.input", 15) || strstr(pkg, ".inputmethod")) return 1;
+    if (!strcmp(pkg, "com.oplus.keyboard") || !strcmp(pkg, "com.tencent.qqpinyin") ||
+        !strncmp(pkg, "com.baidu.input", 15) || strstr(pkg, ".inputmethod")) return 1;
     if (!strncmp(pkg, "com.google.android.webview", 26)) return 1;
     return 0;
 }
@@ -726,8 +732,18 @@ static int read_fresh_push(const char *path, long long ttl_ms, char *out, size_t
     do { r = read(fd, out, n - 1); } while (r < 0 && errno == EINTR);
     close(fd);
     if (r <= 0 || r != st.st_size || memchr(out, '\0', (size_t)r)) return -1;
-    out[r] = 0; trim_value(out);
-    char *colon = strchr(out, ':'); if (colon) *colon = 0;
+    /* Only one record. Validate a legacy process suffix before discarding it;
+     * otherwise a second line can be hidden after ':' and bypass validation. */
+    if (r && out[r - 1] == '\n') r--;
+    if (r && out[r - 1] == '\r') r--;
+    if (memchr(out, '\n', (size_t)r) || memchr(out, '\r', (size_t)r)) return -1;
+    out[r] = 0;
+    char *colon = strchr(out, ':');
+    if (colon) {
+        const char *s = colon + 1;
+        if (!*s || s[strspn(s, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_.")]) return -1;
+        *colon = 0;
+    }
     return valid_package_name(out) ? 0 : -1;
 }
 
@@ -810,7 +826,7 @@ static void detect_foreground(void)
                     read_fresh_push(KTU_FG_PUSH_ALT, FG_LEGACY_TTL_MS, buf, sizeof buf) == 0)) {
         if (strlen(buf) >= sizeof g_fg) return;
         memcpy(g_fg, buf, strlen(buf) + 1);
-        snprintf(g_fg_src, sizeof g_fg_src, "freqcap_accessibility");
+        snprintf(g_fg_src, sizeof g_fg_src, "freqcap_legacy");
     }
 }
 
