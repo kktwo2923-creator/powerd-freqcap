@@ -76,6 +76,55 @@ class ForegroundWindowPolicyTest {
         assertNull(selectForegroundPackage(lost, emptyList(), emptySet(), false))
     }
 
+    @Test fun emptyWindowListUsesOnlyAnIndependentActiveRoot() {
+        val hint = ForegroundWindowEvent(3, "com.test.other")
+        fun choose(id: Int, pkg: String) = selectForegroundPackage(hint, emptyList(), setOf("com.test.ime"),
+            false, 2, readActiveRoot = { id to pkg })
+        assertEquals(old.packageName, choose(1, old.packageName!!))
+        assertNull(choose(2, "com.test.ime"))
+        assertNull(choose(3, "com.android.systemui"))
+        assertNull(choose(-1, "com.test.game"))
+        assertNull(choose(2, "com.test.bad:remote"))
+        assertNull(selectForegroundPackage(hint, emptyList(), emptySet(), false, 0, { error("budget") }))
+    }
+
+    @Test fun missingFocusedRootNeverFallsThroughToTheOtherSplitPane() {
+        var reads = 0
+        val broken = old.copy(packageName = null)
+        val result = selectForegroundPackage(null, listOf(broken, new), emptySet(), false, 2,
+            readActiveRoot = { reads++; old.id to old.packageName!! }) {
+            reads++
+            assertEquals(old.id, it.id)
+            null
+        }
+        assertEquals(old.packageName, result)
+        assertEquals(2, reads)
+        assertNull(selectForegroundPackage(null, listOf(broken, new), emptySet(), false))
+        assertNull(selectForegroundPackage(null, listOf(broken, new), emptySet(), false, 2,
+            { new.id to new.packageName!! }))
+    }
+
+    @Test fun unreadableRootNeedsMatchingInputFocusAndNoContradictoryActiveRoot() {
+        val broken = old.copy(packageName = null)
+        val event = ForegroundWindowEvent(old.id, old.packageName!!)
+        assertEquals(old.packageName, selectForegroundPackage(event, listOf(broken), emptySet(), false, 2, { null }))
+        assertNull(selectForegroundPackage(event, listOf(broken.copy(focused = false)), emptySet(), false, 2, { null }))
+        assertNull(selectForegroundPackage(event, listOf(broken), emptySet(), false, 2, { 2 to "com.test.other" }))
+        assertEquals("com.test.other", selectForegroundPackage(event, listOf(broken), emptySet(), false, 2,
+            { old.id to "com.test.other" }))
+    }
+
+    @Test fun preferFocusThenActiveWithoutExtraBinderCalls() {
+        val active = new.copy(active = true)
+        val other = old.copy(focused = false)
+        assertEquals(old.packageName, selectForegroundPackage(null, listOf(old, active), emptySet(), false, 2,
+            { error("unexpected active query") }))
+        assertEquals(new.packageName, selectForegroundPackage(null, listOf(other, active), emptySet(), false, 2,
+            { error("unexpected active query") }))
+        assertNull(selectForegroundPackage(null, listOf(active.copy(isApplication = false)), emptySet(), false, 2,
+            { new.id to new.packageName!! }))
+    }
+
     @Test fun payloadIsADottedAndroidPackageNotAProcessOrPath() {
         assertTrue(isForegroundPackage("com.example2.main_app", emptySet()))
         for (value in listOf(

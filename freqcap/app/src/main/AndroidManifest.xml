@@ -38,7 +38,7 @@
         <service
             android:name=".service.ForegroundPublisherService"
             android:directBootAware="true"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/accessibility_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:stopWithTask="false">

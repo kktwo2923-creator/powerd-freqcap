@@ -152,7 +152,8 @@ enum class GpuState(val wireValue: String) {
 }
 
 enum class ForegroundSource(val wireValue: String) {
-    Accessibility("freqcap_accessibility"), TopAppCpuset("top_app_cpuset"), None(""), Unknown("?");
+    Accessibility("freqcap_accessibility"), TopAppCpuset("top_app_cpuset"),
+    Legacy("freqcap_legacy"), None(""), Unknown("?");
 
     companion object {
         fun fromWire(value: String): ForegroundSource = entries.firstOrNull { it.wireValue == value } ?: Unknown

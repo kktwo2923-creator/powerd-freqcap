@@ -118,6 +118,7 @@ object Fmt {
     fun foregroundSourceText(source: ForegroundSource?): String = when (source) {
         ForegroundSource.Accessibility -> "动态智能限频 · 无障碍"
         ForegroundSource.TopAppCpuset -> "系统 top-app cpuset"
+        ForegroundSource.Legacy -> "旧版兼容提示"
         ForegroundSource.None -> "暂无前台来源"
         else -> "未知"
     }

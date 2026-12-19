@@ -10,6 +10,14 @@ class ForegroundAssistStatusTest {
         assertTrue(ForegroundAssistLink(null, false).message(null).contains("无法确认授权"))
     }
 
+    @Test fun compatibilityFileNeverClaimsAnAccessibilityHit() {
+        val present = ForegroundAssistLink(true, true)
+        val legacy = Status.parse("""{"fg_src":"freqcap_legacy","fg":"com.test.chat","screen":"on"}""")
+        assertTrue(present.message(legacy).contains("旧版兼容提示"))
+        val missing = Status.parse("""{"fg_src":"","fg":"","screen":"on"}""")
+        assertTrue(present.message(missing).contains("暂未识别前台"))
+    }
+
     @Test fun currentStateDescribesTheActualSourceNotTheAuthorization() {
         val cpuset = Status.parse("""{"fg_src":"top_app_cpuset","screen":"on"}""")
         val a11y = Status.parse("""{"fg_src":"freqcap_accessibility","screen":"on"}""")

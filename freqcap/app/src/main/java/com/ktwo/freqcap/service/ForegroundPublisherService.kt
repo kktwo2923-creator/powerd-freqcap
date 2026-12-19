@@ -68,9 +68,9 @@ class ForegroundPublisherService : AccessibilityService() {
                 }
                 receiverRegistered = true
             } catch (error: RuntimeException) {
-                poller.stop()
-                Log.w(TAG, "Screen observer unavailable; using system foreground detection", error)
-                return
+                // Some ROMs restrict dynamic receivers. The worker still checks isInteractive;
+                // after it pauses, the next window event can wake the sampler.
+                Log.w(TAG, "Screen observer unavailable; using window events and power checks", error)
             }
         }
         connected = true
@@ -84,6 +84,7 @@ class ForegroundPublisherService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!connected || event == null) return
+        if (!receiverRegistered) poller.start() // Idempotent; query() checks power before reading any window.
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val pkg = event.packageName?.toString()
@@ -138,9 +139,11 @@ class ForegroundPublisherService : AccessibilityService() {
             }
         }
         if (!usable()) return failed
-        val snapshot = windows.orEmpty() // Can wait on the system accessibility connection.
+        // Both calls can wait on Binder. A missing interactive-window list does not
+        // imply that Android has also lost its independent active-root connection.
+        val snapshot = try { windows.orEmpty() } catch (_: RuntimeException) { emptyList() }
         try {
-            if (!usable() || snapshot.isEmpty()) return failed
+            if (!usable()) return failed
             val byId = HashMap<Int, AccessibilityWindowInfo>()
             val candidates = ArrayList<ForegroundWindow>()
             val bounds = Rect()
@@ -149,24 +152,37 @@ class ForegroundPublisherService : AccessibilityService() {
                 val id = window.id
                 val app = window.type == AccessibilityWindowInfo.TYPE_APPLICATION
                 if (!app) {
-                    if (id == request.event?.windowId) candidates.add(ForegroundWindow(id, null, false, 0, false))
+                    candidates.add(ForegroundWindow(id, null, false, 0, isApplication = false))
                     continue
                 }
                 window.getBoundsInScreen(bounds)
                 val area = bounds.width().coerceAtLeast(0).toLong() * bounds.height().coerceAtLeast(0)
-                candidates.add(ForegroundWindow(id, null, window.isFocused, area))
+                candidates.add(ForegroundWindow(id, null, window.isFocused, area, active = window.isActive))
                 byId[id] = window
             }
-            val pkg = selectForegroundPackage(request.event, candidates, imePackages, request.focusedOnly,
-                maxRootReads = MAX_ROOT_READS) { candidate ->
-                if (!usable()) return@selectForegroundPackage null
-                val root = byId[candidate.id]?.root // May wait on the target application's window thread.
-                try {
-                    root?.packageName?.toString()
-                } finally {
-                    @Suppress("DEPRECATION")
-                    root?.recycle()
+            // Only the root's identity is needed. Avoid default subtree prefetch on API 33+.
+            fun identity(window: AccessibilityWindowInfo?): Pair<Int, String>? {
+                if (!usable()) return null
+                return try {
+                    val root = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (window == null) getRootInActiveWindow(0) else window.getRoot(0)
+                    } else {
+                        if (window == null) rootInActiveWindow else window.root
+                    } ?: return null
+                    try {
+                        val name = root.packageName?.toString() ?: return null
+                        root.windowId to name
+                    } finally {
+                        @Suppress("DEPRECATION")
+                        root.recycle()
+                    }
+                } catch (_: RuntimeException) {
+                    null // A switching application can invalidate an individual window.
                 }
+            }
+            val pkg = selectForegroundPackage(request.event, candidates, imePackages, request.focusedOnly,
+                maxRootReads = MAX_ROOT_READS, readActiveRoot = { identity(null) }) { candidate ->
+                byId[candidate.id]?.let { identity(it) }?.takeIf { it.first == candidate.id }?.second
             }
             return if (usable()) Observation(pkg) else failed
         } finally {

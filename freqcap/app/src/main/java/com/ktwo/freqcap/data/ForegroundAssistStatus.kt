@@ -8,6 +8,9 @@ internal data class ForegroundAssistLink(val enabled: Boolean?, val connected: B
         connected == true && runtime?.screen == "off" -> "已连接 · 息屏暂停前台采样"
         connected == true && runtime?.fgSource == ForegroundSource.Accessibility -> "已连接 · 核心正在使用无障碍前台提示"
         connected == true && runtime?.fgSource == ForegroundSource.TopAppCpuset -> "已连接 · 暂无可用提示，核心正在用 top-app"
+        connected == true && runtime?.fgSource == ForegroundSource.Legacy -> "已连接 · 核心正在用旧版兼容提示"
+        connected == true && runtime?.screen == "on" && runtime.fg.isBlank() ->
+            "已连接 · 暂未识别前台，切到单个应用后等待一个检测周期"
         connected == true -> "已连接 · 等待核心读取前台提示"
         enabled == true -> "已授权 · 连接状态暂不可读"
         else -> "无法确认授权 · 可点此查看系统无障碍设置"
