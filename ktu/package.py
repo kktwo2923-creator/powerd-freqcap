@@ -48,9 +48,31 @@ def build_native_api():
     source = ROOT / 'app_api'
     script = (source / 'api.sh').read_text()
     for key, name in (('INVENTORY', 'inventory.sh'), ('STRATEGY', 'app-policy.sh'),
-                      ('TELEMETRY', 'telemetry.sh')):
+                      ('TELEMETRY', 'telemetry.sh'), ('SOC', 'soc-profile.sh'),
+                      ('CAPS', 'app-caps.sh'), ('PROFILE_API', 'profile-api.sh')):
         script = replace(script, f'# @KTU_{key}@', (source / name).read_text().rstrip())
     return script.encode()
+
+
+def adapt_installer(text):
+    setup = (ROOT / 'installer/profile.sh').read_text('utf-8')
+    before = '# keep existing powerd.conf as the live config, ship the new one as .bak'
+    after = '# merge user-added game packages from the previous install'
+    text = replace(text, before, setup.rstrip() + '\n' + before)
+    return replace(text, after, '''if [ -n "$OLD_DIR" ] && [ -f "$OLD_DIR/powerd.conf" ] &&
+    grep -q '^ktu_write_profile()' "$MODPATH/app/api.sh"; then
+  if _ktu_result=$(sh "$MODPATH/app/api.sh" soc_migrate); then
+    if [ "$_ktu_result" = kept ]; then
+      ui_print '  已有独立应用档，保留现有配置'
+    else
+      ui_print "  KTU 升级：$_ktu_result（保留手调全局项；旧配置存为 powerd.conf.prev）"
+      ui_print '  分类倍率以独立档为基准，首次迁移重置为 100%；息屏倍率不变'
+    fi
+  else
+    ui_print '  KTU 升级保留旧配置，未切换新档位'
+  fi
+fi
+''' + after)
 
 
 def release_props(version, code):
@@ -226,13 +248,15 @@ exit 0
         update('customize.sh', keep_smart_model)
     if files['customize.sh'].count(b'cp -f "$OLD_DIR/run/smart-model"') != 1:
         raise ValueError('智能模型迁移入口数不符')
+    update('customize.sh', adapt_installer)
     files[NATIVE_API] = build_native_api()
     files['ABS-LICENSE'] = (ROOT / 'ABS-LICENSE').read_bytes()
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
     app_note = f'含原签名 App {version}（{code}）。' if args.app_apk else '不内置 APK。'
     files['updatelog.txt'] = (f'动态智能限频 v{version} / {code}。{app_note}\n'
-                              '修复无障碍空窗口、焦点根节点丢失和分屏误判；改进输入法共存时的前台回退。\n'
-                              '区分无障碍、系统 top-app 和旧版兼容提示。保留原包名、签名及旧配置。\n'
+                              '性能预览：按芯片匹配全局均衡档，命中分类时改用独立 CPU/GPU 档位；GPU 仍须手动开启。\n'
+                              '分类倍率只调整本类 CPU 上限，100% 为该分类原档。息屏沿用全局倍率；游戏和黑名单交还系统。\n'
+                              '精简常驻内存，前台提示及配置变更快速响应。首次迁移保留手调全局值，六类应用倍率重置为100%，旧配置另存。\n'
                               '有新版才提示：音量上键下载新版，音量下键安装当前包。\n'
                               '15 秒没有选择、离线或新版校验失败时继续安装本地包。\n'
                               '保留原有配置迁移、游戏豁免和 CPU 节点冲突保护。\n').encode()

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/vfs.h>
 
 /* Android's cached bands start at 900. Invisible activities may still be
  * running (e.g. previous app or perceptible), and are intentionally accepted. */
@@ -176,6 +177,31 @@ static pid_t parse_pid(const char *s)
     return (pid_t)pid;
 }
 
+static int real_proc(int fd, const char *root)
+{
+    struct statfs fs;
+    return !strcmp(root, "/proc") && !fstatfs(fd, &fs) && fs.f_type == 0x9fa0;
+}
+
+/* On procfs only, reject non-candidates by argv[0] before opening a
+ * directory. A possible game always goes through the pinned probe above. */
+static bool candidate(int fd, const struct dirent *e, game_match_fn matches, void *ctx)
+{
+    char path[32], cmd[256];
+    size_t len = strlen(e->d_name);
+    if (len + sizeof "/cmdline" > sizeof path) return true;
+    memcpy(path, e->d_name, len);
+    memcpy(path + len, "/cmdline", sizeof "/cmdline");
+    int c = openat(fd, path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (c < 0) return false;
+    ssize_t n;
+    do { n = read(c, cmd, sizeof cmd); } while (n < 0 && errno == EINTR);
+    close(c);
+    if (n <= 0) return false;
+    if (!memchr(cmd, 0, (size_t)n)) return (size_t)n < sizeof cmd;
+    return strchr(cmd, '.') && !strchr(cmd, ':') && matches(cmd, ctx);
+}
+
 const char *game_presence_update(struct game_presence *p, const char *proc_root, long long now_ms,
                                  game_match_fn matches, void *context)
 {
@@ -195,9 +221,10 @@ const char *game_presence_update(struct game_presence *p, const char *proc_root,
     p->pkg[0] = '\0';
     p->next_scan_ms = now_ms + MISS_SCAN_MS;
     if (!root) return NULL;
+    int filter = real_proc(dirfd(root), proc_root);
     for (struct dirent *e; (e = readdir(root));) {
         pid_t pid = parse_pid(e->d_name);
-        if (pid <= 1) continue;
+        if (pid <= 1 || (filter && !candidate(dirfd(root), e, matches, context))) continue;
         unsigned long long start = probe(dirfd(root), e->d_name, pkg, 0, NULL, matches, context);
         if (!start) continue;
         p->pid = pid;

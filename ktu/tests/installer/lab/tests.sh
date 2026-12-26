@@ -149,16 +149,24 @@ verify_fc() {
   for f in ABS-LICENSE NOTICE.smart.md service.sh bin/powerd bin/apkicon bin/applabel.dex app/freqcap.apk app/version app/version_name app/api.sh powerd.sh uninstall.sh updatelog.txt; do match_fc "$FC_REF/$f" "$T/$f"; done
   tr -d '\r' < "$FC_REF/games.txt" > "$FC_DIR/games" || fail games
   if [ -d "$FC_DIR/old" ]; then
-    for f in powerd.conf app_policies.tsv run/smart-model; do
+    for f in app_policies.tsv run/smart-model; do
       match_fc "$FC_DIR/old/$f" "$T/$f"; match_fc "$FC_DIR/old/$f" "$O/$f"
     done
+    match_fc "$FC_DIR/old/powerd.conf" "$O/powerd.conf"
+    match_fc "$FC_DIR/old/powerd.conf" "$T/powerd.conf.prev"
+    grep -qxF 'enabled=1' "$T/powerd.conf" && grep -qxF '# saved by user 1416' "$T/powerd.conf" || fail old_config
     match_fc "$FC_DIR/old/games.txt" "$O/games.txt"
-    match_fc "$FC_REF/powerd.conf" "$T/powerd.conf.bak"
+    grep -qxF 'KTU_PROFILE=_generic:balanced' "$T/powerd.conf.bak" || fail stock_backup
+    grep -qxF 'CPU_PCT_BIG=75' "$T/powerd.conf.bak" || fail balanced_backup
     printf 'org.example.fc.one\norg.example.fc.two\n' >> "$FC_DIR/games"
   else
-    tr -d '\r' < "$FC_REF/powerd.conf" > "$FC_DIR/default" || fail default
-    match_fc "$FC_DIR/default" "$T/powerd.conf"
+    grep -qxF 'GPU_CAP_ENABLED=0' "$T/powerd.conf" || fail gpu_switch
+    grep -qxF 'LIMIT_MODE=advanced' "$T/powerd.conf" || fail mode
   fi
+  grep -qxF 'KTU_PROFILE=_generic:balanced' "$T/powerd.conf" || fail soc
+  grep -qxF 'APP_CAP_MEDIA=57,62,66,76,47' "$T/powerd.conf" || fail media
+  grep -qxF 'CPU_PCT_BIG=75' "$T/powerd.conf" || fail big
+  grep -qxF 'SCENE_MEDIA_PCT=100' "$T/powerd.conf" || fail scale
   match_fc "$FC_DIR/games" "$T/games.txt"
   grep -q '^UI ' "$FC_LOG" || fail no_ui
   # Allow a two-line legend. A second identical prompt, or a listener

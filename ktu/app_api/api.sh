@@ -67,18 +67,8 @@ _conf_read() {
 }
 CONF_KEYS="LIMIT_MODE INTERVAL CPU_PCT_BIG CPU_PCT_MID2 CPU_PCT_MID CPU_PCT_LITTLE WALT_CAP_ENABLED GPU_CAP_ENABLED GPU_PCT SMART_LEARN SMART_EM SMART_PASSIVE SCENE_ENABLED SCENE_STATIC_PCT SCENE_MEDIA_PCT SCENE_MUSIC_PCT SCENE_SOCIAL_PCT SCENE_READING_PCT SCENE_NAV_PCT SCENE_CAMERA_PCT"
 
-# GET is read-only; defaults match the running core, not obsolete policy knobs.
-_conf_default() {
-  case "$1" in
-    LIMIT_MODE) echo advanced ;; WALT_CAP_ENABLED) echo 1 ;; INTERVAL) echo 3 ;;
-    GPU_CAP_ENABLED) echo 0 ;; GPU_PCT) echo 70 ;; SMART_LEARN) echo 1 ;; SMART_EM) echo off ;; SMART_PASSIVE) echo 0 ;;
-    CPU_PCT_BIG) echo 44 ;; CPU_PCT_MID2) echo 50 ;; CPU_PCT_MID) echo 48 ;; CPU_PCT_LITTLE) echo 60 ;;
-    SCENE_ENABLED) echo 0 ;; SCENE_STATIC_PCT) echo 100 ;;
-    SCENE_MEDIA_PCT) echo 60 ;; SCENE_MUSIC_PCT) echo 40 ;; SCENE_SOCIAL_PCT) echo 55 ;;
-    SCENE_READING_PCT) echo 45 ;; SCENE_NAV_PCT) echo 65 ;; SCENE_CAMERA_PCT) echo 80 ;;
-    *) : ;;
-  esac
-}
+# GET uses one config snapshot and one awk. Keep the fallback keys explicit.
+CONF_DEFAULTS='LIMIT_MODE=advanced INTERVAL=3 WALT_CAP_ENABLED=1 GPU_CAP_ENABLED=0 GPU_PCT=70 SMART_LEARN=1 SMART_EM=off SMART_PASSIVE=0 CPU_PCT_BIG=44 CPU_PCT_MID2=50 CPU_PCT_MID=48 CPU_PCT_LITTLE=60 SCENE_ENABLED=0 SCENE_STATIC_PCT=100 SCENE_MEDIA_PCT=60 SCENE_MUSIC_PCT=40 SCENE_SOCIAL_PCT=55 SCENE_READING_PCT=45 SCENE_NAV_PCT=65 SCENE_CAMERA_PCT=80'
 
 # Serialize config and strategy writes.
 CFG_LOCK="$RUN_DIR/.cfg.lock"
@@ -95,24 +85,39 @@ cfg_lock() {
 cfg_unlock() { rmdir "$CFG_LOCK" 2>/dev/null || :; trap - EXIT HUP INT TERM; }
 
 cmd_conf_get() {
-  local k v first=1
-  printf '{'
-  for k in $CONF_KEYS; do
-    v=$(_conf_read "$k") || v=$(_conf_default "$k")
-    case "$k:$v" in
-      LIMIT_MODE:scene) v=advanced ;;
-      SMART_EM:observe|SMART_EM:apply|SMART_EM:compat|SMART_EM:auto) ;;
-      SMART_EM:*) v=off ;;
-      GPU_PCT:*) case "$v" in ''|*[!0-9]*) v=70 ;; esac
-        if [ "${#v}" -gt 3 ] || [ "$v" -lt 1 ] || [ "$v" -gt 100 ]; then v=70; fi ;;
-      GPU_CAP_ENABLED:1|SMART_PASSIVE:1) ;;
-      GPU_CAP_ENABLED:*|SMART_PASSIVE:*) v=0 ;;
-    esac
-    [ "$first" = 1 ] || printf ','
-    first=0
-    printf '"%s":"%s"' "$k" "$(jesc "$v")"
-  done
-  printf '}\n'
+  local input="$CONF"
+  [ -f "$input" ] && [ -r "$input" ] || input=/dev/null
+  LC_ALL=C awk -v keys="$CONF_KEYS" -v defaults="$CONF_DEFAULTS" '
+    function trim(s) { gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s }
+    function j(s,    i,c,out) {
+      gsub(/[\001-\037]/," ",s)
+      for (i=1;i<=length(s);i++) {
+        c=substr(s,i,1); if (c=="\"" || c=="\\") out=out "\\"; out=out c
+      }
+      return out
+    }
+    BEGIN {
+      n=split(keys,key," "); m=split(defaults,def," ")
+      for (i=1;i<=m;i++) { split(def[i],a,"="); value[a[1]]=a[2] }
+    }
+    index($0,"=") {
+      sep=index($0,"="); k=trim(substr($0,1,sep-1)); if (!(k in value)) next
+      v=substr($0,sep+1); sub(/#.*/,"",v); v=trim(v); q=substr(v,1,1)
+      if (length(v)>=2 && (q=="\"" || q==sprintf("%c",39)) && substr(v,length(v),1)==q) v=substr(v,2,length(v)-2)
+      value[k]=v
+    }
+    END {
+      printf "{"
+      for (i=1;i<=n;i++) {
+        k=key[i]; v=value[k]
+        if (k=="LIMIT_MODE" && v=="scene") v="advanced"
+        if (k=="SMART_EM" && v !~ /^(observe|apply|compat|auto)$/) v="off"
+        if (k=="GPU_PCT" && (v !~ /^[0-9]+$/ || length(v)>3 || v+0<1 || v+0>100)) v="70"
+        if ((k=="GPU_CAP_ENABLED" || k=="SMART_PASSIVE") && v !~ /^1$/) v="0"
+        printf "%s\"%s\":\"%s\"", (i>1?",":""), k, j(v)
+      }
+      print "}"
+    }' "$input"
 }
 
 # Caller holds the configuration lock throughout the transaction.
@@ -320,7 +325,14 @@ cmd_about() {
 
 # @KTU_TELEMETRY@
 
+# @KTU_SOC@
+# @KTU_CAPS@
+# @KTU_PROFILE_API@
+
 case "${1:-}" in
+  soc_profile) ktu_soc_profile "${2:-balanced}" ;;
+  soc_apply) ktu_write_profile "${2:-balanced}" manual ;;
+  soc_migrate) ktu_write_profile balanced migrate ;;
   status) cmd_status ;;
   energy_plan)
     "$MODDIR/bin/powerd" --help | grep -q -F -e '--energy-plan' || err '核心不支持能量模型预览'

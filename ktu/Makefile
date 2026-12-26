@@ -33,6 +33,8 @@ test: $(TOOL)
 	"$$d/test_smart_sample"; \
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_smart_runtime" tests/test_smart_runtime.c $(filter-out src/ktuned_powerd.c src/smart_sample.c,$(SRC)); \
 	"$$d/test_smart_runtime"; \
+	$(CC) $(CFLAGS) -Werror -o "$$d/test_app_caps" tests/test_app_caps.c $(filter-out src/smart_sample.c,$(CORE_SUPPORT_SRC)); \
+	"$$d/test_app_caps"; \
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_no_interactive" tests/test_no_interactive_multiplier.c $(CORE_SUPPORT_SRC); \
 	"$$d/test_no_interactive"; \
 	$(CC) $(CFLAGS) -Werror -o "$$d/test_foreground" tests/test_foreground.c $(CORE_SUPPORT_SRC); \
@@ -41,6 +43,8 @@ test: $(TOOL)
 	"$$d/test_log_guard"; \
 	$(CC) $(CFLAGS) -Werror -Wl,--wrap=clock_gettime,--wrap=rename,--wrap=open -o "$$d/test_node_guard" tests/test_node_guard.c $(CORE_SUPPORT_SRC); \
 	"$$d/test_node_guard" 300
+	python3 tests/test_soc_profile.py
+	python3 tests/test_app_profiles.py
 	CC="$(CC)" python3 tests/test_energy.py
 	CC="$(CC)" python3 tests/test_em_compat.py
 	CC="$(CC)" python3 tests/test_power_observe.py

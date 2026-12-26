@@ -13,6 +13,7 @@
 #include <time.h>
 #include <dirent.h>
 #include <sys/inotify.h>
+#include <poll.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -65,6 +66,8 @@ enum limit_mode { LIMIT_ADVANCED, LIMIT_BASIC, LIMIT_OFF, LIMIT_SMART };
 struct conf {
     int interval_sec;
     int pct_big, pct_mid2, pct_mid, pct_little;
+    int soc_layout; /* Profiles: three clusters use MID, legacy uses MID2. */
+    int app_percent[APP_STRATEGY_COUNT][5]; /* big/mid2/mid/little/GPU */
     int dry_run;
     char config[256];
     char module_dir[256];
@@ -541,6 +544,22 @@ static int gpu_pct_value(const char *value)
     return end != value && !*end && n >= 1 && n <= 100 ? (int)n : 70;
 }
 
+/* Each row is an absolute hardware percentage, not a multiplier of the
+ * global cap. Reject the entire row on malformed or missing fields. */
+static void parse_app_cap(const char *v, int out[5])
+{
+    int row[5];
+    memset(out, 0, sizeof row);
+    for (int i = 0; i < 5; ++i) {
+        size_t digits = strspn(v, "0123456789");
+        if (!digits || digits > 3 || v[digits] != (i == 4 ? '\0' : ',')) return;
+        row[i] = atoi(v);
+        if (row[i] < 1 || row[i] > 100) return;
+        v += digits + 1;
+    }
+    memcpy(out, row, sizeof row);
+}
+
 static void load_conf(const char *path, struct conf *c)
 {
     FILE *f = fopen(path, "r");
@@ -548,7 +567,12 @@ static void load_conf(const char *path, struct conf *c)
     int walt_cap_enabled = 1, gpu_cap_enabled = 0, gpu_pct = 70, smart_learning_off = 0;
     enum limit_mode mode = LIMIT_ADVANCED;
     enum em_mode energy = EM_OFF;
-    int passive = 0;
+    int passive = 0, soc_layout = 0;
+    int caps[APP_STRATEGY_COUNT][5] = {{0}};
+    static const char *const keys[] = {
+        [APP_MEDIA] = "MEDIA", [APP_MUSIC] = "MUSIC", [APP_SOCIAL] = "SOCIAL",
+        [APP_READING] = "READING", [APP_NAVIGATION] = "NAV", [APP_CAMERA] = "CAMERA"
+    };
     int have_fg_ignore = 0;
     char line[8192];
     while (fgets(line, sizeof line, f)) {
@@ -565,6 +589,11 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "CPU_PCT_MID")) c->pct_mid = atoi(v);
         else if (!strcmp(k, "CPU_PCT_LITTLE")) c->pct_little = atoi(v);
         else if (!strcmp(k, "SCENE_ENABLED")) c->scene_enabled = atoi(v);
+        else if (!strcmp(k, "KTU_SOC_LAYOUT")) soc_layout = !strcmp(v, "1");
+        else if (!strncmp(k, "APP_CAP_", 8)) {
+            for (int j = APP_MEDIA; j <= APP_CAMERA; ++j)
+                if (!strcmp(k + 8, keys[j])) parse_app_cap(v, caps[j]);
+        }
         else if (!strcmp(k, "LIMIT_MODE")) {
             if (!strcmp(v, "off")) mode = LIMIT_OFF;
             else if (!strcmp(v, "smart")) mode = LIMIT_SMART;
@@ -596,6 +625,8 @@ static void load_conf(const char *path, struct conf *c)
         c->walt_cap_enabled = walt_cap_enabled;
         c->gpu_cap_enabled = gpu_cap_enabled;
         c->gpu_pct = gpu_pct;
+        c->soc_layout = soc_layout;
+        memcpy(c->app_percent, caps, sizeof caps);
         c->smart_learning_off = smart_learning_off;
         if (c->energy != energy || c->limit_mode != mode) {
             g_em_window = (struct em_window){0};
@@ -836,8 +867,11 @@ static bool is_background_game(const char *pkg, void *unused)
     return app_policies_find(&g_app_policies, pkg) == APP_GAME && !foreground_blacklisted(pkg);
 }
 
+static enum app_strategy g_app_scope;
+
 static int scene_pct(void)
 {
+    g_app_scope = APP_DEFAULT;
     snprintf(g_scene_name, sizeof g_scene_name, "interactive");
     g_game_pkg[0] = '\0';
     const char *pkg = g_fg;
@@ -887,8 +921,18 @@ static int scene_pct(void)
     case APP_CAMERA: name = "camera"; pct = g_scene.camera_pct; break;
     default: break;
     }
-    if (name) snprintf(g_scene_name, sizeof g_scene_name, "%s", name);
+    if (name) {
+        snprintf(g_scene_name, sizeof g_scene_name, "%s", name);
+        if (g_c.app_percent[strategy][0]) g_app_scope = strategy;
+        /* A corrupt new-format row must not re-enable compounded limits. */
+        else if (g_c.soc_layout) return 100;
+    }
     return pct;
+}
+
+static int effective_gpu_pct(void)
+{
+    return g_app_scope != APP_DEFAULT ? g_c.app_percent[g_app_scope][4] : g_c.gpu_pct;
 }
 
 enum cluster_slot { CL_BIG, CL_MID2, CL_MID, CL_LITTLE };
@@ -896,6 +940,7 @@ static enum cluster_slot cluster_slot_for_index(int idx, int total)
 {
     if (total <= 1 || idx == total - 1) return CL_BIG;
     if (idx == 0) return CL_LITTLE;
+    if (total == 3 && g_c.soc_layout) return CL_MID;
     if (idx == total - 2) return g_c.pct_mid2 ? CL_MID2 : CL_MID;
     if (idx == total - 3) return CL_MID;
     return CL_LITTLE;
@@ -991,7 +1036,7 @@ static enum em_action energy_decision(void)
     const struct smart_sample *s = &g_smart_sample;
     g_em_compat_ready = g_em_compat_candidates = g_em_compat_selected = g_em_streak = 0;
     g_em_reason = NULL;
-    if (g_c.limit_mode != LIMIT_SMART || g_c.energy == EM_OFF) g_em_reason = "off";
+    if (g_c.limit_mode != LIMIT_SMART || g_c.energy == EM_OFF || g_app_scope) g_em_reason = "off";
     else if (!g_screen_confirmed || !g_screen_on) g_em_reason = "screen";
     else if (s->game || s->exempt) g_em_reason = "exempt";
     else if (!g_fg_confirmed_for_game || g_app_policies_failed || !g_fg[0]) g_em_reason = "foreground";
@@ -1088,6 +1133,7 @@ static void auto_candidate(struct policy *p, const struct em_curve *curve, enum 
     if (p->auto_count < EM_AUTO_SAMPLES) ++p->auto_count;
 }
 
+static int g_notification;
 static void compute_limits(void)
 {
     int scene = scene_pct();
@@ -1095,12 +1141,18 @@ static void compute_limits(void)
     if (g_c.limit_mode == LIMIT_SMART) {
         int exempt = !strcmp(g_scene_name, "blacklist");
         int game = !strcmp(g_scene_name, "game");
-        struct smart_sample sample = smart_sample_read(&g_smart_sampler, boottime_ms(),
-                                                       poll_interval(), g_screen_on, game, exempt);
-        sample.skip_learning = g_screen_on && !g_fg[0];
-        sample.learning_off = g_c.smart_learning_off;
-        g_smart_sample = sample;
-        g_smart_decision = smart_policy_tick(&g_smart, &sample);
+        if (g_notification && g_smart_sample.ms && !game && !exempt && g_screen_on &&
+            !g_smart_sample.game && !g_smart_sample.exempt && g_smart_sample.screen_on) {
+            /* An app boundary cannot inherit earlier EM evidence. */
+            g_em_window = (struct em_window){0};
+        } else {
+            struct smart_sample sample = smart_sample_read(&g_smart_sampler, boottime_ms(),
+                                                           poll_interval(), g_screen_on, game, exempt);
+            sample.skip_learning = g_screen_on && !g_fg[0];
+            sample.learning_off = g_c.smart_learning_off;
+            g_smart_sample = sample;
+            g_smart_decision = smart_policy_tick(&g_smart, &sample);
+        }
         g_smart_active = !game && !exempt && g_smart_decision.state != SMART_WAITING;
         if (!g_c.dry_run && g_smart.model_dirty && g_smart_path[0]) {
             char model[SMART_MODEL_BUFFER];
@@ -1108,17 +1160,30 @@ static void compute_limits(void)
                 g_smart.model_dirty = 0;
         }
     }
+    /* Application rows replace, rather than multiply or clamp to, the
+     * global profile. Keep sampling for a smooth return and the thermal veto.
+     * Never use a global EM suggestion as a second app limiter. */
+    if (g_app_scope != APP_DEFAULT) g_smart_active = 0;
     enum em_action energy = energy_decision();
+    if (g_notification) {
+        g_em_window = (struct em_window){0};
+        g_em_streak = 0;
+        energy = EM_BYPASS;
+    }
     for (int i = 0; i < g_npol; i++) {
-        int pct = pct_for_index(i, g_npol) * scene / 100;
+        int base = g_app_scope == APP_DEFAULT ? pct_for_index(i, g_npol) :
+                   g_c.app_percent[g_app_scope][cluster_slot_for_index(i, g_npol)];
+        int scale = scene < 1 ? 1 : scene > 100 ? 100 : scene;
+        int pct = base < 1 ? 1 : base > 100 ? scale : base * scale / 100;
         if (!strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist")) pct = 100;
         if (pct <= 0) pct = 1;
         if (pct > 100) pct = 100;
         unsigned long v = g_pol[i].avail_max * (unsigned long)pct / 100UL;
         unsigned long normal = g_pol[i].scene_limit = snap_limit(&g_pol[i], v);
-        /* Unverified samples fall back to this same scene cap. The user cap
-         * remains an upper bound; the adaptive policy may only tighten it. */
-        if (g_smart_active) {
+        /* Never tighten an independent app with a global load decision.
+         * A sustained thermal event is still allowed to reduce it. */
+        if (g_smart_active || (g_app_scope != APP_DEFAULT && g_c.limit_mode == LIMIT_SMART &&
+                               g_smart_decision.state == SMART_SUSTAINED)) {
             unsigned long dynamic = smart_decision_cap_khz(&g_smart_decision, i, g_npol, g_pol[i].avail_max);
             if (dynamic < v) v = dynamic;
         }
@@ -1155,7 +1220,8 @@ static void compute_limits(void)
     if (energy == EM_COMPARE && !g_em_compat_ready &&
         (g_c.energy == EM_COMPAT || (g_c.energy == EM_AUTO && !g_em_ready))) g_em_reason = "table";
 
-    observe_missing_domains();
+    if (!g_notification) observe_missing_domains();
+    else if (g_passive_enabled) po_clear(&g_passive, "guard");
 }
 
 #ifndef KTU_BACKLIGHT_ROOT
@@ -1540,12 +1606,12 @@ static int apply_gpu_cap(int live)
     int enable = live && g_c.gpu_cap_enabled && !exempt_scene();
     /* Foreground unknown is not a game. Keep an existing independent GPU
      * ceiling; a transient boost/min floor is handled inside gpu_cap_update. */
-    /* GPU percentage is global, not per foreground app; keep an external
-     * decision across ordinary app switches. An explicit re-enable or an
-     * exempt session starts a new ownership period. */
+    /* Retain yield across ordinary switches. App ceilings are percentages
+     * of the frequency table, not of the global cap. The journal, not
+     * the previous target, defines the upper restoration boundary. */
     char ctx[80];
     snprintf(ctx, sizeof ctx, "gpu|%d|%d|%d", g_c.limit_mode, enable, g_c.gpu_pct);
-    int rc = gpu_cap_update(&g_gpu_cap, enable, g_c.gpu_pct, ctx);
+    int rc = gpu_cap_update(&g_gpu_cap, enable, effective_gpu_pct(), ctx);
     if (rc > 0) {
         struct gpu_cap_reading result = gpu_cap_read(&g_gpu_cap);
         log_msg("GPU max %s：%lu Hz（%s）", !strcmp(result.state, "active") ? "生效" : "恢复",
@@ -1820,6 +1886,7 @@ static void publish_fg(const char *state)
              "status_schema=2\ncore_version=" KTU_VERSION "\n"
              "writer_pid=%d\nwriter_start=%llu\nwriter_boot_id=%s\n"
              "sampled_at_boottime_ms=%lld\nsample_interval_sec=%d\n"
+             "cap_scope=%s\ngpu_target_pct=%d\n"
              "state=%s\nfg=%s\nfg_src=%s\nscene=%s\nengine=bin\ngame_pkg=%s\nscreen=%s\nsoc=%s\n"
              "last_seen=%lld\nlimit_mode=%s\nwalt_cap_enabled=%d\nwalt_supported=%d\nwalt_state=%s\n"
              "walt_active_clusters=%u\nwalt_reason=%s\ngpu_result=%s\ngpu_supported=%d\ngpu_cap_enabled=%d\n"
@@ -1829,6 +1896,8 @@ static void publish_fg(const char *state)
              "smart_soc_mc=%d\nsmart_skin_mc=%d\nsmart_learning=%d\nsmart_reduced_policies=%d\n",
              live && g_writer_start ? (int)getpid() : 0, live ? g_writer_start : 0,
              g_boot_id, live ? boottime_ms() : 0LL, poll_interval(),
+             !live || exempt_scene() ? "none" : g_app_scope ? "app" : "global",
+             live && g_c.gpu_cap_enabled && !exempt_scene() ? effective_gpu_pct() : 0,
              status, fg, live ? g_fg_src : "", live ? g_scene_name : "", game ? g_game_pkg : "",
              g_screen_on ? "on" : "off", g_dev.soc, now_ms(), mode, g_c.walt_cap_enabled,
              walt_supported, walt, walt_active, reason, gpu, g_gpu_supported, g_c.gpu_cap_enabled,
@@ -1928,6 +1997,105 @@ static void publish_fg(const char *state)
         used += (size_t)n;
     }
     write_text(path, buf);
+}
+
+/* Watch containing directories: AtomicFile and API writes rename into place.
+ * Never watch run/ (our heartbeat), shared storage or sysfs. No auxiliary
+ * thread. Expiry/overflow/watch failure all fall back to a regular full tick. */
+struct watch_state {
+    int fd, module, hints;
+    long long retry;
+};
+static void close_watch(struct watch_state *w)
+{
+    if (w->fd >= 0) close(w->fd);
+    w->fd = w->module = w->hints = -1;
+}
+
+static void refresh_watch(struct watch_state *w)
+{
+    long long now = now_ms();
+    if ((w->module >= 0 && w->hints >= 0) || now < w->retry) return;
+    w->retry = now + 30000;
+    if (w->fd < 0) w->fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+    if (w->fd < 0) return;
+    unsigned mask = IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE | IN_MOVED_FROM |
+                    IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR | IN_DONT_FOLLOW;
+    if (w->module < 0) w->module = inotify_add_watch(w->fd, g_c.module_dir, mask);
+    if (w->hints < 0) {
+        char dir[] = KTU_FG_APP;
+        char *end = strrchr(dir, '/');
+        if (end) *end = 0;
+        w->hints = inotify_add_watch(w->fd, end ? dir : ".", mask);
+    }
+    if (w->module < 0 && w->hints < 0) close_watch(w);
+}
+
+static const char *leaf(const char *s)
+{
+    const char *p = strrchr(s, '/');
+    return p ? p + 1 : s;
+}
+
+enum { DIRTY_DATA = 1, DIRTY_HINT = 2 };
+static int drain_watch(struct watch_state *w)
+{
+    char buf[2048] __attribute__((aligned(__alignof__(struct inotify_event))));
+    int flags = 0;
+    /* Bound work even if a writer floods the directory. */
+    for (int batch = 0; batch < 4; ++batch) {
+        ssize_t n = read(w->fd, buf, sizeof buf);
+        if (n < 0 && (errno == EAGAIN || errno == EINTR)) return flags;
+        if (n <= 0) break;
+        for (size_t pos = 0; pos + sizeof(struct inotify_event) <= (size_t)n;) {
+            const struct inotify_event *ev = (const void *)(buf + pos);
+            pos += sizeof *ev + ev->len;
+            if (pos > (size_t)n || (ev->mask & (IN_IGNORED | IN_Q_OVERFLOW | IN_DELETE_SELF | IN_MOVE_SELF))) {
+                close_watch(w);
+                return DIRTY_DATA;
+            }
+            if (!ev->len || (ev->mask & IN_ISDIR)) continue;
+            if (ev->wd == w->hints && !strcmp(ev->name, leaf(KTU_FG_APP))) flags |= DIRTY_HINT;
+            if (ev->wd == w->module && (!strcmp(ev->name, leaf(g_c.config)) ||
+                !strcmp(ev->name, "games.txt") || !strcmp(ev->name, "app_policies.tsv"))) flags |= DIRTY_DATA;
+        }
+    }
+    close_watch(w);
+    return DIRTY_DATA;
+}
+
+static int hint_changed(void)
+{
+    char pkg[512];
+    int ok = !read_fresh_push(KTU_FG_APP, FG_PRIVATE_TTL_MS, pkg, sizeof pkg);
+    int before = !strcmp(g_fg_src, "freqcap_accessibility");
+    return ok != before || (ok && strcmp(pkg, g_fg));
+}
+
+static void wait_tick(struct watch_state *w, long long deadline, long long last_tick)
+{
+    int dirty = 0;
+    while (!g_stop) {
+        long long now = now_ms();
+        if (now >= deadline) break;
+        /* Coalesce notification bursts. Repeated identical private hints
+         * must not emit a heartbeat, sample sensors, or postpone a tick. */
+        if (dirty && now >= last_tick + 120) {
+            if ((dirty & DIRTY_DATA) || hint_changed()) break;
+            dirty = 0;
+        }
+        long long until = dirty && last_tick + 120 < deadline ? last_tick + 120 : deadline;
+        struct pollfd p = {.fd = w->fd, .events = POLLIN};
+        int rc = poll(&p, 1, (int)(until - now));
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc < 0 || (p.revents & (POLLHUP | POLLERR | POLLNVAL))) {
+            close_watch(w);
+            struct timespec delay = {.tv_sec = (deadline - now)/1000, .tv_nsec = (deadline-now)%1000 * 1000000};
+            while (!g_stop && nanosleep(&delay, &delay) != 0 && errno == EINTR) {}
+            break;
+        }
+        if (rc && (p.revents & POLLIN)) dirty |= drain_watch(w);
+    }
 }
 
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -2157,6 +2325,7 @@ int main(int argc, char **argv)
         log_msg("智能模型无效，使用中性初始状态");
     g_screen_on = screen_is_on();
     detect_foreground(); compute_limits(); init_walt_cap(); init_gpu_cap();
+    struct watch_state watch = {.fd = -1, .module = -1, .hints = -1};
     int rc = 0;
     if (stop_request || g_c.limit_mode == LIMIT_OFF || g_stop) goto stopped;
     if (!g_npol && !g_gpu_supported) { log_msg("未找到可用 CPU 或 GPU 限频节点"); rc = 1; goto stopped; }
@@ -2171,8 +2340,12 @@ int main(int argc, char **argv)
     g_watch_game_presence = 1;
     log_msg("守护已启动 mode=%s policies=%d interval=%ds fg=%s(%s) scene=%s", mode_name(g_c.limit_mode),
             g_npol, g_c.interval_sec, *g_fg ? g_fg : "-", *g_fg_src ? g_fg_src : "-", g_scene_name);
-    long long next_check = 0;
+    long long next_check = 0, due = 0;
     while (!g_stop) {
+        refresh_watch(&watch);
+        long long began = now_ms();
+        int early = began < due;
+        int old_interval = poll_interval();
         struct stat st;
         if (stat(g_c.config, &st) == 0 && config_stamp(&st) != g_config_stamp) {
             g_config_stamp = config_stamp(&st);
@@ -2182,6 +2355,7 @@ int main(int argc, char **argv)
                 log_msg("模式切换 %s -> %s", mode_name(old_mode), mode_name(g_c.limit_mode));
                 smart_policy_reset(&g_smart);
                 memset(&g_smart_sampler, 0, sizeof g_smart_sampler);
+                g_smart_sample = (struct smart_sample){0};
             }
             ++g_config_generation;
         }
@@ -2189,6 +2363,7 @@ int main(int argc, char **argv)
         g_screen_on = screen_is_on(); reload_app_policies(); detect_foreground();
         char previous_scene[sizeof g_scene_name];
         snprintf(previous_scene, sizeof previous_scene, "%s", g_scene_name);
+        g_notification = early;
         compute_limits();
         if (strcmp(previous_scene, g_scene_name))
             log_msg("场景切换 %s -> %s (fg=%s)", previous_scene, g_scene_name, *g_fg ? g_fg : "-");
@@ -2206,12 +2381,12 @@ int main(int argc, char **argv)
             if (*g_log_path && stat(g_log_path, &st) == 0 && st.st_size > 512 * 1024)
                 rotate_log();
         }
-        int seconds = poll_interval();
-        /* A termination signal interrupts this wait. */
-        struct timespec delay = { .tv_sec = seconds };
-        while (!g_stop && nanosleep(&delay, &delay) != 0 && errno == EINTR) {}
+        if (!early || old_interval != poll_interval())
+            due = now + 1000LL * poll_interval();
+        wait_tick(&watch, due, began);
     }
 stopped:
+    close_watch(&watch);
     g_log_stopping = 1;
     if (apply_walt_cap(0) != 0) rc = 1;
     if (apply_gpu_cap(0) != 0) rc = 1;

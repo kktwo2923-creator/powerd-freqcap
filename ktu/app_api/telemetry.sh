@@ -77,6 +77,7 @@ read_runtime_sample() {
       walt_state) _walt_state=$v ;; walt_reason) _walt_reason=$v ;; walt_active_clusters) _walt_n=$v ;;
       gpu_result) _gpu=$v ;; gpu_supported) _gpu_supported=$v ;; gpu_cap_enabled) _gpu_enabled=$v ;;
       gpu_pct) _gpu_pct=$v ;; gpu_state) _gpu_state=$v ;; gpu_current_hz) _gpu_current=$v ;; gpu_cap_hz) _gpu_cap=$v ;;
+      cap_scope) _scope=$v ;; gpu_target_pct) _gpu_target=$v ;;
       smart_state) _smart_state=$v ;; smart_alpha) _smart_alpha=$v ;;
       smart_confidence) _smart_confidence=$v ;; smart_bucket) _smart_bucket=$v ;;
       smart_cpu_pct) _smart_cpu=$v ;; smart_cpu_peak_pct) _smart_peak=$v ;; smart_gpu_pct) _smart_gpu=$v ;;
@@ -152,7 +153,7 @@ clear_runtime_sample() {
 }
 
 cmd_status() (
-  local mode w g pct version version_code caps
+  local mode w g pct version version_code caps _scope=none _gpu_target=0
   local cfg
   cfg=$(read_status_config) || err '无法读取模块配置'
   IFS=' ' read -r mode w g pct <<EOF
@@ -210,6 +211,10 @@ EOF
     "$_core_version" "$(json_number "$version_code" 9)" "$_runtime" "$_state" "$_alive" "$_paused" "$_pid" "$(read_saved_mode "$mode")" "$_run_mode"
   printf '"sampled_at_boottime_ms":%s,"sample_interval_sec":%s,"last_seen":"%s","screen":"%s","scene":"%s","soc":"%s","fg":"%s","fg_src":"%s","game_pkg":"%s","engine":"bin",' \
     "$(json_number "$_sample_ms" 16)" "$(json_number "$_interval" 2)" "$_last" "$_screen" "$_scene" "$(jesc "$_soc")" "$_fg" "$_fg_src" "$_game"
+  if [ "$_runtime" != current ]; then _scope=none; _gpu_target=0; fi
+  case "$_scope" in app|global|none) ;; *) _scope=none ;; esac
+  if ! valid_dec "$_gpu_target" 3 || [ "$_gpu_target" -gt 100 ]; then _gpu_target=0; fi
+  printf '"cap_scope":"%s","gpu_target_pct":%s,' "$_scope" "$_gpu_target"
   case "$_em_mode" in off|observe|apply|compat|auto) ;; *) _em_mode= ;; esac
   case "$_em_reason" in off|screen|exempt|foreground|sampling|no_model|all_native|interval|power|sensor|thermal|load|warming|no_step|table|observe|selected|blocked|stabilizing|unconfirmed|verified) ;; *) _em_reason= ;; esac
   if [ "$_em_mode" != auto ]; then _auto_streak=; _auto_applied=; fi

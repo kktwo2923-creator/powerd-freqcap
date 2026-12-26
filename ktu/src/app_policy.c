@@ -15,12 +15,19 @@
 #define MAX_ROWS 32768U
 #define MAX_FILE_SIZE (2 * 1024 * 1024)
 
-struct app_policy_entry {
-    char pkg[MAX_PACKAGE + 1];
-    enum app_strategy strategy;
-    unsigned int rank;
-    size_t order;
+/* Stable pointers through vector growth and qsort. The pool belongs to a
+ * single snapshot, including rows subsequently masked by an override. */
+struct policy_strings {
+    struct policy_strings *prev;
+    size_t used;
+    char data[4000];
 };
+struct app_policy_entry {
+    const char *pkg;
+    unsigned short order;
+    unsigned char strategy, rank;
+};
+_Static_assert(MAX_ROWS <= 65536 && APP_STRATEGY_COUNT <= 256, "entry fields");
 
 static const char *const names[APP_STRATEGY_COUNT] = {
     "default", "game", "media", "music", "social", "reading", "navigation", "camera", "blacklist"
@@ -73,8 +80,18 @@ static int append(struct app_policies *p, const char *pkg, enum app_strategy s, 
         p->entries = more;
         p->capacity = next;
     }
+    size_t bytes = strlen(pkg) + 1;
+    struct policy_strings *pool = p->strings;
+    if (!pool || bytes > sizeof pool->data - pool->used) {
+        pool = malloc(sizeof *pool);
+        if (!pool) return -1;
+        pool->prev = p->strings;
+        pool->used = 0;
+        p->strings = pool;
+    }
     struct app_policy_entry *e = &p->entries[p->count];
-    strcpy(e->pkg, pkg);
+    e->pkg = memcpy(pool->data + pool->used, pkg, bytes);
+    pool->used += bytes;
     e->strategy = s;
     e->rank = explicit ? 0 : (unsigned int)s;
     e->order = p->count++;
@@ -179,6 +196,11 @@ static int compare(const void *left, const void *right)
 void app_policies_free(struct app_policies *p)
 {
     free(p->entries);
+    while (p->strings) {
+        struct policy_strings *pool = p->strings;
+        p->strings = pool->prev;
+        free(pool);
+    }
     *p = (struct app_policies){0};
 }
 
