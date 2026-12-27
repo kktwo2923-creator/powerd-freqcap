@@ -30,7 +30,7 @@ static void target(const char *pkg, const char *name, int low, int high, int gpu
 }
 int main(void)
 {
-    char dir[] = "/data/user/0/com.ktwo.a2agent/files/host-tools/tmp/ktuca-XXXXXX"; assert(mkdtemp(dir) && !chdir(dir));
+    char dir[] = "/tmp/ktuca-XXXXXX"; assert(mkdtemp(dir) && !chdir(dir));
     g_npol=2; g_pol[0].avail_max=3000000; g_pol[1].avail_max=4000000;
     g_screen_confirmed=g_screen_on=g_fg_confirmed_for_game=1; g_c.dry_run=1;
     put("conf","LIMIT_MODE=advanced\nSCENE_ENABLED=1\nKTU_SOC_LAYOUT=1\nCPU_PCT_BIG=58\n"

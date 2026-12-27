@@ -31,6 +31,22 @@ class OtaTest {
         assertEquals("/ota/dl/freqcap/发布包.zip", update.url.path)
     }
 
+    @Test fun numericReleaseWorksForBothPreFixAndFixClients() {
+        for (channel in Ota.Channel.values()) {
+            val module = channel == Ota.Channel.Module
+            val version = if (module) "v1.5.3" else "1.5.3"
+            val file = if (module) "freqcap-module-v1.5.3-1504-App1504.zip" else "freqcap-1.5.3-1504.apk"
+            val offer = sample(channel, 1504, version)
+                .put("url", "https://ktwo.top:8443/ota/dl/${channel.project}/$file")
+            for (old in listOf(1501, 1502, 1503)) {
+                val accepted = Ota.parse(channel, old, offer.toString())!!
+                assertEquals(1504, accepted.code)
+                assertEquals(version, accepted.version)
+            }
+            assertNull(Ota.parse(channel, 1504, offer.put("hasUpdate", false).toString()))
+        }
+    }
+
     @Test fun ignoresOldEqualAndServerDisabledVersions() {
         val channel = Ota.Channel.App
         val sample = sample(channel)

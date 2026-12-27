@@ -1940,11 +1940,19 @@ static void publish_fg(const char *state)
     int smart_live = g_c.limit_mode == LIMIT_SMART && live;
     int smart_reduced = 0;
     for (int i = 0; smart_live && i < g_npol; ++i) smart_reduced += g_pol[i].smart_reduced;
+    const int active = live && !exempt_scene();
+    const int gpu_enabled = active && g_gpu_supported && g_c.gpu_cap_enabled;
+    const unsigned long gpu_goal = gpu_enabled && g_scene_cap ? g_scene_cap[4] : 0;
+    int custom = gpu_goal != 0;
+    if (active && g_scene_cap) {
+        for (int i = 0; i < g_npol; ++i)
+            if (g_scene_cap[cluster_slot_for_index(i, g_npol)]) custom = 1;
+    }
     int n = snprintf(buf, sizeof buf,
              "status_schema=2\ncore_version=" KTU_VERSION "\n"
              "writer_pid=%d\nwriter_start=%llu\nwriter_boot_id=%s\n"
              "sampled_at_boottime_ms=%lld\nsample_interval_sec=%d\n"
-             "cap_scope=%s\ngpu_target_pct=%d\n"
+             "cap_scope=%s\ngpu_target_pct=%d\ngpu_target_hz=%lu\n"
              "state=%s\nfg=%s\nfg_src=%s\nscene=%s\nengine=bin\ngame_pkg=%s\nscreen=%s\nsoc=%s\n"
              "last_seen=%lld\nlimit_mode=%s\nwalt_cap_enabled=%d\nwalt_supported=%d\nwalt_state=%s\n"
              "walt_active_clusters=%u\nwalt_reason=%s\ngpu_result=%s\ngpu_supported=%d\ngpu_cap_enabled=%d\n"
@@ -1954,8 +1962,8 @@ static void publish_fg(const char *state)
              "smart_soc_mc=%d\nsmart_skin_mc=%d\nsmart_learning=%d\nsmart_reduced_policies=%d\n",
              live && g_writer_start ? (int)getpid() : 0, live ? g_writer_start : 0,
              g_boot_id, live ? boottime_ms() : 0LL, poll_interval(),
-             !live || exempt_scene() ? "none" : g_app_scope ? "app" : "global",
-             live && g_c.gpu_cap_enabled && !exempt_scene() ? effective_gpu_pct() : 0,
+             !active ? "none" : custom ? "scene" : g_app_scope ? "app" : "global",
+             gpu_enabled && !gpu_goal ? effective_gpu_pct() : 0, gpu_goal,
              status, fg, live ? g_fg_src : "", live ? g_scene_name : "", game ? g_game_pkg : "",
              g_screen_on ? "on" : "off", g_dev.soc, now_ms(), mode, g_c.walt_cap_enabled,
              walt_supported, walt, walt_active, reason, gpu, g_gpu_supported, g_c.gpu_cap_enabled,
