@@ -503,11 +503,8 @@ static struct claim observed(const struct claim *before, unsigned long live, con
     return *before;
 }
 
-static unsigned long target_for(const struct gpu_cap *gpu, int pct)
+static unsigned long target_for(const struct gpu_cap *gpu, unsigned long bound)
 {
-    unsigned long top = gpu->frequencies_hz[gpu->frequency_count - 1];
-    /* Split the multiply to avoid overflowing unsigned long. */
-    unsigned long bound = top / 100 * (unsigned long)pct + top % 100 * (unsigned long)pct / 100;
     for (size_t i = gpu->frequency_count; i; i--)
         if (gpu->frequencies_hz[i - 1] <= bound) return gpu->frequencies_hz[i - 1];
     return 0;
@@ -528,10 +525,10 @@ static ssize_t write_max(const struct gpu_cap *gpu, int fd, unsigned long value)
     return n == len ? 1 : n < 0 ? -1 : 0;
 }
 
-int gpu_cap_update(struct gpu_cap *gpu, int enable, int pct, const char *context)
+static int update_bound(struct gpu_cap *gpu, int enable, unsigned long bound, const char *context)
 {
-    if (!gpu || !gpu->initialized || !context || strlen(context) >= sizeof gpu->context ||
-        (enable && (pct < 1 || pct > 100))) return -1;
+    if (!gpu || !gpu->initialized || !gpu->frequency_count || !context ||
+        strlen(context) >= sizeof gpu->context) return -1;
     struct stat node, check;
     unsigned long live, min, after;
     struct claim old;
@@ -554,7 +551,7 @@ int gpu_cap_update(struct gpu_cap *gpu, int enable, int pct, const char *context
         if (commit(gpu, &node, &old) != 0) return -1;
     }
 
-    int limit = enable && pct != 100;
+    int limit = enable && bound < gpu->frequencies_hz[gpu->frequency_count - 1];
     const char *idle = enable ? "idle" : "disabled";
     if (!limit && old.phase == NONE) {
         gpu->state = idle;
@@ -562,7 +559,7 @@ int gpu_cap_update(struct gpu_cap *gpu, int enable, int pct, const char *context
     }
     unsigned long thermal = 0;
     if (read_min(gpu, &min) != 0 || (limit && read_thermal(gpu, &thermal) != 0)) return -1;
-    unsigned long target = limit ? target_for(gpu, pct) : 0;
+    unsigned long target = limit ? target_for(gpu, bound) : 0;
     if (limit && target <= min) {
         /* A transient boost is not a release request. In particular KGSL
          * clamps min_pwrlevel writes to the existing max: equal is effective.
@@ -628,6 +625,24 @@ int gpu_cap_update(struct gpu_cap *gpu, int enable, int pct, const char *context
     if (commit(gpu, &node, &applied) != 0) return -1;
     gpu->state = applied.phase == YIELDED ? "yielded" : applied.owned ? "active" : idle;
     return after == target && written == 1 ? 1 : -1;
+}
+
+int gpu_cap_update_hz(struct gpu_cap *gpu, int enable, unsigned long hz, const char *context)
+{
+    if (enable && !hz) return -1; /* callers must resolve fallbacks explicitly */
+    return update_bound(gpu, enable, hz, context);
+}
+
+int gpu_cap_update(struct gpu_cap *gpu, int enable, int pct, const char *context)
+{
+    unsigned long bound = 0;
+    if (enable) {
+        if (!gpu || !gpu->initialized || !gpu->frequency_count || pct < 1 || pct > 100) return -1;
+        unsigned long top = gpu->frequencies_hz[gpu->frequency_count - 1];
+        /* Split the multiply to avoid overflowing unsigned long. */
+        bound = top / 100 * (unsigned long)pct + top % 100 * (unsigned long)pct / 100;
+    }
+    return update_bound(gpu, enable, bound, context);
 }
 
 struct gpu_cap_reading gpu_cap_read(const struct gpu_cap *gpu)

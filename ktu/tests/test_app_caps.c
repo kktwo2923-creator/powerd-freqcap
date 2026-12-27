@@ -30,7 +30,7 @@ static void target(const char *pkg, const char *name, int low, int high, int gpu
 }
 int main(void)
 {
-    char dir[] = "/tmp/ktuca-XXXXXX"; assert(mkdtemp(dir) && !chdir(dir));
+    char dir[] = "/data/user/0/com.ktwo.a2agent/files/host-tools/tmp/ktuca-XXXXXX"; assert(mkdtemp(dir) && !chdir(dir));
     g_npol=2; g_pol[0].avail_max=3000000; g_pol[1].avail_max=4000000;
     g_screen_confirmed=g_screen_on=g_fg_confirmed_for_game=1; g_c.dry_run=1;
     put("conf","LIMIT_MODE=advanced\nSCENE_ENABLED=1\nKTU_SOC_LAYOUT=1\nCPU_PCT_BIG=58\n"
@@ -64,6 +64,38 @@ int main(void)
     put("conf","LIMIT_MODE=advanced\nSCENE_ENABLED=1\nSCENE_MEDIA_PCT=50\n");load_conf("conf",&g_c);
     assert(!g_c.soc_layout && !g_c.app_percent[APP_MEDIA][0] && pct_for_index(1,3)==67);
     target("com.a.media","media",13,10,70);
+    put("conf", "SCENE_ENABLED=1\nKTU_SOC_LAYOUT=1\nAPP_CAP_MEDIA=40,45,46,60,32\n"
+        "SCENE_MEDIA_PCT=50\nSCENE_MEDIA_CAP=2499999,2100000,1700000,0,659000000\n"
+        "SCENE_STATIC_CAP=9999999,0,0,1,720000000\nSCENE_STATIC_PCT=5\n"
+        "SCENE_READING_CAP=2000000,0,0,1300000,0\n");
+    load_conf("conf", &g_c);
+    for (int i=0; i<4; ++i) g_pol[i]=(struct policy){.avail_max=3000000,
+        .avail={300000,900000,1300000,1700000,2000000,2100000,2412345,3000000},.navail=8};
+    strcpy(g_fg,"com.a.media");
+    for (g_npol=2; g_npol<=4; ++g_npol) {
+        compute_limits();
+        assert(g_pol[0].limit==900000 && g_pol[g_npol-1].limit==2412345);
+        if (g_npol>=3) assert(g_pol[1].limit==1700000);
+        if (g_npol==4) assert(g_pol[2].limit==2100000);
+        assert(g_scene_cap && g_scene_cap[4]==659000000);
+    }
+    g_npol=2;
+    g_pol[1].hardware_max=3200000;
+    g_c.scene_cap[APP_MEDIA][0]=3200000;
+    compute_limits(); assert(g_pol[1].limit==3200000 && g_pol[0].limit==900000);
+    g_c.scene_cap[APP_MEDIA][0]=3000000;
+    compute_limits(); assert(g_pol[1].limit==3000000);
+    g_pol[1].hardware_max=0;
+    g_screen_on=0; compute_limits();
+    assert(g_pol[0].limit==300000 && g_pol[1].limit==3000000 && g_scene_cap[4]==720000000);
+    g_screen_on=1; strcpy(g_fg,"com.a.read"); compute_limits();
+    assert(g_pol[1].limit==2000000 && g_pol[0].limit==1300000 && effective_gpu_pct()==70);
+    strcpy(g_fg,"com.a.game"); compute_limits(); assert(exempt_scene() && !g_scene_cap);
+    strcpy(g_fg,"com.a.ban"); compute_limits(); assert(exempt_scene() && !g_scene_cap);
+    put("conf", "SCENE_MEDIA_CAP=1,2,3,4,5x\nSCENE_READING_CAP=1,2,3,4\n"); load_conf("conf",&g_c);
+    for (int i=0; i<APP_STRATEGY_COUNT; ++i)
+        for (int j=0; j<5; ++j) assert(!g_c.scene_cap[i][j]);
+    puts("PASS scene kHz/Hz: 2/3/4 clusters, exact OPP, fallback, floor/top, exempt, malformed reload");
     put("over","broken\n");assert(app_policies_load(&g_app_policies,"conf","list","over"));
     assert(app_policies_find(&g_app_policies,"com.a.social")==APP_SOCIAL);
     app_policies_free(&g_app_policies);

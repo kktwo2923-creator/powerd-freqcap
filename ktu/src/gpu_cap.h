@@ -40,6 +40,10 @@ int gpu_cap_init(struct gpu_cap *gpu, const char *ledger_path, const char *boot_
  * context 为稳定的策略身份（< GPU_CAP_CONTEXT_SIZE 字节），不应包含随轮询变化的值。
  * 返回 1: 确认 sysfs 写入，0: 未写，-1: 写入/恢复或账本未确认。 */
 int gpu_cap_update(struct gpu_cap *gpu, int enable, int pct, const char *context);
+/* 同样的账本、回读、温控、外部让步和最低频保护，但目标以 Hz 指定。
+ * 目标会向下吸附到频率表中的实际 OPP；0 仍表示没有可达的自定义目标，
+ * 不会被当作恢复请求。enable=0 时 hz 被忽略并恢复原始上限。 */
+int gpu_cap_update_hz(struct gpu_cap *gpu, int enable, unsigned long hz, const char *context);
 struct gpu_cap_reading gpu_cap_read(const struct gpu_cap *gpu);
 
 #endif

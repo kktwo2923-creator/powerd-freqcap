@@ -10,6 +10,19 @@ ktu_write_profile() {
   [ -f "$CONF" ] && [ ! -L "$CONF" ] || err '缺少普通配置文件'
   cfg_lock
   if [ "$how" = migrate ] && grep -q '^[[:space:]]*KTU_PROFILE=' "$CONF"; then
+    # Never reset custom rows or percentages on a profile upgrade.
+    local missing='' k
+    for k in $SCENE_CAP_KEYS; do
+      grep -q "^[[:space:]]*$k[[:space:]]*=" "$CONF" || missing="$missing $k"
+    done
+    if [ -n "$missing" ]; then
+      tmp=$(mktemp "$MODDIR/.profile.XXXXXX") || err '无法创建配置临时文件'
+      if ! awk -v keys="$missing" '{ print } END {
+          n=split(keys,a," "); for(i=1;i<=n;i++) print a[i] "=0,0,0,0,0"
+        }' "$CONF" > "$tmp" || ! chmod 0644 "$tmp" || ! mv -f "$tmp" "$CONF"; then
+        rm -f "$tmp"; err '补齐场景配置失败'
+      fi
+    fi
     cfg_unlock; echo kept; return 0
   fi
   profile=$(ktu_soc_profile "$mode") || err '芯片预设匹配失败'
@@ -43,6 +56,7 @@ ktu_write_profile() {
     }
     {
       k=$0; sub(/=.*/,"",k); gsub(/^[ \t]+|[ \t]+$/,"",k)
+      if(index($0,"=") && k ~ /^SCENE_(STATIC|MEDIA|SOCIAL|READING|MUSIC|NAV|CAMERA)_CAP$/) seen[k]=1
       if(index($0,"=") && (k in newval)) {
         v=substr($0,index($0,"=")+1); sub(/#.*/,"",v); gsub(/^[ \t]+|[ \t\r]+$/,"",v)
         old[k]=v; next
@@ -64,6 +78,13 @@ ktu_write_profile() {
         print k "=" newval[k]
       }
       for(i=1;i<=6;i++) print "APP_CAP_" sc[i] "=" app[i]
+      # Delegate topology and OPP discovery to the daemon. Zero columns
+      # keep the existing live percentages instead of freezing a guessed OPP.
+      sc[7]="STATIC"
+      for(i=1;i<=7;i++) {
+        k="SCENE_" sc[i] "_CAP"
+        if(!(k in seen)) print k "=0,0,0,0,0"
+      }
     }' "$CONF" > "$tmp" || ! chmod 0644 "$tmp" ||
       ! cp -f "$CONF" "$MODDIR/powerd.conf.prev" || ! mv -f "$tmp" "$CONF"; then
     rm -f "$tmp"; cfg_unlock; err '写入芯片配置失败'

@@ -29,12 +29,39 @@ object Fmt {
         else -> "${(khz / 1000.0).roundToInt()} MHz"
     }
 
-    /** 先做整数倍率，再按可用频点向下吸附；低于最低档时取最低档。 */
+    /** 兼容旧百分比场景配置：先计算目标，再按可用频点向下吸附。 */
     fun sceneCapKhz(cpu: CpuCluster, cpuPct: Int, multiplier: Int): Long {
         val freqs = cpu.freqs.filter { it > 0L }
         val max = freqs.maxOrNull() ?: cpu.maxKhz
         val target = max * (cpuPct * multiplier / 100).coerceIn(1, 100) / 100
         return freqs.filter { it <= target }.maxOrNull() ?: freqs.minOrNull() ?: target
+    }
+
+    /** 将用户输入的真实 CPU kHz 吸附到不高于目标的可用频点；0 表示自动回退。 */
+    fun sceneFrequencyKhz(cpu: CpuCluster, requestedKhz: Long): Long {
+        if (requestedKhz <= 0L) return 0L
+        val highest = cpu.ceilingKhz
+        if (highest <= 0L) return 0L
+        if (requestedKhz >= highest) return highest
+        val freqs = cpu.freqs.filter { it > 0L }
+        return freqs.filter { it <= requestedKhz }.maxOrNull() ?: freqs.minOrNull() ?: requestedKhz
+    }
+
+    /** Percentages are informational: save the exact integer, never a rounded percent. */
+    fun sceneLabel(frequency: Long, highest: Long, gpu: Boolean = false): String {
+        if (frequency <= 0L || highest <= 0L) return "无可用档位"
+        val mhz = java.math.BigDecimal.valueOf(frequency, if (gpu) 6 else 3).stripTrailingZeros().toPlainString()
+        val pct = if (frequency == highest) "100" else
+            java.math.BigDecimal.valueOf(frequency).movePointRight(2)
+                .divide(java.math.BigDecimal.valueOf(highest), 1, java.math.RoundingMode.DOWN)
+                .stripTrailingZeros().toPlainString()
+        return "$mhz MHz · $pct%"
+    }
+
+    /** 将用户输入的真实 GPU Hz 吸附到不高于目标的可用频点；0 表示自动回退。 */
+    fun sceneFrequencyHz(frequenciesHz: List<Long>, requestedHz: Long): Long {
+        if (requestedHz <= 0L) return 0L
+        return frequenciesHz.filter { it in 1L..requestedHz }.maxOrNull() ?: 0L
     }
 
     /** 簇 key → 中文标签。 */

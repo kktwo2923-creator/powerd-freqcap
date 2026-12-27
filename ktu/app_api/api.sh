@@ -70,6 +70,18 @@ CONF_KEYS="LIMIT_MODE INTERVAL CPU_PCT_BIG CPU_PCT_MID2 CPU_PCT_MID CPU_PCT_LITT
 # GET uses one config snapshot and one awk. Keep the fallback keys explicit.
 CONF_DEFAULTS='LIMIT_MODE=advanced INTERVAL=3 WALT_CAP_ENABLED=1 GPU_CAP_ENABLED=0 GPU_PCT=70 SMART_LEARN=1 SMART_EM=off SMART_PASSIVE=0 CPU_PCT_BIG=44 CPU_PCT_MID2=50 CPU_PCT_MID=48 CPU_PCT_LITTLE=60 SCENE_ENABLED=0 SCENE_STATIC_PCT=100 SCENE_MEDIA_PCT=60 SCENE_MUSIC_PCT=40 SCENE_SOCIAL_PCT=55 SCENE_READING_PCT=45 SCENE_NAV_PCT=65 SCENE_CAMERA_PCT=80'
 
+SCENE_CAP_KEYS='SCENE_STATIC_CAP SCENE_MEDIA_CAP SCENE_MUSIC_CAP SCENE_SOCIAL_CAP SCENE_READING_CAP SCENE_NAV_CAP SCENE_CAMERA_CAP'
+CONF_KEYS="$CONF_KEYS $SCENE_CAP_KEYS"
+for key in $SCENE_CAP_KEYS; do CONF_DEFAULTS="$CONF_DEFAULTS $key=0,0,0,0,0"; done
+# Read-only inputs for automatic previews. Do not allow conf_set to overwrite
+# the SoC defaults or make a saved scene depend on the global CPU slider.
+CONF_KEYS="$CONF_KEYS KTU_SOC_LAYOUT"
+CONF_DEFAULTS="$CONF_DEFAULTS KTU_SOC_LAYOUT=0"
+for kind in MEDIA MUSIC SOCIAL READING NAV CAMERA; do
+  CONF_KEYS="$CONF_KEYS APP_CAP_$kind"
+  CONF_DEFAULTS="$CONF_DEFAULTS APP_CAP_$kind=0,0,0,0,0"
+done
+
 # Serialize config and strategy writes.
 CFG_LOCK="$RUN_DIR/.cfg.lock"
 cfg_lock() {
@@ -140,6 +152,14 @@ cmd_conf_set() {
     SMART_EM) case "$v" in off|observe|apply|compat|auto) ;; *) err '能效策略非法（off/observe/apply/compat/auto）' ;; esac ;;
     WALT_CAP_ENABLED|GPU_CAP_ENABLED|SCENE_ENABLED|SMART_LEARN|SMART_PASSIVE) case "$v" in 0|1) ;; *) err "值非法（0/1）" ;; esac ;;
     INTERVAL) num=1; min=1; max=60 ;;
+    SCENE_*_CAP)
+      case "$k" in *[!A-Z_]*) err 'KTU 不支持此设置' ;; esac
+      case " $SCENE_CAP_KEYS " in *" $k "*) ;; *) err 'KTU 不支持此设置' ;; esac
+      case "$v" in ''|*[!0-9,]*|,*|*,|*,,*) err '需要五列非负整数' ;; esac
+      [ "${#v}" -le 54 ] && LC_ALL=C awk -v row="$v" 'BEGIN {
+        if (split(row,col,",")!=5) exit 1
+        for (i=1;i<=5;i++) if (length(col[i])>10) exit 1
+      }' || err '需要五列非负整数，每列最多十位' ;;
     CPU_PCT_BIG|CPU_PCT_MID2|CPU_PCT_MID|CPU_PCT_LITTLE|GPU_PCT|SCENE_*_PCT)
       case " $CONF_KEYS " in *" $k "*) num=1 ;; *) err "KTU 不支持此设置" ;; esac ;;
     *) err "KTU 不支持此设置" ;;

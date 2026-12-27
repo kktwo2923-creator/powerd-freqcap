@@ -123,7 +123,7 @@ internal fun SettingsScreen(vm: AppVm, recentTaskBusy: Boolean, onHideRecentTask
         SectionCard(modifier = Modifier.padding(top = 12.dp)) {
             ArrowPreference(
                 title = "限频模式",
-                summary = "$modeText · 「限频」含应用场景策略；「智能」使用 Kin / ABS 自适应",
+                summary = "$modeText · 「限频」含应用场景频率策略；「智能」使用 Kin / ABS 自适应",
                 onClick = { if (modeEditable) modeDialog = true },
             )
         }
@@ -231,7 +231,7 @@ internal fun SettingsScreen(vm: AppVm, recentTaskBusy: Boolean, onHideRecentTask
                     vm.applyLimitMode(mode)
                 })
             }
-            GlassDialogHint("「限频」按配置的 CPU / GPU 上限运行，可为各应用设置场景倍率。" +
+            GlassDialogHint("「限频」可按场景单独选择 CPU 和 GPU 频率上限。最高档表示不额外限频，不会强制满频。" +
                 (if (smartAvailable) "「智能」结合 Kin / ABS 的负载、温度和时段自适应调整上限；「关闭限频」停止守护。"
                 else "安装 v1.4.5 模块后可使用真正的「智能」；「关闭限频」停止守护。"))
         }

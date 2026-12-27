@@ -12,7 +12,7 @@ data class CpuOverviewRow(
     val capState: CpuCapState?,
 )
 
-/** 仅预估已保存的基础 CPU 上限，不叠加场景倍率，也不代表节点读回值。 */
+/** 仅预估已保存的基础 CPU 上限，不叠加场景实际频率目标，也不代表节点读回值。 */
 object CpuConfigEstimate {
     private val keys = mapOf(
         "little" to "CPU_PCT_LITTLE",

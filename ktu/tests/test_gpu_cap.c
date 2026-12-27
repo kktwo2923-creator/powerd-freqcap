@@ -437,6 +437,27 @@ int main(void)
 {
     test_probe();
     test_caps();
+    struct gpu_cap gpu;
+    reset(); devfreq(GPU);
+    put(GPU "/available_frequencies", "300000000 500000000 659000000 660000000 900000000\n");
+    init(&gpu);
+    assert(gpu_cap_update_hz(&gpu, 1, 0, "a") == -1 && !writes);
+    assert(gpu_cap_update_hz(&gpu, 1, 1, "a") == 0 && !writes);
+    status(&gpu, "floor", 900000000);
+    assert(gpu_cap_update_hz(&gpu, 1, 659000000, "a") == 1);
+    status(&gpu, "active", 659000000); /* no integer % selects this OPP */
+    init(&gpu);
+    assert(gpu_cap_update_hz(&gpu, 1, 659999999, "a") == 0);
+    assert(gpu_cap_update_hz(&gpu, 1, 999999999, "a") == 1);
+    status(&gpu, "idle", 900000000);
+    put(MAX, "500000000\n");
+    assert(gpu_cap_update_hz(&gpu, 1, 659000000, "a") == 0 && writes == 2);
+    status(&gpu, "idle", 500000000);
+    reset(); kgsl(); node_path=KGSL "/max_pwrlevel"; init(&gpu);
+    assert(gpu_cap_update_hz(&gpu, 1, 659000000, "a") == 1);
+    put(KGSL "/thermal_pwrlevel", "2\n");
+    assert(gpu_cap_update_hz(&gpu, 1, 659000000, "a") == 1);
+    status(&gpu, "yielded", 400000000);
     test_kgsl_boost();
     test_kgsl_floor_edges();
     test_kgsl_thermal();

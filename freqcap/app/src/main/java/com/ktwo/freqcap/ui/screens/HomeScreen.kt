@@ -142,7 +142,17 @@ fun HomeScreen(vm: AppVm) {
 
         SettingCard(title = "各簇 CPU 上限与实测", icon = Icons.Chip) {
             val rows = CpuConfigEstimate.overview(orig, clusters, telemetry)
-            CardDesc("配置上限＝已保存百分比对应的可用频点；普通应用不叠加额外倍率。明确场景/息屏或智能策略可进一步下调目标；节点上限/当前＝实际读回，亦可能由系统、温控或其他模块改写。")
+            CardDesc("全局上限按日用配置估算。命中场景时，以守护目标为准；节点上限和当前频率是设备读数，可能受系统和温控影响。")
+            when (liveStatus?.capScope) {
+                "app" -> CardDesc("生效策略：应用场景")
+                "scene" -> CardDesc("生效策略：自定义场景")
+                "global" -> CardDesc("生效策略：全局或息屏默认值")
+                "none" -> CardDesc("当前场景不额外限频")
+                else -> Unit
+            }
+            if (liveStatus != null && liveStatus.gpuTargetHz > 0L) {
+                CardDesc("GPU 场景目标：${Fmt.freqTextHz(liveStatus.gpuTargetHz)} · 节点上限：${Fmt.freqTextHz(liveStatus.gpuCapHz).ifBlank { "—" }}")
+            }
             if (liveStatus?.cpu.isNullOrEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 CardDesc(when {
@@ -160,8 +170,11 @@ fun HomeScreen(vm: AppVm) {
                 val configured = Fmt.freqTextKhz(row.configuredKhz ?: 0L).ifBlank { "未知" }
                 val percent = row.configuredPct?.let { "（配置 $it%）" }.orEmpty()
                 val source = if (row.configuredFromCore) "（守护报告）" else if (row.configuredKhz != null) "（本地估算）" else ""
-                CardDesc("配置上限：$configured$percent$source")
-                CardDesc("场景后目标：${Fmt.freqTextKhz(row.sceneTargetKhz ?: 0L).ifBlank { "—" }}")
+                CardDesc("全局上限：$configured$percent$source")
+                val top = clusters?.cpu?.firstOrNull { it.pol == row.pol }?.ceilingKhz ?: 0L
+                val target = row.sceneTargetKhz ?: 0L
+                val label = if (top > 0L && target > 0L) Fmt.sceneLabel(target, top) else Fmt.freqTextKhz(target)
+                CardDesc("守护目标：${label.ifBlank { "—" }}")
                 CardDesc("节点上限：${Fmt.freqTextKhz(row.nodeMaxKhz ?: 0L).ifBlank { "—" }} · 当前：${Fmt.freqTextKhz(row.currentKhz ?: 0L).ifBlank { "—" }}")
                 row.capState?.let { CardDesc(Fmt.cpuCapText(it)) }
             }
@@ -202,7 +215,7 @@ fun HomeScreen(vm: AppVm) {
         // ── 卡片：工作原理 ───────────────────────────────────────────────
         SettingCard(title = "工作原理", icon = Icons.Chip) {
             CardDesc(
-                "「限频」使用配置的 CPU / GPU 上限与应用场景倍率；「智能」在配置上限内，用 Kin / ABS 的负载与热状态自适应调整。上限不等于当前频率；游戏和豁免应用会交还本模块持有的限制。"
+                "普通应用使用全局策略。场景中选定的频点独立生效，自动档沿用原策略。100% 表示不额外限制该项，不会强制满频。系统和温控限制仍优先，游戏和豁免应用交还系统。"
             )
         }
 

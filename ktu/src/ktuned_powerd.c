@@ -68,6 +68,8 @@ struct conf {
     int pct_big, pct_mid2, pct_mid, pct_little;
     int soc_layout; /* Profiles: three clusters use MID, legacy uses MID2. */
     int app_percent[APP_STRATEGY_COUNT][5]; /* big/mid2/mid/little/GPU */
+    /* Indexed by category; only screen-off selects the APP_DEFAULT row. */
+    unsigned long scene_cap[APP_STRATEGY_COUNT][5]; /* kHz x 4, Hz; zero = fallback */
     int dry_run;
     char config[256];
     char module_dir[256];
@@ -88,6 +90,8 @@ struct policy {
     char max_path[160];
     char min_path[160], cur_path[160];
     unsigned long avail_max;
+    /* Includes optional boost bins. Never use it to rescale normal profiles. */
+    unsigned long hardware_max;
     unsigned long avail[64];
     int navail;
     unsigned long limit, scene_limit;
@@ -560,6 +564,30 @@ static void parse_app_cap(const char *v, int out[5])
     memcpy(out, row, sizeof row);
 }
 
+/* Keep the same ten-digit limit as conf_set (covers GHz in Hz). Reject
+ * signs, empty columns, overflow and suffixes before publishing any field. */
+static void parse_scene_cap(const char *v, unsigned long out[5])
+{
+    unsigned long row[5];
+    memset(out, 0, sizeof row);
+    for (int i = 0; i < 5; ++i) {
+        size_t digits = strspn(v, "0123456789");
+        if (!digits || digits > 10 || v[digits] != (i == 4 ? '\0' : ',')) return;
+        errno = 0;
+        row[i] = strtoul(v, NULL, 10);
+        if (errno) return;
+        v += digits + 1;
+    }
+    memcpy(out, row, sizeof row);
+}
+
+static const char *const scene_cap_keys[APP_STRATEGY_COUNT] = {
+    [APP_DEFAULT] = "SCENE_STATIC_CAP", [APP_MEDIA] = "SCENE_MEDIA_CAP",
+    [APP_MUSIC] = "SCENE_MUSIC_CAP", [APP_SOCIAL] = "SCENE_SOCIAL_CAP",
+    [APP_READING] = "SCENE_READING_CAP", [APP_NAVIGATION] = "SCENE_NAV_CAP",
+    [APP_CAMERA] = "SCENE_CAMERA_CAP"
+};
+
 static void load_conf(const char *path, struct conf *c)
 {
     FILE *f = fopen(path, "r");
@@ -569,6 +597,7 @@ static void load_conf(const char *path, struct conf *c)
     enum em_mode energy = EM_OFF;
     int passive = 0, soc_layout = 0;
     int caps[APP_STRATEGY_COUNT][5] = {{0}};
+    unsigned long scene_caps[APP_STRATEGY_COUNT][5] = {{0}};
     static const char *const keys[] = {
         [APP_MEDIA] = "MEDIA", [APP_MUSIC] = "MUSIC", [APP_SOCIAL] = "SOCIAL",
         [APP_READING] = "READING", [APP_NAVIGATION] = "NAV", [APP_CAMERA] = "CAMERA"
@@ -615,6 +644,11 @@ static void load_conf(const char *path, struct conf *c)
         else if (!strcmp(k, "SCENE_SOCIAL_PCT")) g_scene.social_pct = atoi(v);
         else if (!strcmp(k, "SCENE_MUSIC_PCT")) g_scene.music_pct = atoi(v);
         else if (!strcmp(k, "SCENE_MEDIA_PCT")) g_scene.media_pct = atoi(v);
+        else if (!strncmp(k, "SCENE_", 6)) {
+            for (int j = 0; j < APP_STRATEGY_COUNT; ++j)
+                if (scene_cap_keys[j] && !strcmp(k, scene_cap_keys[j]))
+                    parse_scene_cap(v, scene_caps[j]);
+        }
         else if (!strcmp(k, "FG_IGNORE_PKGS")) {
             snprintf(c->fg_ignore_pkgs, sizeof c->fg_ignore_pkgs, "%s", v);
             have_fg_ignore = 1;
@@ -627,6 +661,7 @@ static void load_conf(const char *path, struct conf *c)
         c->gpu_pct = gpu_pct;
         c->soc_layout = soc_layout;
         memcpy(c->app_percent, caps, sizeof caps);
+        memcpy(c->scene_cap, scene_caps, sizeof scene_caps);
         c->smart_learning_off = smart_learning_off;
         if (c->energy != energy || c->limit_mode != mode) {
             g_em_window = (struct em_window){0};
@@ -704,7 +739,10 @@ static void discover(void)
         }
         snprintf(path, sizeof path, "%s/cpuinfo_min_freq", dir);
         p->guard.hw_min = read_ul(path);
-        if (!p->avail_max) { snprintf(path, sizeof path, "%s/cpuinfo_max_freq", dir); p->avail_max = read_ul(path); }
+        snprintf(path, sizeof path, "%s/cpuinfo_max_freq", dir);
+        p->hardware_max = read_ul(path);
+        if (p->hardware_max < p->avail_max) p->hardware_max = p->avail_max;
+        if (!p->avail_max) p->avail_max = p->hardware_max;
         if (!lstat(p->max_path, &p->guard.node) && S_ISREG(p->guard.node.st_mode)) p->guard.have_id = 1;
         if (p->avail_max) g_npol++;
     }
@@ -868,9 +906,11 @@ static bool is_background_game(const char *pkg, void *unused)
 }
 
 static enum app_strategy g_app_scope;
+static const unsigned long *g_scene_cap;
 
 static int scene_pct(void)
 {
+    g_scene_cap = NULL;
     g_app_scope = APP_DEFAULT;
     snprintf(g_scene_name, sizeof g_scene_name, "interactive");
     g_game_pkg[0] = '\0';
@@ -904,6 +944,7 @@ static int scene_pct(void)
     if (!g_c.scene_enabled) return 100;
     if (!g_screen_on) {
         snprintf(g_scene_name, sizeof g_scene_name, "static");
+        g_scene_cap = g_c.scene_cap[APP_DEFAULT];
         return g_scene.static_pct;
     }
     if (!pkg[0]) {
@@ -923,6 +964,7 @@ static int scene_pct(void)
     }
     if (name) {
         snprintf(g_scene_name, sizeof g_scene_name, "%s", name);
+        g_scene_cap = g_c.scene_cap[strategy];
         if (g_c.app_percent[strategy][0]) g_app_scope = strategy;
         /* A corrupt new-format row must not re-enable compounded limits. */
         else if (g_c.soc_layout) return 100;
@@ -969,9 +1011,10 @@ static void print_clusters(void)
         if (read_all(path, cpus, sizeof cpus) == 0) trim_value(cpus);
         else cpus[0] = 0;
         if (strspn(cpus, "0123456789, -") != strlen(cpus)) cpus[0] = 0;
-        printf("%s{\"pol\":\"policy%d\",\"idx\":%d,\"key\":\"%s\",\"cpus\":\"%s\",\"pct\":%d,\"max\":%lu,\"freqs\":[",
+        printf("%s{\"pol\":\"policy%d\",\"idx\":%d,\"key\":\"%s\",\"cpus\":\"%s\",\"pct\":%d,\"max\":%lu,"
+               "\"hardware_max_khz\":%lu,\"freqs\":[",
                i ? "," : "", p->id, i, names[cluster_slot_for_index(i, g_npol)], cpus,
-               pct_for_index(i, g_npol), p->avail_max);
+               pct_for_index(i, g_npol), p->avail_max, p->hardware_max);
         for (int j = 0; j < p->navail; ++j) printf("%s%lu", j ? "," : "", p->avail[j]);
         fputs("]}", stdout);
     }
@@ -1171,24 +1214,37 @@ static void compute_limits(void)
         energy = EM_BYPASS;
     }
     for (int i = 0; i < g_npol; i++) {
-        int base = g_app_scope == APP_DEFAULT ? pct_for_index(i, g_npol) :
-                   g_c.app_percent[g_app_scope][cluster_slot_for_index(i, g_npol)];
-        int scale = scene < 1 ? 1 : scene > 100 ? 100 : scene;
-        int pct = base < 1 ? 1 : base > 100 ? scale : base * scale / 100;
-        if (!strcmp(g_scene_name, "game") || !strcmp(g_scene_name, "blacklist")) pct = 100;
-        if (pct <= 0) pct = 1;
-        if (pct > 100) pct = 100;
-        unsigned long v = g_pol[i].avail_max * (unsigned long)pct / 100UL;
-        unsigned long normal = g_pol[i].scene_limit = snap_limit(&g_pol[i], v);
-        /* Never tighten an independent app with a global load decision.
-         * A sustained thermal event is still allowed to reduce it. */
-        if (g_smart_active || (g_app_scope != APP_DEFAULT && g_c.limit_mode == LIMIT_SMART &&
-                               g_smart_decision.state == SMART_SUSTAINED)) {
-            unsigned long dynamic = smart_decision_cap_khz(&g_smart_decision, i, g_npol, g_pol[i].avail_max);
+        struct policy *p = &g_pol[i];
+        enum cluster_slot slot = cluster_slot_for_index(i, g_npol);
+        unsigned long absolute = g_scene_cap ? g_scene_cap[slot] : 0;
+        unsigned long v = absolute;
+        if (!absolute) {
+            int base = g_app_scope == APP_DEFAULT ? pct_for_index(i, g_npol) : g_c.app_percent[g_app_scope][slot];
+            int scale = scene < 1 ? 1 : scene > 100 ? 100 : scene;
+            int pct = base < 1 ? 1 : base > 100 ? scale : base * scale / 100;
+            if (exempt_scene()) pct = 100;
+            if (pct <= 0) pct = 1;
+            v = p->avail_max * (unsigned long)pct / 100UL;
+        }
+        /* A full scene target releases our request instead of capping a
+         * boost-capable CPU to the last regular OPP. Never write Boost. */
+        const unsigned long top = p->hardware_max ? p->hardware_max : p->avail_max;
+        const int full = absolute && absolute >= top;
+        if (v > top) v = top;
+        unsigned long normal = p->scene_limit = full ? top : snap_limit(p, v);
+        /* Independent columns bypass ordinary SMART/EM, never thermal protection. */
+        if ((!absolute && g_smart_active) || ((absolute || g_app_scope != APP_DEFAULT) &&
+            g_c.limit_mode == LIMIT_SMART && g_smart_decision.state == SMART_SUSTAINED)) {
+            unsigned long dynamic = smart_decision_cap_khz(&g_smart_decision, i, g_npol, p->avail_max);
             if (dynamic < v) v = dynamic;
         }
-        struct policy *p = &g_pol[i];
-        p->limit = snap_limit(p, v);
+        p->limit = full && v == top ? top : snap_limit(p, v);
+        if (absolute) {
+            p->em_candidate = p->em_selected = p->compat_candidate = p->compat_selected = 0;
+            p->auto_count = 0;
+            p->smart_reduced = p->limit < normal;
+            continue;
+        }
         unsigned long choice = p->limit;
         if (energy == EM_COMPARE && g_c.energy != EM_COMPAT)
             choice = em_suggest(&g_curves[i], p->limit, g_smart_decision.state);
@@ -1611,7 +1667,9 @@ static int apply_gpu_cap(int live)
      * the previous target, defines the upper restoration boundary. */
     char ctx[80];
     snprintf(ctx, sizeof ctx, "gpu|%d|%d|%d", g_c.limit_mode, enable, g_c.gpu_pct);
-    int rc = gpu_cap_update(&g_gpu_cap, enable, effective_gpu_pct(), ctx);
+    unsigned long hz = g_scene_cap ? g_scene_cap[4] : 0;
+    int rc = hz ? gpu_cap_update_hz(&g_gpu_cap, enable, hz, ctx) :
+                  gpu_cap_update(&g_gpu_cap, enable, effective_gpu_pct(), ctx);
     if (rc > 0) {
         struct gpu_cap_reading result = gpu_cap_read(&g_gpu_cap);
         log_msg("GPU max %s：%lu Hz（%s）", !strcmp(result.state, "active") ? "生效" : "恢复",
@@ -2162,6 +2220,13 @@ static void apply_once(void)
             continue;
         }
         p->yielded_context[0] = 0;
+        /* A maximum chosen explicitly means no extra KTU ceiling. Restore
+         * only an owned request, never raise a lower external cap. */
+        if (g_scene_cap && g_scene_cap[cluster_slot_for_index(i, g_npol)] &&
+            p->hardware_max && p->limit == p->hardware_max) {
+            (void)release_cpu_policy(p, ctx, 0);
+            continue;
+        }
         unsigned long target = p->limit < p->baseline_max ? p->limit : p->baseline_max;
         /* The proposed lower OPP can hit the floor while the SMART ceiling
          * is still reachable. Veto that sample before publishing its streak. */

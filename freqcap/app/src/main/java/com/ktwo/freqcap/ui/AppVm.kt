@@ -18,6 +18,7 @@ import com.ktwo.freqcap.data.EnergyPlan
 import com.ktwo.freqcap.data.energyWritePermitted
 import com.ktwo.freqcap.data.LimitMode
 import com.ktwo.freqcap.data.ModuleProp
+import com.ktwo.freqcap.data.SceneCapConfig
 import com.ktwo.freqcap.data.RuntimeSample
 import com.ktwo.freqcap.data.Shell
 import com.ktwo.freqcap.data.Status
@@ -365,7 +366,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         value.trim() != (base[key]?.trim() ?: GpuConfig.defaultFor(key).orEmpty())
 
     fun setConf(key: String, value: String) {
-        if (key !in numericRanges && key !in toggleKeys) return
+        if (SceneCapConfig.isKey(key)) {
+            if (key !in _orig.value || _saving.value || SceneCapConfig.normalize(value) == null) return
+        } else if (key !in numericRanges && key !in toggleKeys) return
         if (!canEditGpuKey(key) || (key in toggleKeys && value.trim() !in setOf("0", "1"))) return
         _conf.value = _conf.value.toMutableMap().apply { put(key, value) }
         bump()
@@ -576,12 +579,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         for (k in dirtyKeys) {
             val raw = _conf.value.getValue(k).trim()
             val range = numericRanges[k]
-            val value = if (range == null) raw else {
-                val n = raw.toIntOrNull() ?: run {
-                    toast("请输入有效的数字")
+            val value = when {
+                SceneCapConfig.isKey(k) -> SceneCapConfig.normalize(raw)?.takeIf { k in _orig.value } ?: run {
+                    toast("场景频点无效或配套模块不支持，请重新读取配置")
                     return
                 }
-                n.coerceIn(range).toString()
+                range == null -> raw
+                else -> {
+                    val n = raw.toIntOrNull() ?: run {
+                        toast("请输入有效的数字")
+                        return
+                    }
+                    n.coerceIn(range).toString()
+                }
             }
             submitted[k] = value
         }

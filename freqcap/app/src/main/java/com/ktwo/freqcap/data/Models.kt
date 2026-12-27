@@ -208,6 +208,8 @@ data class Status(
     /** 同一轮采样的智能读数；旧模块缺省为空。 */
     val smart: SmartTelemetry? = null,
     val energy: EnergyTelemetry? = null,
+    val capScope: String? = null,
+    val gpuTargetHz: Long = 0L,
 ) {
     val canConfigureWalt: Boolean get() = waltSupported && hasWaltStatus
     val monotonicLastSeenMs: Long get() = lastSeen.trim().toLongOrNull() ?: 0L
@@ -258,6 +260,8 @@ data class Status(
                 hasAlive = live != null,
                 smart = SmartTelemetry.read(o, mode, scene, foreground),
                 energy = EnergyTelemetry.read(o, mode),
+                capScope = o.optString("cap_scope").takeIf { it in setOf("app", "global", "scene", "none") },
+                gpuTargetHz = positiveFrequency(o.opt("gpu_target_hz")),
             )
         }
 
@@ -297,7 +301,11 @@ data class CpuCluster(
     val pct: Int,
     val maxKhz: Long,
     val freqs: List<Long>,
-)
+    /** cpuinfo_max_freq may include Boost bins outside the regular table. */
+    val hardwareMaxKhz: Long = maxKhz,
+) {
+    val ceilingKhz: Long get() = maxOf(maxKhz, hardwareMaxKhz, freqs.maxOrNull() ?: 0L)
+}
 
 private fun positiveFrequency(value: Any?): Long =
     (value as? Number)?.toString()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
@@ -319,6 +327,47 @@ internal data class GpuConfig(val enabled: Boolean, val pct: Int) {
             enabled = conf[ENABLED_KEY]?.trim() == "1",
             pct = conf[PCT_KEY]?.trim()?.toIntOrNull()?.takeIf { it in PCT_RANGE } ?: DEFAULT_PCT,
         )
+    }
+}
+
+/** 新版场景实际频率上限：big, mid2, mid, little 的 kHz，最后一列 GPU Hz；0 表示沿用旧配置回退。 */
+object SceneCapConfig {
+    const val COLUMN_COUNT = 5
+    val SCENES = listOf("STATIC", "MEDIA", "MUSIC", "SOCIAL", "READING", "NAV", "CAMERA")
+    val CPU_KEYS = listOf("big", "mid2", "mid", "little")
+    private val keyPattern = Regex("SCENE_(STATIC|MEDIA|MUSIC|SOCIAL|READING|NAV|CAMERA)_CAP")
+
+    fun isKey(key: String): Boolean = keyPattern.matches(key)
+
+    const val AUTO = "0,0,0,0,0"
+    private val decimal = Regex("[0-9]{1,10}")
+
+    // Match the daemon: a partial or malformed row can never supply some columns.
+    private fun decode(value: String?, trim: Boolean): List<Long>? {
+        val parts = value?.split(',') ?: return null
+        if (parts.size != COLUMN_COUNT) return null
+        return parts.map { raw ->
+            val v = if (trim) raw.trim() else raw
+            if (!decimal.matches(v)) return null
+            v.toLong()
+        }
+    }
+
+    fun parse(value: String?): List<Long> = decode(value, false) ?: List(COLUMN_COUNT) { 0L }
+    fun normalize(value: String): String? = decode(value, true)?.joinToString(",")
+
+    /** Auto is the previous SoC / user profile, not 100% of hardware. */
+    fun automaticPercent(conf: Map<String, String>, scene: String, column: Int): Int {
+        require(scene in SCENES && column in 0 until COLUMN_COUNT)
+        val row = if (scene == "STATIC") null else decode(conf["APP_CAP_$scene"], false)
+            ?.takeIf { values -> values.all { it in 1L..100L } }
+        if (column == 4) return row?.get(4)?.toInt() ?: GpuConfig.fromConf(conf).pct
+        val global = conf["CPU_PCT_${CPU_KEYS[column].uppercase()}"]?.toIntOrNull()
+            ?: listOf(44, 50, 48, 60)[column]
+        val base = row?.get(column)?.toInt() ?: global
+        val scale = if (row == null && scene != "STATIC" && conf["KTU_SOC_LAYOUT"] == "1") 100
+            else conf["SCENE_${scene}_PCT"]?.toIntOrNull()?.coerceIn(1, 100) ?: 100
+        return (base.coerceIn(1, 100) * scale / 100).coerceAtLeast(1)
     }
 }
 
@@ -360,6 +409,8 @@ data class Clusters(
                         pct = c.optInt("pct", 0),
                         maxKhz = c.optLong("max", 0),
                         freqs = freqs,
+                        hardwareMaxKhz = positiveFrequency(c.opt("hardware_max_khz"))
+                            .takeIf { it in 10_000L..10_000_000L } ?: c.optLong("max", 0),
                     )
                 )
             }
