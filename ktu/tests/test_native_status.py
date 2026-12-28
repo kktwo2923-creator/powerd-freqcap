@@ -60,6 +60,7 @@ esac
     (root / 'powerd.conf').write_text('LIMIT_MODE=smart\nSCENE_ENABLED=1\n')
     write_data(limit_mode='smart', smart_state='moderate', smart_alpha=550, smart_confidence=800, smart_bucket=6,
                smart_cpu_pct=12, smart_cpu_peak_pct=97, smart_gpu_pct=-1, smart_soc_mc=52000,
+               smart_cpu_weighted_pct=36, smart_cpu_psi_pct=20, smart_sample_ms=3200,
                smart_skin_mc=152000, smart_learning=0, smart_reduced_policies=2,
                em_mode='observe', em_ready=1, em_candidates=1, em_selected=0,
                passive_state='paired', passive_windows=4, passive_system_uw=1440000,
@@ -78,6 +79,10 @@ esac
                           'smart_reduced_policies':2}.items():
         assert smart[key] == expected, (key, smart[key])
     assert smart['cpu'][0]['configured_khz'] == 1862400
+    assert (smart['smart_cpu_weighted_pct'], smart['smart_cpu_psi_pct'], smart['smart_sample_ms']) == (36, 20, 3200)
+    write_data(limit_mode='smart', smart_cpu_weighted_pct='012', smart_cpu_psi_pct=101, smart_sample_ms=5000)
+    bad = api('status')
+    assert (bad['smart_cpu_weighted_pct'], bad['smart_cpu_psi_pct'], bad['smart_sample_ms']) == (-1, -1, 0)
     write_data(limit_mode='smart', em_mode='compat', em_ready=0, em_candidates=0, em_selected=0,
                em_reason='selected', em_streak=3, compat_ready=2, compat_candidates=1, compat_selected=1,
                passive_state='guard', passive_windows=0, passive_recent_uw=1230000, passive_age_sec=45)
@@ -111,6 +116,8 @@ esac
         assert status['limit_mode'] == status['fg'] == status['scene'] == status['gpu_result'] == ''
         assert status['cpu'] == [] and status['gpu_current_hz'] == status['gpu_cap_hz'] == 0
         assert status['smart_state'] == '' and status['smart_cpu_pct'] == status['smart_learning'] == -1
+        assert status['smart_cpu_weighted_pct'] == status['smart_cpu_psi_pct'] == -1
+        assert status['smart_sample_ms'] == 0
         assert status['em_mode'] == '' and status['em_ready'] == status['em_candidates'] == status['em_selected'] == -1
         assert status['walt_active_clusters'] == 0 and status['walt_supported'] is True
         assert api('mode_get')['mode'] == ''

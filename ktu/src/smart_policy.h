@@ -18,7 +18,8 @@ struct smart_sample {
     int interval_sec;
     int bucket;            /* 6 local dayparts × weekday/weekend, or -1 */
     int cpu_pct, cpu_peak_pct, gpu_pct, soc_mc, skin_mc, battery_pct; /* -1 = unavailable */
-    int discharging;       /* Verified battery status; unknown is not trusted. */
+    int cpu_weighted_pct, cpu_psi_pct; /* -1 if unavailable; raw average remains independent. */
+    int discharging, charging; /* Both false means unknown, never a charging edge. */
     int screen_on, game, exempt;
     int skip_learning;     /* Ambiguous foreground: observe load without training. */
     int learning_off;      /* User override; also do not use saved alpha. */

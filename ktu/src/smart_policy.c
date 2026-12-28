@@ -87,12 +87,12 @@ static int resolve(const struct smart_policy *p, int bucket, int64_t epoch, int 
     return match;
 }
 
-static int thermal_decision(const struct smart_sample *m, int *disputed)
+static int thermal_decision(const struct smart_sample *m)
 {
-    *disputed = 0;
     if (m->skin_mc < 5000 || m->skin_mc >= 70000) return m->soc_mc;
     int temp = m->skin_mc + 17000; /* Kin: 43 C skin corresponds to 60 C decision temp. */
-    if (m->soc_mc >= 85000 && temp < THERM_VETO) { *disputed = 1; return THERM_VETO; }
+    /* The local 85 C emergency guard always wins over a cool shell. */
+    if (m->soc_mc >= 85000 && temp < THERM_VETO) return THERM_VETO;
     return temp;
 }
 
@@ -173,10 +173,14 @@ struct smart_decision smart_policy_tick(struct smart_policy *p, const struct sma
 {
     int64_t dt = p->last_tick > 0 ? m->ms - p->last_tick : 0;
     int64_t max_gap = (int64_t)clamp(m->interval_sec, 1, 60) * 2000 + 5000;
-    if (p->last_tick && (dt <= 0 || dt > max_gap)) { smart_policy_reset(p); dt = 0; }
+    if (p->last_tick && (dt <= 0 || dt > max_gap)) {
+        int low = p->battery_low;
+        smart_policy_reset(p);
+        p->battery_low = low; /* A discontinuity invalidates counters, not low battery. */
+        dt = 0;
+    }
     p->last_tick = m->ms;
-    int disputed;
-    int temp = thermal_decision(m, &disputed);
+    int temp = thermal_decision(m);
     learn(p, m, temp, dt);
     if (m->exempt || m->game || !m->screen_on) {
         enum smart_state state = m->exempt ? SMART_EXEMPT : m->game ? SMART_GAMING : SMART_DEEP_IDLE;
@@ -190,9 +194,16 @@ struct smart_decision smart_policy_tick(struct smart_policy *p, const struct sma
         if (!p->wake) p->wake = m->ms;
     } else {
         if (!p->wake) p->wake = m->ms;
-        if (m->cpu_pct >= 0)
-            p->busy_est = p->busy_est <= m->cpu_pct ? m->cpu_pct : (p->busy_est + m->cpu_pct) / 2;
-        int cpu = m->cpu_pct < 0 ? -1 : p->busy_est;
+        /* Kin capacity-weighted demand with raw-average fallback. Only use
+         * relative PSI to raise the estimate when there is real CPU work.
+         * A peak or PSI alone is not a whole-device heavy load. */
+        int demand = m->cpu_weighted_pct >= 0 && m->cpu_weighted_pct <= 100 ?
+                     m->cpu_weighted_pct : m->cpu_pct;
+        if (demand >= 45 && m->cpu_psi_pct <= 100) demand = max(demand, m->cpu_psi_pct);
+        if (demand >= 0)
+            p->busy_est = p->busy_est <= demand ? demand : (p->busy_est + demand) / 2;
+        else p->busy_est = -1;
+        int cpu = p->busy_est;
         int was_heavy = p->state == SMART_HEAVY || p->state == SMART_SUSTAINED;
         int was_mod = was_heavy || p->state == SMART_MODERATE;
         int gpu_heavy = m->gpu_pct >= (was_heavy ? 65 : 80);
@@ -215,8 +226,9 @@ struct smart_decision smart_policy_tick(struct smart_policy *p, const struct sma
             if (p->pending_count < 100) ++p->pending_count;
             int up = want > p->state;
             int window = up ? 2 : 5;
-            if (up && p->state == SMART_MODERATE && (want == SMART_HEAVY || want == SMART_SUSTAINED)) window = 3;
-            if (disputed && !hot) ++window;
+            /* Extra confirmation for the adjacent performance pair only.
+             * Thermal entry must not pay the anti-flapping penalty. */
+            if (p->state == SMART_MODERATE && want == SMART_HEAVY) window = 3;
             int64_t dwell = m->ms - p->entered;
             int hot_hold = p->state == SMART_SUSTAINED && !up && temp >= THERM_EXIT && dwell < 180000;
             if (p->pending_count >= window && !hot_hold && (up || dwell >= min_dwell(p->state)))
@@ -227,11 +239,13 @@ struct smart_decision smart_policy_tick(struct smart_policy *p, const struct sma
     int i = m->learning_off || m->exempt || m->game ? -1 : resolve(p, m->bucket, m->epoch, &conf);
     int scale = conf < 350 ? 250 : conf < 650 ? 250 + (conf - 350) * 350 / 300 : 600 + (conf - 650) * 400 / 350;
     int alpha = i < 0 ? 500 : 500 + (p->buckets[i].alpha - 500) * scale / 1000;
-    if (m->battery_pct >= 0) {
-        if (m->battery_pct <= 20) p->battery_low = 1;
-        else if (m->battery_pct >= 25) p->battery_low = 0;
-    } else p->battery_low = 0;
-    if (p->battery_low && m->discharging) alpha = max(alpha, 800);
+    /* Kin BatteryPolicy: a missed capacity read does not mean recovery. */
+    if (m->charging || (m->battery_pct >= 40 && m->battery_pct <= 100)) p->battery_low = 0;
+    else if (m->battery_pct >= 0 && m->battery_pct <= 20) p->battery_low = 1;
+    if (p->battery_low) alpha = max(alpha, m->battery_pct >= 0 && m->battery_pct <= 10 ? 900 : 800);
+    /* A bounded thermal ramp, independent of learning. Hold its endpoint
+     * above the veto so a hotter reading cannot undo the previous trim. */
+    if (temp > 50000) alpha = clamp(alpha + 150 * clamp(temp - 50000, 0, 10000) / 10000, 0, 1000);
     if (temp >= THERM_VETO) alpha = max(alpha, 700);
     if (p->state == SMART_SUSTAINED) {
         p->hot_alpha_floor = max(p->hot_alpha_floor, alpha);

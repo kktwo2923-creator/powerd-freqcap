@@ -96,6 +96,7 @@ struct policy {
     int navail;
     unsigned long limit, scene_limit;
     unsigned long em_candidate, em_selected, compat_candidate, compat_selected;
+    unsigned long em_held; /* An existing receipt, never a new AUTO observation. */
     unsigned long auto_base, auto_choice;
     enum smart_state auto_load;
     enum em_abi auto_source;
@@ -1113,7 +1114,7 @@ static enum em_action energy_decision(void)
     else if (s->cpu_pct < 0 || s->cpu_peak_pct < 0 || s->gpu_pct < 0 ||
              (s->skin_mc < 5000 && s->soc_mc < 5000)) g_em_reason = "sensor";
     else if (action == EM_HOLD || s->skin_mc >= 40000 || s->soc_mc >= 75000) g_em_reason = "thermal";
-    else if (s->cpu_pct > 35 || s->cpu_peak_pct > 60 || s->gpu_pct > 40 ||
+    else if (s->cpu_pct > 35 || s->cpu_weighted_pct > 35 || s->cpu_peak_pct > 60 || s->gpu_pct > 40 ||
              (g_smart_decision.state != SMART_LIGHT_IDLE && g_smart_decision.state != SMART_MODERATE))
         g_em_reason = "load";
     else if (g_c.energy == EM_COMPAT && g_smart_decision.state != SMART_LIGHT_IDLE) {
@@ -1191,7 +1192,10 @@ static void compute_limits(void)
         } else {
             struct smart_sample sample = smart_sample_read(&g_smart_sampler, boottime_ms(),
                                                            poll_interval(), g_screen_on, game, exempt);
-            sample.skip_learning = g_screen_on && !g_fg[0];
+            /* Transient/ambiguous foreground still gets real-time caps but must
+             * not train the time-of-day model or count toward an EM decision. */
+            sample.skip_learning = g_screen_on && (!g_screen_confirmed || !g_fg[0] ||
+                                   !g_fg_confirmed_for_game || g_app_policies_failed);
             sample.learning_off = g_c.smart_learning_off;
             g_smart_sample = sample;
             g_smart_decision = smart_policy_tick(&g_smart, &sample);
@@ -1239,6 +1243,13 @@ static void compute_limits(void)
             if (dynamic < v) v = dynamic;
         }
         p->limit = full && v == top ? top : snap_limit(p, v);
+        /* em_gate checks same app, generation, interval and sensor validity.
+         * A thermal HOLD may preserve an already selected OPP, including
+         * compat/auto. Never turn it into evidence for a fresh selection. */
+        if (energy == EM_HOLD && !absolute && g_c.energy != EM_OBSERVE) {
+            if (p->em_selected || p->compat_selected)
+                p->em_held = p->em_selected ? p->em_selected : p->compat_selected;
+        } else p->em_held = 0;
         if (absolute) {
             p->em_candidate = p->em_selected = p->compat_candidate = p->compat_selected = 0;
             p->auto_count = 0;
@@ -1248,10 +1259,8 @@ static void compute_limits(void)
         unsigned long choice = p->limit;
         if (energy == EM_COMPARE && g_c.energy != EM_COMPAT)
             choice = em_suggest(&g_curves[i], p->limit, g_smart_decision.state);
-        if (energy == EM_HOLD && p->em_candidate && p->em_candidate < choice &&
-            g_curves[i].status == EM_READY && (g_c.energy == EM_OBSERVE ||
-                (p->em_selected == p->em_candidate && p->owns_cap && p->owned_max == p->em_selected)))
-            choice = p->em_candidate;
+        if (energy == EM_HOLD && g_c.energy == EM_OBSERVE && g_curves[i].status == EM_READY &&
+            p->em_candidate && p->em_candidate < choice) choice = p->em_candidate;
         p->em_candidate = choice < p->limit ? choice : 0;
         p->em_selected = 0;
         p->compat_candidate = p->compat_selected = 0;
@@ -1454,6 +1463,7 @@ static void cpu_external(struct policy *p, unsigned long cur, const char *ctx)
         p->guard.stable = 0;
     }
     p->auto_count = 0;
+    p->em_held = 0;
     p->owns_cap = 0;
     p->owned_max = 0;
     p->baseline_max = p->last_observed_max = cur;
@@ -1959,7 +1969,8 @@ static void publish_fg(const char *state)
              "gpu_pct=%d\ngpu_state=%s\ngpu_current_hz=%lu\ngpu_cap_hz=%lu\n"
              "smart_state=%s\nsmart_alpha=%d\nsmart_confidence=%d\nsmart_bucket=%d\n"
              "smart_cpu_pct=%d\nsmart_cpu_peak_pct=%d\nsmart_gpu_pct=%d\n"
-             "smart_soc_mc=%d\nsmart_skin_mc=%d\nsmart_learning=%d\nsmart_reduced_policies=%d\n",
+             "smart_soc_mc=%d\nsmart_skin_mc=%d\nsmart_learning=%d\nsmart_reduced_policies=%d\n"
+             "smart_cpu_weighted_pct=%d\nsmart_cpu_psi_pct=%d\nsmart_sample_ms=%lld\n",
              live && g_writer_start ? (int)getpid() : 0, live ? g_writer_start : 0,
              g_boot_id, live ? boottime_ms() : 0LL, poll_interval(),
              !active ? "none" : custom ? "scene" : g_app_scope ? "app" : "global",
@@ -1975,7 +1986,9 @@ static void publish_fg(const char *state)
              smart_live ? g_smart_sample.cpu_pct : -1, smart_live ? g_smart_sample.cpu_peak_pct : -1,
              smart_live ? g_smart_sample.gpu_pct : -1, smart_live ? g_smart_sample.soc_mc : -1,
              smart_live ? g_smart_sample.skin_mc : -1, smart_live && !g_c.smart_learning_off,
-             smart_reduced);
+             smart_reduced, smart_live ? g_smart_sample.cpu_weighted_pct : -1,
+             smart_live ? g_smart_sample.cpu_psi_pct : -1,
+             smart_live ? (long long)g_smart_sample.ms : 0LL);
     if (n < 0 || (size_t)n >= sizeof buf) return;
     size_t used = (size_t)n;
     int candidates = 0, selected = 0;
@@ -2276,6 +2289,13 @@ static void apply_once(void)
             ++g_em_compat_selected;
             p->smart_reduced = 1;
         }
+        /* Hold is a veto on easing, never a request to write an old value.
+         * observe_cpu_request and the external/floor checks above run first. */
+        if (p->em_held && p->owns_cap && cur == p->owned_max && cur == p->em_held &&
+            cur > mn && cur > hardware_floor(p) && cur <= target) {
+            target = p->limit = cur;
+            p->smart_reduced = 1;
+        } else p->em_held = 0;
         if (!p->owns_cap && cur <= target) { p->note = CPU_SUFFICIENT; continue; }
         if (g_c.dry_run) {
             printf("dry-run policy%d scaling_max_freq %lu -> %lu scene=%s\n", p->id, cur, target, g_scene_name);
@@ -2397,7 +2417,12 @@ int main(int argc, char **argv)
     if (read_all(g_smart_path, learned, sizeof learned) == 0 && smart_model_decode(&g_smart, learned) != 0)
         log_msg("智能模型无效，使用中性初始状态");
     g_screen_on = screen_is_on();
-    detect_foreground(); compute_limits(); init_walt_cap(); init_gpu_cap();
+    detect_foreground();
+    /* The daemon's first due tick samples immediately. Do not also train or
+     * seed /proc/stat a few milliseconds earlier during startup. */
+    if (once || g_c.limit_mode != LIMIT_SMART) compute_limits();
+    else (void)scene_pct();
+    init_walt_cap(); init_gpu_cap();
     struct watch_state watch = {.fd = -1, .module = -1, .hints = -1};
     int rc = 0;
     if (stop_request || g_c.limit_mode == LIMIT_OFF || g_stop) goto stopped;

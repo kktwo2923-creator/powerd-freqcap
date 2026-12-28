@@ -59,6 +59,7 @@ read_runtime_sample() {
   _compat_ready= _compat_candidates= _compat_selected= _auto_streak= _auto_applied=
   _po_state= _po_windows= _po_uw= _po_pair= _po_sec= _po_n= _po_recent= _po_age=
   _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
+  _smart_weighted= _smart_psi= _smart_ms=
   _gpu= _gpu_state=stopped _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0
   _walt_state=stopped _walt_n=0 _walt_enabled= _walt_supported= _walt_reason=none
   read_identity
@@ -81,6 +82,8 @@ read_runtime_sample() {
       smart_state) _smart_state=$v ;; smart_alpha) _smart_alpha=$v ;;
       smart_confidence) _smart_confidence=$v ;; smart_bucket) _smart_bucket=$v ;;
       smart_cpu_pct) _smart_cpu=$v ;; smart_cpu_peak_pct) _smart_peak=$v ;; smart_gpu_pct) _smart_gpu=$v ;;
+      smart_cpu_weighted_pct) _smart_weighted=$v ;; smart_cpu_psi_pct) _smart_psi=$v ;;
+      smart_sample_ms) _smart_ms=$v ;;
       smart_soc_mc) _smart_soc=$v ;; smart_skin_mc) _smart_skin=$v ;;
       smart_learning) _smart_learning=$v ;; smart_reduced_policies) _smart_reduced=$v ;;
       em_mode) _em_mode=$v ;; em_ready) _em_ready=$v ;;
@@ -148,6 +151,7 @@ clear_runtime_sample() {
   _compat_ready= _compat_candidates= _compat_selected= _auto_streak= _auto_applied=
   _po_state= _po_windows= _po_uw= _po_pair= _po_sec= _po_n= _po_recent= _po_age=
   _smart_cpu= _smart_peak= _smart_gpu= _smart_soc= _smart_skin= _smart_learning= _smart_reduced=
+  _smart_weighted= _smart_psi= _smart_ms=
   _walt_enabled= _walt_supported= _walt_reason=none _walt_n=0 _walt_state=$_runtime
   _gpu= _gpu_enabled= _gpu_pct= _gpu_supported= _gpu_current=0 _gpu_cap=0 _gpu_state=$_runtime
 }
@@ -249,6 +253,11 @@ EOF
     "$_po_state" "$(smart_number "$_po_windows" 1 4)" "$(smart_number "$_po_uw" 8 20000000)" "$po_pair"
   printf '"em_mode":"%s","em_ready":%s,"em_candidates":%s,"em_selected":%s,' \
     "$_em_mode" "$(smart_number "$_em_ready" 1 8)" "$(smart_number "$_em_candidates" 1 8)" "$(smart_number "$_em_selected" 1 8)"
+  # Notifications publish a fresh heartbeat, not a fresh CPU interval.
+  if [ "$_run_mode" != smart ] || ! valid_dec "$_smart_ms" 16 || [ "$_smart_ms" = 0 ] ||
+     [ "$_smart_ms" -gt "$_sample_ms" ]; then _smart_ms=0; _smart_weighted=; _smart_psi=; fi
+  printf '"smart_cpu_weighted_pct":%s,"smart_cpu_psi_pct":%s,"smart_sample_ms":%s,' \
+    "$(smart_number "$_smart_weighted" 3 100)" "$(smart_number "$_smart_psi" 3 100)" "$_smart_ms"
   printf '"smart_cpu_pct":%s,"smart_cpu_peak_pct":%s,"smart_gpu_pct":%s,"smart_soc_mc":%s,"smart_skin_mc":%s,"smart_learning":%s,"smart_reduced_policies":%s,' \
     "$(smart_number "$_smart_cpu" 3 100)" "$(smart_number "$_smart_peak" 3 100)" "$(smart_number "$_smart_gpu" 3 100)" \
     "$(smart_number "$_smart_soc" 6 140000)" "$(smart_number "$_smart_skin" 6 140000)" \

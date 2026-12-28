@@ -475,7 +475,7 @@ enum em_action em_gate(struct em_window *w, const struct smart_sample *s,
         return same ? EM_HOLD : EM_BYPASS;
     }
     if ((state != SMART_LIGHT_IDLE && state != SMART_MODERATE) ||
-        s->cpu_pct > 35 || s->cpu_peak_pct > 60 || s->gpu_pct > 40 ||
+        s->cpu_pct > 35 || s->cpu_weighted_pct > 35 || s->cpu_peak_pct > 60 || s->gpu_pct > 40 ||
         s->skin_mc >= 40000 || s->soc_mc >= 75000) {
         w->streak = 0;
         return EM_BYPASS;

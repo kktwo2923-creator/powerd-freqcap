@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#define KTU_CPU_ROOT "test-cpu"
 #define main original_powerd_main
 #define smart_sample_read fixture_sample_read
 #include "../src/ktuned_powerd.c"
@@ -13,7 +14,8 @@ struct smart_sample fixture_sample_read(struct smart_sampler *s, int64_t t, int 
     ms += 3000;
     return (struct smart_sample){.ms=ms,.epoch=1760000000 + ms/1000,.bucket=1,
         .interval_sec=3,.cpu_pct=12,.cpu_peak_pct=20,.soc_mc=temp,.skin_mc=-1,
-        .gpu_pct=5,.screen_on=screen,.game=game,.exempt=exempt,.battery_pct=65};
+        .cpu_weighted_pct=-1,.cpu_psi_pct=-1,
+        .gpu_pct=5,.screen_on=screen,.game=game,.exempt=exempt,.battery_pct=65,.discharging=1};
 }
 static void put(const char *file, const char *s)
 {
@@ -28,6 +30,43 @@ static void target(const char *pkg, const char *name, int low, int high, int gpu
     assert(g_pol[1].limit == (unsigned long)high * 40000);
     assert(effective_gpu_pct() == gpu);
 }
+static void thermal_receipt(void)
+{
+    /* The user cap (40% of 3 GHz) is below both SMART envelopes. If AUTO
+     * forgets an already verified 1.1 GHz OPP, heat would raise it to 1.2. */
+    assert(!mkdir(KTU_CPU_ROOT, 0700));
+    assert(!mkdir(KTU_CPU_ROOT "/cpufreq", 0700));
+    assert(!mkdir(KTU_CPU_ROOT "/cpufreq/policy0", 0700));
+    const char *table = KTU_CPU_ROOT "/cpufreq/policy0/scaling_available_frequencies";
+    put(table, "300000 1100000 1200000 3000000\n");
+    g_pol[0] = (struct policy){.id=0,.avail_max=3000000,.navail=4,
+        .avail={300000,1100000,1200000,3000000},.min_path="min",.max_path="max"};
+    g_pol[1] = (struct policy){.id=1,.avail_max=4000000};
+    g_npol=2; g_c.pct_little=40; g_c.limit_mode=LIMIT_SMART; g_c.energy=EM_AUTO;
+    g_em_load_attempts=1; g_em_retry_ms=INT64_MAX; g_c.dry_run=0;
+    strcpy(g_boot_id, "11111111-2222-3333-4444-555555555555");
+    strcpy(g_cap_journal_path, "test-ledger");
+    strcpy(g_fg, "com.a.none");
+    smart_policy_reset(&g_smart);
+    struct policy *p=&g_pol[0];
+    temp=36000; put("min", "300000\n"); put("max", "3000000\n");
+    for (int i=0;i<5;++i) { compute_limits(); apply_once(); }
+    assert(p->compat_selected==1100000 && p->owns_cap && read_ul("max")==1100000);
+    temp=85000;
+    for (int i=0;i<4;++i) {
+        compute_limits(); apply_once();
+        assert(g_smart_decision.state==SMART_SUSTAINED && !p->auto_count);
+        assert(!p->compat_selected && !p->em_selected && p->limit==1100000 && read_ul("max")==1100000);
+    }
+    put("max", "1000000\n"); compute_limits(); apply_once();
+    assert(!p->owns_cap && read_ul("max")==1000000);
+    ++g_config_generation; compute_limits(); apply_once();
+    assert(!p->em_held && read_ul("max")==1000000);
+    assert(!unlink("min") && !unlink("max") && !unlink(g_cap_journal_path) && !unlink(table));
+    assert(!rmdir(KTU_CPU_ROOT "/cpufreq/policy0") && !rmdir(KTU_CPU_ROOT "/cpufreq") && !rmdir(KTU_CPU_ROOT));
+    puts("PASS thermal AUTO: 1200 -> 1100 MHz held; external 1000 MHz untouched");
+}
+
 int main(void)
 {
     char dir[] = "/tmp/ktuca-XXXXXX"; assert(mkdtemp(dir) && !chdir(dir));
@@ -96,6 +135,7 @@ int main(void)
     for (int i=0; i<APP_STRATEGY_COUNT; ++i)
         for (int j=0; j<5; ++j) assert(!g_c.scene_cap[i][j]);
     puts("PASS scene kHz/Hz: 2/3/4 clusters, exact OPP, fallback, floor/top, exempt, malformed reload");
+    thermal_receipt();
     put("over","broken\n");assert(app_policies_load(&g_app_policies,"conf","list","over"));
     assert(app_policies_find(&g_app_policies,"com.a.social")==APP_SOCIAL);
     app_policies_free(&g_app_policies);

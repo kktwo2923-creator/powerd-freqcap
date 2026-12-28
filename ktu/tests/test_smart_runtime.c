@@ -16,6 +16,7 @@ struct smart_sample fixture_sample_read(struct smart_sampler *s, int64_t t, int 
     (void)s; (void)t;
     last = (struct smart_sample){.ms = ms, .epoch = 1760000000 + ms/1000,
         .interval_sec = interval, .bucket = 6, .cpu_pct = cpu, .gpu_pct = gpu,
+        .cpu_weighted_pct = -1, .cpu_psi_pct = -1,
         .soc_mc = soc, .skin_mc = skin, .battery_pct = 65, .discharging = 1,
         .screen_on = screen, .game = game, .exempt = exempt};
     ms += 3000;
