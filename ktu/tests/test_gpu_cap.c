@@ -369,6 +369,61 @@ static void test_gmu_floor(void)
     puts("PASS GPU ownership: interrupted KGSL intent, failed write with matching third-party cap");
 }
 
+#define VISIBLE KGSL "/max_gpuclk"
+#define SYS_MAX SYS "/kernel/gpu/gpu_max_clock"
+static void alias_clock(const char *mhz, const char *level)
+{
+    put(KGSL "/max_clock_mhz", mhz);
+    put(SYS_MAX, mhz);
+    put(KGSL "/thermal_pwrlevel", level);
+}
+
+static void test_visible_boost(void)
+{
+    struct gpu_cap gpu;
+    reset(); kgsl(); node_path = VISIBLE;
+    put(KGSL "/gpu_available_frequencies", "1200000000 422000000 382000000 160000000\n");
+    put(VISIBLE, "1200000000\n"); put(KGSL "/gpuclk", "160000000\n");
+    assert(!mkdir(KGSL "/gmu",0700) && !mkdir(KGSL "/gmu/dcvs",0700));
+    assert(!mkdir(SYS "/kernel",0700) && !mkdir(SYS "/kernel/gpu",0700));
+    init(&gpu);
+    assert(!gpu_cap_select_visible(&gpu)); /* missing GMU/aliases */
+    put(GMU, "1200000000\n"); alias_clock("1200\n","0\n");
+    put(SYS_MAX, "422\n"); assert(!gpu_cap_select_visible(&gpu));
+    put(SYS_MAX, "1200\n"); assert(gpu_cap_select_visible(&gpu)==1);
+    assert(gpu_cap_update(&gpu,1,38,"a")==1 && writes==1);
+    alias_clock("422\n","1\n"); put(GMU,"422000000\n");
+    status(&gpu,"active",422000000);
+    /* Reproduce the observed conflict. Boost requests 422, scene asks 382. */
+    put(KGSL "/min_pwrlevel","1\n");put(KGSL "/gpuclk","422000000\n");
+    assert(gpu_cap_update(&gpu,1,32,"a")==1 && writes==2);
+    alias_clock("382\n","2\n");
+    assert(!strcmp(gpu_cap_read(&gpu).reason,"gmu_settling"));
+    put(GMU,"382000000\n");assert(!strcmp(gpu_cap_read(&gpu).reason,"clock_above"));
+    put(KGSL "/gpuclk","382000000\n");status(&gpu,"active",382000000);
+    struct gpu_cap_reading r=gpu_cap_read(&gpu);
+    assert(r.min_hz==422000000 && r.node_hz==382000000 && r.peer_hz==1200000000);
+    assert(!gpu_cap_update(&gpu,1,35,"a") && writes==2);
+    init(&gpu);assert(gpu_cap_select_visible(&gpu)==1 && gpu.owned_hz==382000000);
+    /* Extra system ceiling: no upward write, no loss of the old receipt. */
+    put(VISIBLE,"160000000\n");alias_clock("160\n","3\n");put(GMU,"160000000\n");
+    assert(!gpu_cap_update(&gpu,1,38,"a") && writes==2);
+    status(&gpu,"yielded",160000000);
+    assert(gpu_cap_update(&gpu,0,0,"off")==-1 && writes==2);
+    put(VISIBLE,"382000000\n");alias_clock("382\n","2\n");put(GMU,"382000000\n");
+    assert(gpu_cap_update(&gpu,0,0,"off")==1 && writes==3);
+    alias_clock("1200\n","0\n");put(GMU,"1200000000\n");
+    status(&gpu,"disabled",1200000000);
+    assert(access(LEDGER,F_OK)!=0 && gpu_cap_read(&gpu).min_hz==422000000);
+    put(KGSL "/max_pwrlevel","2\n");
+    assert(!gpu_cap_update(&gpu,1,38,"a") && writes==3 && !gpu.owned_hz);
+    put(KGSL "/max_pwrlevel","0\n");
+    put(VISIBLE,"422000000\n");alias_clock("422\n","1\n");
+    assert(!gpu_cap_update(&gpu,1,32,"a") && writes==3 && !gpu.owned_hz);
+    assert(!strcmp(gpu.reason,"clock_baseline"));
+    puts("PASS visible Max: aliases, Boost 422>382, no Min writes, no peer writes, GMU, thermal, restart, release");
+}
+
 static void test_kgsl_thermal(void)
 {
     struct gpu_cap gpu;
@@ -534,6 +589,7 @@ int main(void)
     test_kgsl_boost();
     test_kgsl_floor_edges();
     test_gmu_floor();
+    test_visible_boost();
     test_kgsl_thermal();
     test_yield();
     test_recovery();
