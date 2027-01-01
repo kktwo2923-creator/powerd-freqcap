@@ -174,6 +174,11 @@ static struct gpu_cap g_gpu_cap;
 static int g_gpu_supported, g_gpu_ready;
 static int g_log_stopping;
 static char g_gpu_last[40];
+/* A short gap may retain a stricter GPU ceiling, never a package identity,
+ * CPU policy, game exemption, or a request to raise a cap. */
+#define GPU_GAP_MS 3200
+struct gpu_gap { long long last_ms; unsigned long hz; int held; };
+static struct gpu_gap g_gpu_gap;
 static long long g_config_stamp;
 static unsigned long long g_writer_start;
 static struct walt_cap g_walt_cap;
@@ -698,6 +703,7 @@ static void reload_app_policies(void)
     int changed = !g_app_policies_loaded || g_app_policies_failed;
     for (size_t i = 0; i < 3; ++i) changed |= !same_stamp(next[i], g_app_policy_stamps[i]);
     if (!changed) return;
+    g_gpu_gap = (struct gpu_gap){0};
     g_game_presence = (struct game_presence){0};
     if (app_policies_load(&g_app_policies, g_c.config, g_games_path, g_app_policies_path) != 0) {
         if (!g_app_policies_failed) log_msg("应用策略读取失败，保留上次有效快照");
@@ -1666,6 +1672,31 @@ static void init_gpu_cap(void)
                 g_gpu_cap.frequency_count, g_gpu_ready ? "就绪" : "未启用");
 }
 
+/* Hold only a verified, owned cap from a real app, with a fixed expiry
+ * measured from the last known frame. Repeated unknowns cannot renew it. */
+static unsigned long gpu_gap_target(struct gpu_gap *gap, long long now, int enable,
+                                    unsigned long global, unsigned long owned)
+{
+    gap->held = 0;
+    if (!enable || !g_screen_on || !g_screen_confirmed || !g_c.scene_enabled ||
+        !now || g_app_policies_failed || strcmp(g_scene_name, "unknown") ||
+        g_fg[0] || !gap->hz || owned != gap->hz || !global || global <= gap->hz ||
+        now < gap->last_ms || now - gap->last_ms >= GPU_GAP_MS) {
+        *gap = (struct gpu_gap){0};
+        return 0;
+    }
+    gap->held = 1;
+    return gap->hz;
+}
+
+static void remember_gpu_cap(long long now, int enable)
+{
+    if (!enable || !now || !g_screen_on || !g_screen_confirmed || !g_c.scene_enabled ||
+        !g_fg[0] || !g_scene_cap || g_app_policies_failed || !g_gpu_cap.owned_hz ||
+        g_gpu_cap.owned_hz != g_gpu_cap.target_hz || strcmp(g_gpu_cap.state, "active")) return;
+    g_gpu_gap = (struct gpu_gap){.last_ms = now, .hz = g_gpu_cap.owned_hz};
+}
+
 static int apply_gpu_cap(int live)
 {
     if (!g_gpu_ready || g_c.dry_run) return 0;
@@ -1677,13 +1708,23 @@ static int apply_gpu_cap(int live)
      * the previous target, defines the upper restoration boundary. */
     char ctx[80];
     snprintf(ctx, sizeof ctx, "gpu|%d|%d|%d", g_c.limit_mode, enable, g_c.gpu_pct);
+    long long now = boottime_ms();
+    unsigned long hold = gpu_gap_target(&g_gpu_gap, now, enable,
+                        gpu_cap_pct_opp(&g_gpu_cap, g_c.gpu_pct), g_gpu_cap.owned_hz);
+    if (hold) {
+        /* A gap alone must never write sysfs or create a claim. Read checks
+         * ledger identity/ownership, independent node, floor and GMU again. */
+        struct gpu_cap_reading r = gpu_cap_read(&g_gpu_cap);
+        if (r.node_hz == hold && !strcmp(r.state, "active")) return 0;
+        g_gpu_gap = (struct gpu_gap){0};
+    }
     unsigned long hz = g_scene_cap ? g_scene_cap[4] : 0;
     int rc = hz ? gpu_cap_update_hz(&g_gpu_cap, enable, hz, ctx) :
                   gpu_cap_update(&g_gpu_cap, enable, effective_gpu_pct(), ctx);
     if (rc > 0) {
         struct gpu_cap_reading result = gpu_cap_read(&g_gpu_cap);
-        log_msg("GPU max %s：%lu Hz（%s）", !strcmp(result.state, "active") ? "生效" : "恢复",
-                result.cap_hz, g_gpu_cap.backend);
+        log_msg("GPU max %s：%lu Hz（%s）GMU=%lu Hz", g_gpu_cap.owned_hz ? "已写回读" : "恢复",
+                result.node_hz, g_gpu_cap.backend, result.gmu_hz);
     }
     if (rc < 0 && !live) log_msg("GPU 上限恢复未确认，保留账本");
     return rc < 0 ? -1 : 0;
@@ -1886,6 +1927,35 @@ static const char *cpu_cap_state(const struct policy *p, unsigned long max)
     return "idle";
 }
 
+struct gpu_health {
+    long long since, elapsed, next_log;
+    unsigned long target;
+    unsigned long long samples, above;
+    int pending, retry;
+};
+static struct gpu_health gpu_health;
+
+static void record_gpu_health(struct gpu_health *h, const struct gpu_cap_reading *r,
+                              const char *state, unsigned long target, long long now)
+{
+    /* Counts are daemon samples, not time-in-state or continuous monitoring. */
+    if (target && r->current_hz) {
+        ++h->samples;
+        if (r->current_hz > target) ++h->above;
+    }
+    int waiting = !strcmp(state, "pending") || !strcmp(state, "floor");
+    if (!h->pending || now < h->since || h->target != target) {
+        h->since = now;
+        h->next_log = now;
+    }
+    h->elapsed = now - h->since;
+    h->target = target;
+    h->pending = waiting;
+    h->retry = waiting && !r->io_error && r->reason &&
+        (!strcmp(r->reason, "floor_above") || !strcmp(r->reason, "floor_equal") ||
+         !strcmp(r->reason, "gmu_settling") || !strcmp(r->reason, "clock_above"));
+}
+
 static void publish_fg(const char *state)
 {
     char path[512], buf[6144];
@@ -1940,9 +2010,20 @@ static void publish_fg(const char *state)
     unsigned n_walt = live && walt_supported ? backend_log_event(&walt_log, walt, reason) : 0;
     if (n_walt) log_msg("WALT 状态=%s 原因=%s 生效簇=%u 场景=%s（合计 %u 次）",
                         walt, reason, walt_active, g_scene_name, n_walt);
-    if (live && g_gpu_supported && strcmp(g_gpu_last, gpu_state)) {
+    unsigned long opp = live && g_gpu_ready && !exempt_scene() && g_c.gpu_cap_enabled ?
+                        g_gpu_cap.target_hz : 0;
+    long long gpu_ms = boottime_ms();
+    if (opp && !strcmp(gpu_state, "active")) remember_gpu_cap(gpu_ms, 1);
+    else g_gpu_gap = (struct gpu_gap){0};
+    record_gpu_health(&gpu_health, &gr, gpu_state, opp, gpu_ms);
+    if (live && g_gpu_supported && (strcmp(g_gpu_last, gpu_state) ||
+        (gpu_health.pending && gpu_ms >= gpu_health.next_log))) {
         snprintf(g_gpu_last, sizeof g_gpu_last, "%s", gpu_state);
-        log_msg("GPU 状态=%s 节点上限=%lu Hz 场景=%s", gpu_state, gr.cap_hz, g_scene_name);
+        log_msg("GPU 状态=%s 原因=%s 目标=%lu 独立=%lu 下限=%lu 温控=%lu GMU=%lu 当前=%lu "
+                "等待=%lldms errno=%d 场景=%s", gpu_state, gr.reason, opp, gr.node_hz,
+                gr.min_hz, gr.thermal_hz, gr.gmu_hz, gr.current_hz,
+                gpu_health.elapsed, gr.io_error, g_scene_name);
+        gpu_health.next_log = gpu_ms + 5000;
     }
     if (!live) gr.current_hz = gr.cap_hz = 0;
     char gpu[32] = "";
@@ -1974,7 +2055,8 @@ static void publish_fg(const char *state)
              live && g_writer_start ? (int)getpid() : 0, live ? g_writer_start : 0,
              g_boot_id, live ? boottime_ms() : 0LL, poll_interval(),
              !active ? "none" : custom ? "scene" : g_app_scope ? "app" : "global",
-             gpu_enabled && !gpu_goal ? effective_gpu_pct() : 0, gpu_goal,
+             gpu_enabled && !gpu_goal && !g_gpu_gap.held ? effective_gpu_pct() : 0,
+             gpu_goal ? gpu_goal : opp,
              status, fg, live ? g_fg_src : "", live ? g_scene_name : "", game ? g_game_pkg : "",
              g_screen_on ? "on" : "off", g_dev.soc, now_ms(), mode, g_c.walt_cap_enabled,
              walt_supported, walt, walt_active, reason, gpu, g_gpu_supported, g_c.gpu_cap_enabled,
@@ -1991,6 +2073,17 @@ static void publish_fg(const char *state)
              smart_live ? (long long)g_smart_sample.ms : 0LL);
     if (n < 0 || (size_t)n >= sizeof buf) return;
     size_t used = (size_t)n;
+    if (live && g_gpu_ready) {
+        n = snprintf(buf + used, sizeof buf - used,
+                     "gpu_opp_hz=%lu\ngpu_node_hz=%lu\ngpu_min_hz=%lu\ngpu_thermal_hz=%lu\n"
+                     "gpu_gmu_hz=%lu\ngpu_reason=%s\ngpu_errno=%d\ngpu_gap_hold=%d\n"
+                     "gpu_pending_ms=%lld\ngpu_samples=%llu\ngpu_above_target=%llu\n",
+                     opp, gr.node_hz, gr.min_hz, gr.thermal_hz, gr.gmu_hz, gr.reason,
+                     gr.io_error, g_gpu_gap.held, gpu_health.pending ? gpu_health.elapsed : 0LL,
+                     gpu_health.samples, gpu_health.above);
+        if (n < 0 || (size_t)n >= sizeof buf - used) return;
+        used += (size_t)n;
+    }
     int candidates = 0, selected = 0;
     unsigned long live_max[MAX_POL] = {0};
     int auto_streak = 0, auto_applied = 0;
@@ -2481,7 +2574,21 @@ int main(int argc, char **argv)
         }
         if (!early || old_interval != poll_interval())
             due = now + 1000LL * poll_interval();
-        wait_tick(&watch, due, began);
+        /* Do not defer expiration to a long poll, or postpone the normal
+         * tick. Recheck transient floor/firmware latency only in a short
+         * bounded window. Never hammer an I/O error or a disabled screen. */
+        long long wake = due;
+        if (g_gpu_gap.held) {
+            long long left = g_gpu_gap.last_ms + GPU_GAP_MS - boottime_ms();
+            if (left < 0) left = 0;
+            if (now + left < wake) wake = now + left;
+        }
+        if (g_screen_on && g_screen_confirmed && gpu_health.pending &&
+            gpu_health.target && gpu_health.retry && gpu_health.elapsed < 900) {
+            long long retry = now + (gpu_health.elapsed < 200 ? 125 : 300);
+            if (retry < wake) wake = retry;
+        }
+        wait_tick(&watch, wake, began);
     }
 stopped:
     close_watch(&watch);

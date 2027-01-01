@@ -67,8 +67,42 @@ static void thermal_receipt(void)
     puts("PASS thermal AUTO: 1200 -> 1100 MHz held; external 1000 MHz untouched");
 }
 
+static void test_gpu_gaps(void)
+{
+    const unsigned long tight = 382000000, global = 422000000;
+    g_screen_confirmed=g_screen_on=g_c.scene_enabled=1;
+    g_fg[0]=0;
+    strcpy(g_scene_name,"unknown");
+    struct gpu_gap start = {.last_ms=5000,.hz=tight}, gap = start;
+    assert(gpu_gap_target(&gap,6000,1,global,tight)==tight && gap.held);
+    assert(gpu_gap_target(&gap,8000,1,global,tight)==tight && gap.last_ms==5000);
+    assert(!gpu_gap_target(&gap,5000+GPU_GAP_MS,1,global,tight) && !gap.held && !gap.hz);
+    gap=start; assert(!gpu_gap_target(&gap,6000,1,342000000,tight) && !gap.hz);
+    gap=start; assert(!gpu_gap_target(&gap,6000,1,global,global));
+    gap=start; assert(!gpu_gap_target(&gap,6000,0,global,tight));
+    gap=start; assert(!gpu_gap_target(&gap,4000,1,global,tight));
+    g_screen_on=0; gap=start; assert(!gpu_gap_target(&gap,6000,1,global,tight));g_screen_on=1;
+    const char *scenes[]={"game","blacklist","interactive","static","camera"};
+    for(size_t i=0;i<sizeof scenes/sizeof *scenes;++i){
+        gap=start; strcpy(g_scene_name,scenes[i]);
+        assert(!gpu_gap_target(&gap,6000,1,global,tight) && !gap.hz);
+    }
+    struct gpu_health h={0};
+    struct gpu_cap_reading r={.current_hz=global};
+    record_gpu_health(&h,&r,"pending",tight,100);
+    assert(!h.elapsed && h.pending && h.samples==1 && h.above==1);
+    record_gpu_health(&h,&r,"pending",tight,34100);
+    assert(h.elapsed==34000 && h.samples==2 && h.above==2);
+    r.current_hz=tight;
+    record_gpu_health(&h,&r,"active",tight,34120);
+    assert(!h.pending && h.elapsed==34020 && h.samples==3 && h.above==2);
+    record_gpu_health(&h,&r,"idle",0,35120);
+    assert(h.elapsed==0 && h.samples==3 && h.above==2);
+    puts("PASS GPU transition: bounded hold, stricter global, disable, game, screen, clock and counters");
+}
 int main(void)
 {
+    test_gpu_gaps();
     char dir[] = "/tmp/ktuca-XXXXXX"; assert(mkdtemp(dir) && !chdir(dir));
     g_npol=2; g_pol[0].avail_max=3000000; g_pol[1].avail_max=4000000;
     g_screen_confirmed=g_screen_on=g_fg_confirmed_for_game=1; g_c.dry_run=1;
