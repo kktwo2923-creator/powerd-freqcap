@@ -1667,9 +1667,15 @@ static void init_gpu_cap(void)
     g_gpu_supported = gpu_cap_probe(&g_gpu_cap) == 0;
     if (!g_c.dry_run && g_gpu_supported)
         g_gpu_ready = gpu_cap_init(&g_gpu_cap, journal, g_boot_id) == 0;
+    /* PLK110/SM8850: system Boost remains free to move Min. Do not map the
+     * obsolete GPU_BOOST_CONTROL key to a patrol or a minimum write. */
+    if (g_gpu_ready && g_dev_ok && !strcmp(g_dev.model, "PLK110") &&
+        !strcmp(g_dev.soc, "SM8850") && gpu_cap_select_visible(&g_gpu_cap) < 0)
+        g_gpu_ready = 0;
     if (g_gpu_supported)
-        log_msg("GPU cap 后端=%s 可用频点=%zu 读写=%s", g_gpu_cap.backend,
-                g_gpu_cap.frequency_count, g_gpu_ready ? "就绪" : "未启用");
+        log_msg("GPU cap 后端=%s 可用频点=%zu 读写=%s Max=%s Boost=system", g_gpu_cap.backend,
+                g_gpu_cap.frequency_count, g_gpu_ready ? "就绪" : "未启用",
+                g_gpu_cap.clock_axis ? "max_gpuclk" : "standard");
 }
 
 /* Hold only a verified, owned cap from a real app, with a fixed expiry
@@ -2019,7 +2025,7 @@ static void publish_fg(const char *state)
     if (live && g_gpu_supported && (strcmp(g_gpu_last, gpu_state) ||
         (gpu_health.pending && gpu_ms >= gpu_health.next_log))) {
         snprintf(g_gpu_last, sizeof g_gpu_last, "%s", gpu_state);
-        log_msg("GPU 状态=%s 原因=%s 目标=%lu 独立=%lu 下限=%lu 温控=%lu GMU=%lu 当前=%lu "
+        log_msg("GPU 状态=%s 原因=%s 目标=%lu Max=%lu 下限=%lu 温控聚合=%lu GMU=%lu 当前=%lu "
                 "等待=%lldms errno=%d 场景=%s", gpu_state, gr.reason, opp, gr.node_hz,
                 gr.min_hz, gr.thermal_hz, gr.gmu_hz, gr.current_hz,
                 gpu_health.elapsed, gr.io_error, g_scene_name);
@@ -2077,10 +2083,13 @@ static void publish_fg(const char *state)
         n = snprintf(buf + used, sizeof buf - used,
                      "gpu_opp_hz=%lu\ngpu_node_hz=%lu\ngpu_min_hz=%lu\ngpu_thermal_hz=%lu\n"
                      "gpu_gmu_hz=%lu\ngpu_reason=%s\ngpu_errno=%d\ngpu_gap_hold=%d\n"
-                     "gpu_pending_ms=%lld\ngpu_samples=%llu\ngpu_above_target=%llu\n",
+                     "gpu_pending_ms=%lld\ngpu_samples=%llu\ngpu_above_target=%llu\n"
+                     "gpu_axis=%s\ngpu_boost_policy=system\ngpu_power_limit_hz=%lu\n",
                      opp, gr.node_hz, gr.min_hz, gr.thermal_hz, gr.gmu_hz, gr.reason,
                      gr.io_error, g_gpu_gap.held, gpu_health.pending ? gpu_health.elapsed : 0LL,
-                     gpu_health.samples, gpu_health.above);
+                     gpu_health.samples, gpu_health.above,
+                     g_gpu_cap.clock_axis ? "max_gpuclk" : !strcmp(g_gpu_cap.backend,"kgsl") ? "max_pwrlevel" : "max_freq",
+                     g_gpu_cap.clock_axis ? gr.peer_hz : gr.node_hz);
         if (n < 0 || (size_t)n >= sizeof buf - used) return;
         used += (size_t)n;
     }
