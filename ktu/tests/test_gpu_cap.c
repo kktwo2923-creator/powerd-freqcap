@@ -29,7 +29,7 @@
 #define BOOT "56de1ef7-b278-48fc-a9c2-5a988382794e"
 #define BOOT2 "56de1ef7-b278-48fc-a9c2-5a988382794f"
 
-static enum { SYNC, DEFER, OVERRIDE, REJECT } behavior;
+static enum { SYNC, DEFER, OVERRIDE, REJECT, REJECT_MATCH } behavior;
 static const char *node_path = MAX;
 static char request[64];
 static size_t request_len;
@@ -90,6 +90,10 @@ ssize_t __wrap_write(int fd, const void *data, size_t size)
     case OVERRIDE:
         put(node_path, "600000000\n");
         return (ssize_t)size;
+    case REJECT_MATCH:
+        put(node_path, "2\n");
+        errno = EBUSY;
+        return -1;
     case REJECT:
         errno = EBUSY;
         return -1;
@@ -296,6 +300,75 @@ static void test_kgsl_floor_edges(void)
     assert(access(LEDGER, F_OK) != 0);
 }
 
+#define GMU KGSL "/gmu/dcvs/aggregated_max_gpuclk"
+static void test_gmu_floor(void)
+{
+    struct gpu_cap gpu;
+    reset(); kgsl(); node_path = KGSL "/max_pwrlevel";
+    put(KGSL "/gpu_available_frequencies", "1200000000 422000000 382000000 160000000\n");
+    put(KGSL "/gpuclk", "160000000\n");
+    assert(!mkdir(KGSL "/gmu",0700) && !mkdir(KGSL "/gmu/dcvs",0700));
+    init(&gpu);
+    assert(gpu_cap_pct_opp(&gpu,38)==422000000 && gpu_cap_pct_opp(&gpu,35)==382000000);
+    assert(gpu_cap_pct_opp(&gpu,32)==382000000 && !gpu_cap_pct_opp(&gpu,-1));
+    put(GMU,"1200000000\n");
+    assert(gpu_cap_update(&gpu,1,38,"a")==1);
+    status(&gpu,"pending",1200000000);
+    assert(!strcmp(gpu_cap_read(&gpu).reason,"gmu_settling"));
+    put(GMU,"422000000\n");status(&gpu,"active",422000000);
+    put(KGSL "/min_pwrlevel","1\n");
+    assert(!gpu_cap_update(&gpu,1,35,"a") && writes==1);
+    assert(!strcmp(gpu_cap_read(&gpu).reason,"floor_above"));
+    put(KGSL "/min_pwrlevel","2\n");
+    put(GMU,"12345\n");
+    assert(!gpu_cap_update(&gpu,1,35,"a") && writes==1);
+    status(&gpu,"pending",422000000); /* unknown OPP is not evidence */
+    put(GMU,"422000000\n");
+    assert(gpu_cap_update(&gpu,1,35,"a")==1 && writes==2);
+    status(&gpu,"pending",422000000);
+    put(GMU,"382000000\n");
+    assert(!gpu_cap_update(&gpu,1,35,"a") && writes==2);
+    status(&gpu,"active",382000000);
+    struct gpu_cap_reading r=gpu_cap_read(&gpu);
+    assert(r.min_hz==382000000 && r.node_hz==382000000 && r.thermal_hz==1200000000);
+    put(KGSL "/gpuclk","422000000\n");
+    assert(!strcmp(gpu_cap_read(&gpu).reason,"clock_above"));
+    put(KGSL "/gpuclk","160000000\n");
+    put(GMU,"160000000\n");status(&gpu,"active",160000000);
+    assert(gpu_cap_read(&gpu).node_hz==382000000 && writes==2);
+    put(GMU,"bad\n");status(&gpu,"active",382000000);
+    put(GMU,"382000000\n");
+    put(KGSL "/min_pwrlevel","3\n");
+    assert(!gpu_cap_update_hz(&gpu,1,160000000,"a") && writes==2);
+    behavior=REJECT;
+    assert(gpu_cap_update(&gpu,1,38,"a")==-1);
+    assert(gpu_cap_read(&gpu).io_error==EBUSY && !strcmp(gpu_cap_read(&gpu).reason,"write_max"));
+    behavior=SYNC;
+    assert(gpu_cap_update(&gpu,0,0,"off")==1);
+    assert(gpu_cap_read(&gpu).node_hz==1200000000 && access(LEDGER,F_OK)!=0);
+    puts("PASS GPU firmware: lag, invalid, tighter, floor above/equal, clock, errno, release");
+    /* A failed store is not our claim, even if another writer hits the target. */
+    behavior=REJECT_MATCH;
+    assert(gpu_cap_update(&gpu,1,35,"new")==-1 && !gpu.owned_hz);
+    assert(!strcmp(gpu_cap_read(&gpu).reason,"write_unconfirmed"));
+    unsigned before=writes;
+    assert(!gpu_cap_update(&gpu,0,0,"off") && writes==before);
+    assert(gpu_cap_read(&gpu).node_hz==382000000);
+    /* Crash after intent sync but before confirmed store. Don't restore up. */
+    behavior=SYNC;
+    put(node_path,"0\n");
+    assert(gpu_cap_update(&gpu,1,38,"before")==1);
+    FILE *f=fopen(LEDGER,"r"); assert(f);
+    char header[256], path[GPU_CAP_PATH_SIZE*2];
+    assert(fgets(header,sizeof header,f) && fgets(path,sizeof path,f)); fclose(f);
+    f=fopen(LEDGER,"w");assert(f);
+    assert(fprintf(f,"%s%s2 1200000000 422000000 382000000\n61\n",header,path)>0);
+    assert(!fclose(f)); init(&gpu);before=writes;
+    assert(!gpu_cap_update(&gpu,0,0,"stop") && writes==before);
+    assert(gpu_cap_read(&gpu).node_hz==422000000 && !gpu.owned_hz);
+    puts("PASS GPU ownership: interrupted KGSL intent, failed write with matching third-party cap");
+}
+
 static void test_kgsl_thermal(void)
 {
     struct gpu_cap gpu;
@@ -460,6 +533,7 @@ int main(void)
     status(&gpu, "yielded", 400000000);
     test_kgsl_boost();
     test_kgsl_floor_edges();
+    test_gmu_floor();
     test_kgsl_thermal();
     test_yield();
     test_recovery();

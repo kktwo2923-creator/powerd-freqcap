@@ -21,6 +21,10 @@ struct gpu_cap {
     char context[GPU_CAP_CONTEXT_SIZE];
     unsigned long baseline_hz, owned_hz, proposed_hz;
     const char *state;
+    /* Diagnostics never confer ownership or change the restore baseline. */
+    const char *reason;
+    unsigned long target_hz;
+    int io_error;
     int initialized, phase, yielded, context_set;
 };
 
@@ -29,8 +33,14 @@ struct gpu_cap_reading {
      * （可等于最低档）；pending: 保留但尚不能确认目标已生效，或写入待确认。 */
     const char *state;
     unsigned long current_hz; /* 0: 无 cur 节点或读不到 */
-    unsigned long cap_hz; /* 实读节点上限（KGSL 取独立上限与温控较低值），0: 未知 */
+    unsigned long cap_hz; /* GMU 综合上限，不可用时回退节点上限；0 表示未知 */
+    unsigned long node_hz, min_hz, thermal_hz, gmu_hz;
+    const char *reason;
+    int io_error;
 };
+
+/* Zero when the percent has no reachable OPP. */
+unsigned long gpu_cap_pct_opp(const struct gpu_cap *gpu, int pct);
 
 /* 返回 0: 支持并填充表，-1: 无可用后端。只读，不触碰账本。 */
 int gpu_cap_probe(struct gpu_cap *gpu);

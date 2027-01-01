@@ -510,6 +510,26 @@ static unsigned long target_for(const struct gpu_cap *gpu, unsigned long bound)
     return 0;
 }
 
+static int gpu_failure(struct gpu_cap *gpu, const char *reason, int error)
+{
+    gpu->reason = reason;
+    gpu->io_error = error;
+    return -1;
+}
+
+static unsigned long percent_bound(const struct gpu_cap *gpu, int pct)
+{
+    if (!gpu || !gpu->frequency_count || pct < 1 || pct > 100) return 0;
+    unsigned long top = gpu->frequencies_hz[gpu->frequency_count - 1];
+    return top / 100 * (unsigned long)pct + top % 100 * (unsigned long)pct / 100;
+}
+
+unsigned long gpu_cap_pct_opp(const struct gpu_cap *gpu, int pct)
+{
+    unsigned long bound = percent_bound(gpu, pct);
+    return bound ? target_for(gpu, bound) : 0;
+}
+
 static ssize_t write_max(const struct gpu_cap *gpu, int fd, unsigned long value)
 {
     if (is_kgsl(gpu)) {
@@ -525,6 +545,26 @@ static ssize_t write_max(const struct gpu_cap *gpu, int fd, unsigned long value)
     return n == len ? 1 : n < 0 ? -1 : 0;
 }
 
+/* Firmware reports the aggregate after processing votes, not necessarily
+ * during the store itself. Ignore absent, malformed and non-OPP reports. */
+static unsigned long read_gmu(const struct gpu_cap *gpu)
+{
+    unsigned long hz;
+    if (!is_kgsl(gpu) || read_value(KTU_GPU_KGSL_ROOT "/gmu/dcvs/aggregated_max_gpuclk", &hz) ||
+        !hz || target_for(gpu, hz) != hz) return 0;
+    return hz;
+}
+
+/* KGSL clamps a max only BELOW its minimum. Tighten an already owned
+ * GMU-backed cap to an equal temporary floor; never establish a new claim
+ * there, pin the hardware bottom, or modify the minimum/thermal vote. */
+static int can_meet_floor(const struct gpu_cap *gpu, unsigned long target,
+                          unsigned long min, unsigned long live, unsigned long thermal)
+{
+    return target == min && target > gpu->frequencies_hz[0] && target < live &&
+           target < thermal && read_gmu(gpu) == live;
+}
+
 static int update_bound(struct gpu_cap *gpu, int enable, unsigned long bound, const char *context)
 {
     if (!gpu || !gpu->initialized || !gpu->frequency_count || !context ||
@@ -533,22 +573,35 @@ static int update_bound(struct gpu_cap *gpu, int enable, unsigned long bound, co
     unsigned long live, min, after;
     struct claim old;
     gpu->state = has_intent(gpu) ? "pending" : "unavailable";
-    if (read_max(gpu, &node, &live) != 0 || journal_load(gpu, &node, &old) < 0) return -1;
+    gpu->reason = "none";
+    gpu->io_error = 0;
+    gpu->target_hz = enable ? target_for(gpu, bound) : 0;
+    errno = 0;
+    if (read_max(gpu, &node, &live) != 0) return gpu_failure(gpu, "read_max", errno);
+    if (journal_load(gpu, &node, &old) < 0) return gpu_failure(gpu, "ledger_read", errno);
     cache_claim(gpu, &old);
     if (has_intent(gpu)) {
         struct claim seen = observed(&old, live, context);
         gpu->state = "pending";
-        if (seen.phase == INTENT) return -1; /* may settle on the next daemon round */
-        if (seen.phase != old.phase && commit(gpu, &node, &seen) != 0) return -1;
+        if (seen.phase == INTENT) {
+            /* devfreq can still be settling. On synchronous KGSL a stale
+             * intent with the old value could also mean another writer took
+             * it back while we were down. Never restore upward on that guess. */
+            if (!is_kgsl(gpu)) return gpu_failure(gpu, "await_readback", 0);
+            seen = yielded(context);
+        }
+        if (seen.phase != old.phase && commit(gpu, &node, &seen) != 0)
+            return gpu_failure(gpu, "ledger_commit", errno);
         old = seen;
     }
     if (old.phase == YIELDED) {
         if (strcmp(old.context, context) == 0) {
             gpu->state = "yielded";
+            gpu->reason = "external";
             return 0;
         }
         old = (struct claim){0};
-        if (commit(gpu, &node, &old) != 0) return -1;
+        if (commit(gpu, &node, &old) != 0) return gpu_failure(gpu, "ledger_clear", errno);
     }
 
     int limit = enable && bound < gpu->frequencies_hz[gpu->frequency_count - 1];
@@ -558,19 +611,24 @@ static int update_bound(struct gpu_cap *gpu, int enable, unsigned long bound, co
         return 0;
     }
     unsigned long thermal = 0;
-    if (read_min(gpu, &min) != 0 || (limit && read_thermal(gpu, &thermal) != 0)) return -1;
-    unsigned long target = limit ? target_for(gpu, bound) : 0;
-    if (limit && target <= min) {
-        /* A transient boost is not a release request. In particular KGSL
-         * clamps min_pwrlevel writes to the existing max: equal is effective.
-         * Keep exact ownership; never program a new max pinned to the floor. */
+    errno = 0;
+    if (read_min(gpu, &min) != 0) return gpu_failure(gpu, "read_floor", errno);
+    if (limit && read_thermal(gpu, &thermal) != 0) return gpu_failure(gpu, "read_thermal", errno);
+    unsigned long target = limit ? gpu->target_hz : 0;
+    int meet = limit && old.owned && can_meet_floor(gpu, target, min, live, thermal);
+    if (limit && target <= min && !meet) {
         gpu->state = !old.owned ? "floor" :
                      thermal && thermal <= live ? "yielded" :
                      live >= min && live <= target ? "active" : "pending";
+        if (strcmp(gpu->state, "active")) {
+            gpu->reason = !target ? "no_opp" : !strcmp(gpu->state, "yielded") ? "thermal" :
+                          target < min ? "floor_above" : "floor_equal";
+        }
         return 0;
     }
     if (limit && thermal && target >= thermal) {
         /* A stricter independent thermal ceiling already does the work. */
+        gpu->reason = "thermal";
         idle = "yielded";
         target = 0;
     }
@@ -581,48 +639,62 @@ static int update_bound(struct gpu_cap *gpu, int enable, unsigned long bound, co
         return 0;
     }
     /* A restore can equal the floor: KGSL only clamps requests below it. */
-    if (target < min || (target == min && target < live)) {
+    if (target < min || (target == min && target < live && !meet)) {
         gpu->state = old.owned ? "pending" : "floor";
+        gpu->reason = "restore_floor";
         return old.owned ? -1 : 0;
     }
 
+    errno = 0;
     int fd = open_max_write(gpu, &node);
-    if (fd < 0) return -1;
+    if (fd < 0) return gpu_failure(gpu, "open_max", errno);
     struct claim intent = {.phase = INTENT, .base = base, .owned = old.owned, .next = target};
     strcpy(intent.context, context);
     if (commit(gpu, &node, &intent) != 0) {
+        int error = errno;
         close(fd);
-        return -1;
+        return gpu_failure(gpu, "ledger_write", error);
     }
     gpu->state = "pending";
     /* sysfs has no compare-and-swap. Recheck after syncing the intent, and
      * write on the already-open fd so a replacement cannot redirect it. */
+    errno = 0;
     int floor_ok = read_min(gpu, &min) == 0 &&
-                   (target > min || (target == min && target == base));
+                   (target > min || (target == min && target == base) ||
+                    (meet && can_meet_floor(gpu, target, min, live, thermal)));
     if (floor_ok && target < base)
         floor_ok = read_thermal(gpu, &thermal) == 0 && (!thermal || target < thermal);
     int seen = read_max(gpu, &check, &after) == 0 && same_node(&check, &node);
     if (!floor_ok || !seen || after != live) {
+        int error = errno;
         close(fd);
         if (seen && after != live) old = yielded(context);
-        if (commit(gpu, &node, &old) != 0) return -1;
+        if (commit(gpu, &node, &old) != 0) return gpu_failure(gpu, "ledger_revert", errno);
         gpu->state = old.phase == YIELDED ? "yielded" : old.owned ? "pending" : "unavailable";
-        return old.phase == YIELDED ? 0 : -1;
+        if (old.phase == YIELDED) { gpu->reason = "external"; return 0; }
+        return gpu_failure(gpu, seen ? "bounds_changed" : "node_changed", error);
     }
 
     ssize_t written = write_max(gpu, fd, target);
-    if (close(fd) != 0 && written == 1) written = 0;
-    if (read_max(gpu, &check, &after) != 0 || !same_node(&check, &node)) return -1;
+    int error = written < 0 ? errno : written == 0 ? EIO : 0;
+    if (close(fd) != 0 && written == 1) { written = 0; error = errno; }
+    errno = 0;
+    if (read_max(gpu, &check, &after) != 0 || !same_node(&check, &node))
+        return gpu_failure(gpu, "readback", error ? error : errno);
     struct claim applied = observed(&intent, after, context);
-    if (applied.phase == INTENT) {
-        /* KGSL updates max_pwrlevel synchronously; a floor racing the store
-         * can clamp it to the unchanged old level. Do not strand the intent.
-         * An accepted devfreq write may still be awaiting QoS readback. */
-        if (written < 0 || (written == 1 && is_kgsl(gpu)))
-            (void)commit(gpu, &node, &old);
-        return -1;
+    if (written != 1 && after != live) {
+        /* A failed write and a matching read do not prove ownership. */
+        applied = yielded(context);
+        if (commit(gpu, &node, &applied) != 0) return gpu_failure(gpu, "ledger_revert", errno);
+        gpu->state = "yielded";
+        return gpu_failure(gpu, "write_unconfirmed", error);
     }
-    if (commit(gpu, &node, &applied) != 0) return -1;
+    if (applied.phase == INTENT) {
+        if ((written < 0 || is_kgsl(gpu)) && commit(gpu, &node, &old) != 0)
+            return gpu_failure(gpu, "ledger_revert", errno);
+        return gpu_failure(gpu, error ? "write_max" : is_kgsl(gpu) ? "clamped" : "await_readback", error);
+    }
+    if (commit(gpu, &node, &applied) != 0) return gpu_failure(gpu, "ledger_commit", errno);
     gpu->state = applied.phase == YIELDED ? "yielded" : applied.owned ? "active" : idle;
     return after == target && written == 1 ? 1 : -1;
 }
@@ -638,40 +710,55 @@ int gpu_cap_update(struct gpu_cap *gpu, int enable, int pct, const char *context
     unsigned long bound = 0;
     if (enable) {
         if (!gpu || !gpu->initialized || !gpu->frequency_count || pct < 1 || pct > 100) return -1;
-        unsigned long top = gpu->frequencies_hz[gpu->frequency_count - 1];
-        /* Split the multiply to avoid overflowing unsigned long. */
-        bound = top / 100 * (unsigned long)pct + top % 100 * (unsigned long)pct / 100;
+        bound = percent_bound(gpu, pct);
     }
     return update_bound(gpu, enable, bound, context);
 }
 
 struct gpu_cap_reading gpu_cap_read(const struct gpu_cap *gpu)
 {
-    struct gpu_cap_reading r = {.state = "unsupported"};
+    struct gpu_cap_reading r = {.state = "unsupported", .reason = "none"};
     if (!gpu || !gpu->max_path[0]) return r;
     r.state = gpu->state ? gpu->state : "unavailable";
+    if (gpu->reason) r.reason = gpu->reason;
+    r.io_error = gpu->io_error;
     if (gpu->current_path[0]) (void)read_value(gpu->current_path, &r.current_hz);
     struct stat st;
-    if (read_max(gpu, &st, &r.cap_hz) != 0) {
+    errno = 0;
+    if (read_max(gpu, &st, &r.node_hz) != 0 || read_thermal(gpu, &r.thermal_hz) != 0) {
         r.state = has_intent(gpu) ? "pending" : "unavailable";
+        r.reason = r.node_hz ? "read_thermal" : "read_max";
+        r.io_error = errno;
         return r;
     }
-    const unsigned long requested = r.cap_hz;
-    unsigned long thermal;
-    if (read_thermal(gpu, &thermal) != 0) {
-        r.cap_hz = 0;
-        r.state = has_intent(gpu) ? "pending" : "unavailable";
-        return r;
+    r.cap_hz = r.thermal_hz && r.thermal_hz < r.node_hz ? r.thermal_hz : r.node_hz;
+    r.gmu_hz = read_gmu(gpu);
+    if (r.gmu_hz) {
+        r.cap_hz = r.gmu_hz;
+        if (r.thermal_hz && r.cap_hz > r.thermal_hz) {
+            r.cap_hz = r.thermal_hz;
+            if (!strcmp(r.state, "yielded")) r.reason = "thermal_gmu_lag";
+        }
     }
-    if (thermal && thermal < r.cap_hz) r.cap_hz = thermal;
-    if (r.state && strcmp(r.state, "active") == 0) {
+    errno = 0;
+    int floor_ok = read_min(gpu, &r.min_hz) == 0;
+    int floor_error = errno;
+    if (!floor_ok) r.min_hz = 0;
+    if (!strcmp(r.state, "active")) {
         struct claim c;
-        unsigned long min;
         int rc = journal_load(gpu, &st, &c);
-        if (rc != 1 || c.phase != OWNED || c.owned != gpu->owned_hz)
-            r.state = "unavailable";
-        else if (requested != c.owned || (thermal && thermal <= requested)) r.state = "yielded";
-        else if (read_min(gpu, &min) != 0 || requested < min) r.state = "pending";
+        if (rc != 1 || c.phase != OWNED || c.owned != gpu->owned_hz) {
+            r.state = "unavailable"; r.reason = "ledger_changed";
+        } else if (r.node_hz != c.owned || (r.thermal_hz && r.thermal_hz <= r.node_hz)) {
+            r.state = "yielded"; r.reason = r.node_hz != c.owned ? "external" : "thermal";
+        } else if (!floor_ok || r.node_hz < r.min_hz) {
+            r.state = "pending"; r.reason = floor_ok ? "floor_above" : "read_floor";
+            if (!floor_ok) r.io_error = floor_error;
+        } else if (r.gmu_hz > r.node_hz) {
+            r.state = "pending"; r.reason = "gmu_settling";
+        } else if (r.gmu_hz && r.current_hz > r.node_hz) {
+            r.state = "pending"; r.reason = "clock_above";
+        }
     }
     return r;
 }
