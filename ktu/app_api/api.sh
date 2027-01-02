@@ -350,6 +350,11 @@ cmd_about() {
 # @KTU_PROFILE_API@
 
 case "${1:-}" in
+  saver)
+    shift
+    # @KTU_SAVER@
+    saver_main "$@"
+    exit $? ;;
   soc_profile) ktu_soc_profile "${2:-balanced}" ;;
   soc_apply) ktu_write_profile "${2:-balanced}" manual ;;
   soc_migrate) ktu_write_profile balanced migrate ;;

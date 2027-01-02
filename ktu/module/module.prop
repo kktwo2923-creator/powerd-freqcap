@@ -1,6 +1,6 @@
 id=powerd_freqcap
 name=动态智能限频
-versionCode=1504
-version=v1.5.3
+versionCode=1506
+version=v1.5.5
 author=Ktwo
-description=我是一个限制CPU/GPU频率的模块！
+description=我是一个限制CPU/GPU频率的模块！ 270101
