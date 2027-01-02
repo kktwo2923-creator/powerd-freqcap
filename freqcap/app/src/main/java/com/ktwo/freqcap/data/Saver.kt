@@ -13,7 +13,17 @@ internal data class SaverStatus(
     val timeoutMs: Long,
     val overlay: Boolean,
     val watcher: Boolean,
+    val charging: Boolean? = null,
+    val targetColor: String? = null,
 ) {
+    // Report the acknowledged tint, not the configured non-charging fallback.
+    private fun iconLabel(): String = when {
+        charging == true && targetColor == "0xff00bd13" -> "电池图标：充电绿"
+        charging == false && targetColor == "0xccffffff" -> "电池图标：浅色"
+        charging == false && targetColor == "0xe6000000" -> "电池图标：深色"
+        else -> "省电图标已调整"
+    }
+
     fun message(): String = when {
         !state -> "常态省电已关闭"
         !watcher -> "省电服务未运行，请检查配套模块"
@@ -28,7 +38,7 @@ internal data class SaverStatus(
                 timeoutMs % 1_000L == 0L -> "${timeoutMs / 1_000} 秒"
                 else -> "$timeoutMs 毫秒"
             }
-            "省电图标已调整 · ${duration}后息屏"
+            "${iconLabel()} · ${duration}后息屏"
         }
     }
 }
@@ -50,7 +60,8 @@ private fun saverResponse(raw: String): JSONObject {
 
 internal fun parseSaverStatus(raw: String): SaverStatus {
     val json = saverResponse(raw)
-    fun bit(key: String) = when (json.opt(key)) {
+    require(!json.has("protocol") || json.opt("protocol") == 2)
+    fun bit(key: String): Boolean = when (json.opt(key)) {
         1 -> true
         0 -> false
         else -> throw IllegalArgumentException("省电状态字段异常：$key")
@@ -61,6 +72,8 @@ internal fun parseSaverStatus(raw: String): SaverStatus {
         state = bit("state"), gameOff = bit("game_off"), game = bit("game"),
         effective = bit("effective"), saver = bit("saver"), timeoutMs = (timeout as Number).toLong(),
         overlay = bit("overlay"), watcher = bit("watcher"),
+        charging = if (json.has("charging")) bit("charging") else null,
+        targetColor = (json.opt("target_color") as? String)?.lowercase(),
     )
 }
 

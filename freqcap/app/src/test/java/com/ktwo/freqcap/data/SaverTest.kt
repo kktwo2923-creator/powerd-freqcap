@@ -53,6 +53,29 @@ class SaverTest {
     }
 
     @Test
+    fun onlyShowToneWhenConfirmedByTheSharedBackend() {
+        fun status(bit: Int, color: String) = parseSaverStatus(raw.dropLast(1) +
+            """, "protocol":2, "pill_color":"0xe6000000", "charging":$bit, "target_color":"$color"}""")
+        val green = status(1, "0xff00bd13")
+        assertEquals("电池图标：充电绿 · 30 分钟后息屏", green.message())
+        assertTrue(status(0, "0xccffffff").message().contains("浅色"))
+        assertTrue(status(0, "0xe6000000").message().contains("深色"))
+        assertFalse(green.copy(overlay = false).message().contains("充电绿"))
+        assertFalse(green.copy(saver = false).message().contains("充电绿"))
+        assertFalse(green.copy(game = true, effective = false).message().contains("充电绿"))
+    }
+
+    @Test
+    fun unknownAndLegacyColorsFallBackWithoutGuessing() {
+        val old = parseSaverStatus(raw)
+        assertTrue(old.message().startsWith("省电图标已调整"))
+        assertEquals(old.message(), old.copy(charging = false, targetColor = "0xff00bd13").message())
+        assertEquals(old.message(), old.copy(charging = true, targetColor = "0xccffffff").message())
+        assertEquals(old.message(), old.copy(charging = false, targetColor = "invalid").message())
+        assertThrows(Exception::class.java) { parseSaverStatus(raw.dropLast(1) + """, "charging":2}""") }
+    }
+
+    @Test
     fun rejectsMissingMalformedOrNegativeAcknowledgement() {
         val invalid = listOf(
             "", "OK", "{}", "[]", raw + " garbage",
