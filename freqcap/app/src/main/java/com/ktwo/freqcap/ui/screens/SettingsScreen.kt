@@ -30,8 +30,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ktwo.freqcap.data.LimitMode
+import com.ktwo.freqcap.data.SaverSetting
+import com.ktwo.freqcap.ui.SmallButton
 import com.ktwo.freqcap.ui.AppSettings
 import com.ktwo.freqcap.ui.AppVm
 import com.ktwo.freqcap.ui.BackgroundImage
@@ -83,6 +87,11 @@ internal fun SettingsScreen(vm: AppVm, recentTaskBusy: Boolean, onHideRecentTask
     val installedModule by vm.prop.collectAsStateWithLifecycle()
     val smartAvailable = (installedModule.versionCode.toIntOrNull() ?: 0) >= 1405
     val modeEditable = orig.isNotEmpty() && modeTarget == null && !saving && !waltBusy && !busy
+    val saver by vm.saver.collectAsStateWithLifecycle()
+    val saverStatus = saver.status
+    val saverEditable = saverStatus != null && !saver.busy
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.updateSaver() }
 
     // 相册选图（系统图片选择器，只读权限即可）
     val pickImage = rememberLauncherForActivityResult(
@@ -126,6 +135,29 @@ internal fun SettingsScreen(vm: AppVm, recentTaskBusy: Boolean, onHideRecentTask
                 summary = "$modeText · 「限频」含应用场景频率策略；「智能」使用 Kin / ABS 自适应",
                 onClick = { if (modeEditable) modeDialog = true },
             )
+        }
+
+        // ── 常态省电 ───────────────────────────────────────────────────
+        SectionCard(modifier = Modifier.padding(top = 12.dp)) {
+            SwitchPreference(
+                title = "常态省电",
+                summary = "让手机更省电",
+                checked = saverStatus?.state == true,
+                enabled = saverEditable,
+                onCheckedChange = { vm.updateSaver(SaverSetting.Main, it) },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (saver.busy) "正在核对省电状态…" else saver.error ?: saverStatus?.message() ?: "正在读取…",
+                    modifier = Modifier.weight(1f).padding(4.dp),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
+                )
+                SmallButton(text = if (saver.error == null) "刷新" else "重试", enabled = !saver.busy) {
+                    vm.updateSaver()
+                }
+            }
         }
 
         SectionCard(modifier = Modifier.padding(top = 12.dp)) {
