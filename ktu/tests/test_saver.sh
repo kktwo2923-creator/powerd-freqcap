@@ -7,7 +7,11 @@ T=$(mktemp -d /data/local/tmp/ktu-sv-XXXXXX)
 export T
 mkdir "$T/app" "$T/bin" "$T/run" "$T/powerd.lock" "$T/state"
 A="$T/app/api.sh"
-sed 's|^sv_dir=/data/adb/ktu_saver$|sv_dir=$MODDIR/state|' "$1" > "$A"
+mkdir -p "$T/ps/battery" "$T/ps/usb" "$T/ps/wireless" "$T/chg"
+echo Discharging >"$T/ps/battery/status"; echo 0 >"$T/ps/usb/online"; echo 0 >"$T/ps/wireless/online"
+echo 1 >"$T/chg/mmi_charging_enable"; echo 0 >"$T/chg/battery_notify_code"
+sed -e 's|^sv_dir=/data/adb/ktu_saver$|sv_dir=$MODDIR/state|' -e 's|^sv_power=/sys/class/power_supply$|sv_power=$MODDIR/ps|' -e 's|^sv_oplus=/sys/class/oplus_chg/battery$|sv_oplus=$MODDIR/chg|' "$1" > "$A"
+grep -qF 'sv_power=$MODDIR/ps' "$A" && grep -qF 'sv_oplus=$MODDIR/chg' "$A" || exit 1
 grep -qF 'sv_dir=$MODDIR/state' "$A" && ! grep -qF 'sv_dir=/data/adb/ktu_saver' "$A" || exit 1
 cat > "$T/bin/powerd" <<'END'
 #!/system/bin/sh
@@ -18,6 +22,10 @@ cat > "$T/bin/cmd" <<'END'
 case "$*" in
  'activity get-current-user') cat "$T/user" ;;
  'settings --user 0 get global low_power') cat "$T/lp" ;;
+ 'settings --user 0 get system display_power_percent') cat "$T/percent" ;;
+ 'settings --user 0 put system display_power_percent '*)
+  if [ "$7" = 1 ] && [ -e "$T/fail_restore_once" ]; then rm "$T/fail_restore_once"; exit 1; fi
+  echo "$7" >> "$T/percent.log"; echo "$7" > "$T/percent" ;;
  'settings --user 0 get system screen_off_timeout') cat "$T/to" ;;
  'settings --user 0 get system powersave_backup_screenoff_time') cat "$T/bk" ;;
  'settings --user 0 get system powersave_backup_user') echo 0 ;;
@@ -34,7 +42,20 @@ case "$*" in
  *) echo "$*" >> "$T/unexpected"; exit 1 ;;
 esac
 END
-printf '%s\n' '#!/system/bin/sh' 'echo "AC powered: $(cat "$T/plug")"' > "$T/bin/dumpsys"
+cat > "$T/bin/dumpsys" <<'END'
+#!/system/bin/sh
+case "$1" in
+  battery) echo "AC powered: $(cat "$T/plug")" ;;
+  activity)
+    [ "$*" = 'activity service com.android.systemui/.SystemUIService DarkIconDispatcherImpl' ] || exit 2
+    [ ! -e "$T/fail_reader" ] || exit 1
+    printf '   mIconTint: %s\n   mTintAreas: %s\n' "$(cat "$T/tint")" "$(cat "$T/areas")" ;;
+  window) echo '  DisplayFrames w=1272 h=2772 r=0' ;;
+  *) exit 3 ;;
+esac
+END
+echo 0xe6000000 > "$T/tint"; echo '[]' > "$T/areas"
+echo 1 > "$T/percent"; : > "$T/percent.log"
 chmod 700 "$T"/bin/*
 PATH="$T/bin:/system/bin"; export PATH
 [ "$(command -v cmd)" = "$T/bin/cmd" ] || exit 1
@@ -69,6 +90,56 @@ check '"state":0' '"watcher":0'
 api on; check '"state":1' '"watcher":1' '"fresh":1' '"overlay":1' '"timeout":90000'
 first=$(cat "$T/state/worker"); api boot; api on; [ "$first" = "$(cat "$T/state/worker")" ]
 if api game 0 || api game 1 || api timeout 0 || api color xyz; then exit 1; fi
+charge(){
+  echo "$1" >"$T/ps/battery/status"; echo "$2" >"$T/ps/usb/online"; echo "$3" >"$T/chg/fast_charge"; echo "$4" >"$T/ps/battery/current_now"
+  flush; check "\"charging\":$5" '"pill_color":"0xe6000000"' '"overlay":1'
+  if [ "$5" = 1 ]; then expected='#ff00bd13';else expected='#e6000000';fi
+  [ "$(cat "$T/color")" = "$expected" ] && grep -qxF 'PILL_COLOR=0xe6000000' "$T/state/config.conf" || exit 15
+}
+charge Charging 1 0 -501 1
+charge 'Not charging' 1 1 -3488 1
+charge 'Not charging' 1 1 0 0
+charge 'Not charging' 1 1 189 0
+charge 'Not charging' 1 0 -932 0
+charge 'Not charging' 0 1 -910 0
+charge Full 1 1 -30 0
+charge Discharging 1 1 -131 0
+echo 0 > "$T/chg/mmi_charging_enable";charge 'Not charging' 1 1 -922 0
+echo 1 > "$T/chg/mmi_charging_enable";echo 4 > "$T/chg/battery_notify_code";charge Charging 1 0 -213 0
+echo 0 > "$T/chg/battery_notify_code";echo 1 >"$T/ps/wireless/online";charge Charging 0 0 -210 1
+echo 0 >"$T/ps/wireless/online";charge Discharging 0 0 221 0
+[ ! -s "$T/modes" ] && [ "$(cat "$T/to")" = 90000 ] || exit 16
+echo 'PASS 12 charging/pause/unplug scenarios'
+# No API refresh: observe just the background worker, including its one-minute check.
+echo 1 > "$T/ps/usb/online"; echo 1 > "$T/chg/fast_charge"; echo -2210 > "$T/ps/battery/current_now"; echo 'Not charging' > "$T/ps/battery/status"
+waitcolor(){ local j=0; while [ "$(cat "$T/color")" != "$1" ]; do j=$((j+1)); [ $j -lt 20 ] || exit 17; sleep 0.4; done; }
+waitcolor '#ff00bd13'; echo 0 > "$T/ps/usb/online"; echo Discharging > "$T/ps/battery/status"; waitcolor '#e6000000'
+[ "$(cat "$T/state/worker")" = "$first" ] && [ ! -s "$T/modes" ] || exit 18
+echo 'PASS autonomous charge/unplug one worker; untouched power mode'
+sample normal
+echo 0xccffffff > "$T/tint"; waitcolor '#ccffffff'; check '"overlay":1' '"target_color":"0xccffffff"' '"pill_color":"0xe6000000"'
+echo 0xe6000000 > "$T/tint"; waitcolor '#e6000000'; check '"target_color":"0xe6000000"'
+echo '[Rect(0, 0 - 620, 2772)]' > "$T/areas"; flush; waitcolor '#ccffffff'
+echo '[Rect(0, 0 - 620, 2772), Rect(630, 0 - 1272, 2772)]' > "$T/areas";flush;waitcolor '#e6000000'
+echo 0xccffffff > "$T/tint";echo '[]' > "$T/areas";touch "$T/fail_reader";flush;waitcolor '#e6000000';rm "$T/fail_reader"
+charge 'Not charging' 1 1 -2311 1
+echo Discharging > "$T/ps/battery/status";echo 0 > "$T/ps/usb/online";waitcolor '#ccffffff'
+echo 0xe6000000 > "$T/tint"; waitcolor '#e6000000'
+[ "$(cat "$T/state/worker")" = "$first" ] && [ ! -s "$T/modes" ] && grep -qx 'PILL_COLOR=0xe6000000' "$T/state/config.conf" || exit 19
+echo 'PASS adaptive white/dark/partial/multi/failed reader/charging priority/unplug; no config writes'
+check '"overlay":1'
+[ "$(cat "$T/percent")" = 1 ] && [ ! -e "$T/state/percent.pending" ] || exit 20
+: > "$T/percent.log";sample normal;flush;flush;[ ! -s "$T/percent.log" ] || exit 21
+for n in 0 2; do
+ echo "$n" > "$T/percent"; echo 0xccffffff > "$T/tint";flush;echo 0xe6000000 > "$T/tint";flush
+ [ "$(cat "$T/percent")" = "$n" ] && [ ! -s "$T/percent.log" ] || exit 22
+done
+echo 1 > "$T/percent";touch "$T/fail_restore_once";echo 0xccffffff > "$T/tint";flush
+[ ! -e "$T/fail_restore_once" ] && [ ! -e "$T/state/percent.pending" ] && [ "$(cat "$T/percent")" = 1 ] || exit 23
+[ "$(tr -d '\n' < "$T/percent.log")" = 01 ] || exit 24
+echo 0xe6000000 > "$T/tint";flush;[ "$(tr -d '\n' < "$T/percent.log")" = 0101 ] || exit 25
+echo 'PASS percent restored, 0/2 preserved, idle no-op, transient restore failure retried'
+sample normal
 printf 'STATE=1\nGAME_OFF=0\nKEEP_TIMEOUT=0\nTIMEOUT_TARGET=1800000\n' > "$T/state/config.conf"
 echo 15000 > "$T/to"; flush; check '"game_off":1' '"timeout_target":90000' '"timeout":90000'
 sample game 4000; flush 1; check '"game":0' '"fresh":0' '"saver":1'
