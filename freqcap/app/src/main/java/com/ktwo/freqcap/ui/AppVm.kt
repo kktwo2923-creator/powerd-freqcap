@@ -20,6 +20,8 @@ import com.ktwo.freqcap.data.LimitMode
 import com.ktwo.freqcap.data.ModuleProp
 import com.ktwo.freqcap.data.SceneCapConfig
 import com.ktwo.freqcap.data.RuntimeSample
+import com.ktwo.freqcap.data.SaverSetting
+import com.ktwo.freqcap.data.SaverStatus
 import com.ktwo.freqcap.data.Shell
 import com.ktwo.freqcap.data.Status
 import com.ktwo.freqcap.data.TelemetrySnapshot
@@ -237,6 +239,60 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 }
             } finally {
                 _busy.value = false
+            }
+        }
+    }
+
+    // ── 设置页：常态省电 ────────────────────────────────────────────────
+    internal data class SaverUi(
+        val status: SaverStatus? = null,
+        val busy: Boolean = false,
+        val error: String? = null,
+    )
+
+    private val _saver = MutableStateFlow(SaverUi())
+    internal val saver = _saver.asStateFlow()
+
+    /** 在主线程同步占用 busy，避免连点和迟到的读取覆盖写入回读。 */
+    internal fun updateSaver(setting: SaverSetting? = null, on: Boolean = false) {
+        val current = _saver.value
+        if (current.busy || _phase.value != Phase.Ready) return
+        if (setting != null && (current.status == null || setting.value(current.status) == on)) return
+        _saver.value = current.copy(busy = true, error = null)
+        viewModelScope.launch {
+            var failed = false
+            try {
+                if (setting != null) {
+                    try {
+                        Api.setSaver(setting, on)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failed = true
+                    }
+                }
+                // 即使写入异常也回读，不显示未经确认的本地期望值。
+                val actual = Api.saverStatus()
+                _saver.value = SaverUi(status = actual)
+                if (setting != null) toast(when {
+                    failed -> "写入未确认，已显示回读状态"
+                    setting.value(actual) != on -> "回读不一致，已显示实际配置"
+                    else -> "省电配置已保存并回读"
+                })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = when {
+                    e is Shell.NoRootException || e.message?.contains("root", ignoreCase = true) == true ->
+                        "请授予 Root 权限后重试"
+                    e is Shell.NoModuleException -> "找不到配套模块，请检查安装"
+                    e.message == "未知命令" -> "当前模块不支持常态省电，请升级配套模块"
+                    e is IllegalArgumentException || e is org.json.JSONException ->
+                        "省电接口返回异常，请检查配套模块版本"
+                    else -> "省电服务不可用，请检查 Root 权限及配套模块版本"
+                }
+                _saver.value = SaverUi(error = reason)
+                if (setting != null) toast("回读失败，未确认省电配置")
             }
         }
     }

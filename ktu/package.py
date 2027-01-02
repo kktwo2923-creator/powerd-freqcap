@@ -49,7 +49,8 @@ def build_native_api():
     script = (source / 'api.sh').read_text()
     for key, name in (('INVENTORY', 'inventory.sh'), ('STRATEGY', 'app-policy.sh'),
                       ('TELEMETRY', 'telemetry.sh'), ('SOC', 'soc-profile.sh'),
-                      ('CAPS', 'app-caps.sh'), ('PROFILE_API', 'profile-api.sh')):
+                      ('CAPS', 'app-caps.sh'), ('PROFILE_API', 'profile-api.sh'),
+                      ('SAVER', 'saver.sh')):
         script = replace(script, f'# @KTU_{key}@', (source / name).read_text().rstrip())
     return script.encode()
 
@@ -254,6 +255,7 @@ exit 0
     files['NOTICE.smart.md'] = (ROOT / 'NOTICE.smart.md').read_bytes()
     app_note = f'含原签名 App {version}（{code}）。' if args.app_apk else '不内置 APK。'
     files['updatelog.txt'] = (f'动态智能限频 v{version} / {code}。{app_note}\n'
+                              '新增常态省电：省电时电池图标不变黄，保留用户原息屏时间。游戏中自动关闭系统省电，退出后仅恢复本功能关闭的省电。\n'
                               '性能预览：按芯片匹配全局均衡档，命中分类时改用独立 CPU/GPU 档位；GPU 仍须手动开启。\n'
                               '分类倍率只调整本类 CPU 上限，100% 为该分类原档。息屏沿用全局倍率；游戏和黑名单交还系统。\n'
                               '精简常驻内存，前台提示及配置变更快速响应。首次迁移保留手调全局值，六类应用倍率重置为100%，旧配置另存。\n'
@@ -266,10 +268,19 @@ exit 0
             raise ValueError('模块与 App 的版本和版本码必须一致')
         if not args.install_dex:
             raise ValueError('完整模块需要 --install-dex（先构建 installer/InstallOta.java）')
-        install_payload(files, version, code, args.install_dex.read_bytes())
     else:
         update('customize.sh', lambda text: replace(edit(text, '# 内置 APP：刷入时直接安装', 'ui_print "  已安装 KTU', ''), '已安装 KTU 精简版', '已安装 动态智能限频'))
         update('service.sh', lambda text: edit(text, '# 内置 APP 兜底安装', 'exec "$MODDIR/bin/powerd"', ''))
+    # Inline into app/api.sh: retain FC_INSTALL_V1 and the existing OTA allow-list.
+    update('service.sh', lambda s: replace(s, 'exec "$MODDIR/bin/powerd" --daemon',
+        'sh "$MODDIR/app/api.sh" saver boot >/dev/null 2>&1 || :\n'
+        'exec "$MODDIR/bin/powerd" --daemon'))
+    update('uninstall.sh', lambda s: replace(s, 'if ! sh "$MODDIR/powerd.sh" stop',
+        'sh "$MODDIR/app/api.sh" saver cleanup >/dev/null 2>&1 || :\n'
+        'if ! sh "$MODDIR/powerd.sh" stop'))
+    # Finalize the hash manifest only after all service/uninstall changes.
+    if args.app_apk:
+        install_payload(files, version, code, args.install_dex.read_bytes())
     preserved = ('powerd.sh', 'games.txt', 'bin/apkicon', 'bin/applabel.dex')
     if any(files[n] != orig[n] for n in preserved):
         raise ValueError('原包非核心资源发生意外更改')

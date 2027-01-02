@@ -18,6 +18,16 @@ object Api {
         ) else state
     }
 
+    internal suspend fun saverStatus(): SaverStatus {
+        if (Shell.moduleEndpoint().isLegacy) throw Shell.ApiException("未知命令")
+        return parseSaverStatus(Shell.api("saver", "status", timeoutMs = 6_000))
+    }
+
+    internal suspend fun setSaver(setting: SaverSetting, on: Boolean) {
+        if (Shell.moduleEndpoint().isLegacy) throw Shell.ApiException("未知命令")
+        checkSaverReply(Shell.api("saver", *setting.args(on).toTypedArray()), setting, on)
+    }
+
     suspend fun log(lines: Int): String = Shell.api("log", lines.toString())
 
     suspend fun confGet(): Map<String, String> {
